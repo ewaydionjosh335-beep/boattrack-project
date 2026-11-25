@@ -120,9 +120,9 @@
       import {
         exportToCSV,
         handleApiError,
-        handleApiSuccess,
         LOAD_WARNING_THRESHOLD,
         LOAD_DANGER_THRESHOLD,
+        formatDisplayDateTime,
       } from "/admin/common.js";
       import { refreshSosBadge } from "/js/utils/sosBadge.js";
 
@@ -157,7 +157,7 @@
               const dest = allTerminals.find(
                 (t) => t.id === route.destination_terminal_id,
               ) || { name: "Dest" };
-              const time = new Date(trip.departure_time).toLocaleString([], {
+              const time = formatDisplayDateTime(trip.departure_time, {
                 dateStyle: "short",
                 timeStyle: "short",
               });
@@ -301,7 +301,18 @@
       }
 
       document.getElementById("exportCsvBtn").onclick = () => {
-        if (!currentManifests.length) {
+        if (!currentTrip) {
+          handleApiError(new Error("Select a trip before exporting."), { toast: true });
+          return;
+        }
+        const load = loadService.computeTripLoad({
+          manifests: currentManifests,
+          passengers: allPassengers,
+          bookings: allBookings,
+          tripId: currentTrip.id,
+        });
+        // Cargo-only trips are exportable too: the exporter already emits cargo rows.
+        if (!currentManifests.length && load.cargo_bookings.length === 0) {
           handleApiError(new Error("No manifest data to export."), { toast: true });
           return;
         }
@@ -315,12 +326,6 @@
             discount_type: m.discount_type,
             fare: m.fare,
           };
-        });
-        const load = loadService.computeTripLoad({
-          manifests: currentManifests,
-          passengers: allPassengers,
-          bookings: allBookings,
-          tripId: currentTrip.id,
         });
         load.cargo_bookings.forEach((b) => {
           const shipper =

@@ -30,7 +30,7 @@ export async function adminLogout() {
  */
 export function handleApiError(err, options = {}) {
   const { toast = true, errorBox = null, fallbackMessage = "Operation failed." } = options;
-  const message = err?.message || fallbackMessage;
+  const message = (typeof err === "string" ? err : err?.message) || fallbackMessage;
 
   if (toast) {
     ui.showToast(message, "error");
@@ -67,20 +67,24 @@ export function uiLocalDateStr(value = new Date()) {
   return `${phtDate.getUTCFullYear()}-${String(phtDate.getUTCMonth() + 1).padStart(2, "0")}-${String(phtDate.getUTCDate()).padStart(2, "0")}`;
 }
 
+// All admin date displays use PHT (UTC+8) so a record shows the same date on
+// every page, regardless of the viewer's device timezone.
+const PHT_TIMEZONE = "Asia/Manila";
+
 /**
- * Format date for display (localized string)
+ * Format date for display (localized string, PHT)
  */
-export function formatDisplayDate(value) {
+export function formatDisplayDate(value, options = {}) {
   const d = value instanceof Date ? value : new Date(value);
-  return d.toLocaleDateString();
+  return d.toLocaleDateString(undefined, { timeZone: PHT_TIMEZONE, ...options });
 }
 
 /**
- * Format date/time for display
+ * Format date/time for display (PHT)
  */
-export function formatDisplayDateTime(value) {
+export function formatDisplayDateTime(value, options = {}) {
   const d = value instanceof Date ? value : new Date(value);
-  return d.toLocaleString();
+  return d.toLocaleString(undefined, { timeZone: PHT_TIMEZONE, ...options });
 }
 
 /**
@@ -435,13 +439,14 @@ export function createTableFilter({ searchFields = [], exactFilters = [] }) {
 
 /**
  * Setup standard filter event listeners for a table
- * @param {Object} options - { searchInput, filterSelects, renderTable }
+ * @param {Object} options - { searchInput, filterSelects, renderTable, onFilterChange }
  */
-export function setupTableFilters({ searchInput, filterSelects = [], renderTable }) {
+export function setupTableFilters({ searchInput, filterSelects = [], renderTable, onFilterChange }) {
   let currentPage = 1;
 
   const resetPage = () => {
     currentPage = 1;
+    if (onFilterChange) onFilterChange();
     renderTable();
   };
 
@@ -454,26 +459,6 @@ export function setupTableFilters({ searchInput, filterSelects = [], renderTable
   });
 
   return { getCurrentPage: () => currentPage, setCurrentPage: (p) => { currentPage = p; } };
-}
-
-/**
- * Unique email check for crew provisioning
- * Generates a unique email based on name
- * @param {string} baseName - Base name for email
- * @param {Array} existingUsers - Array of user objects with email property
- * @returns {string} Unique email
- */
-export async function generateUniqueEmail(baseName, existingUsers) {
-  const cleanBase = (baseName || "crew")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
-  let email = `${cleanBase}@boattrack.local`;
-  let counter = 1;
-  while (existingUsers.some((u) => u.email === email)) {
-    counter++;
-    email = `${cleanBase}${counter}@boattrack.local`;
-  }
-  return email;
 }
 
 // adminLogout is exported and imported by modules that need it.

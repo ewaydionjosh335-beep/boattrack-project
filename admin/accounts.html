@@ -183,7 +183,6 @@
       import { refreshSosBadge } from "/js/utils/sosBadge.js";
       import {
         paginate,
-        renderPagination,
         updatePagination,
         initPagination,
         setupModalSubmit,
@@ -193,6 +192,7 @@
         setupTableFilters,
         handleApiError,
         handleApiSuccess,
+        formatDisplayDate,
       } from "/admin/common.js";
 
 const session = await initAdminPage({ activePage: "accounts" });
@@ -252,7 +252,7 @@ const session = await initAdminPage({ activePage: "accounts" });
               <td><span class="badge badge-neutral">${ui.escapeHtml(u.role)}</span></td>
               <td>${ui.escapeHtml(u.cluster || "-")}</td>
               <td><span class="badge ${STATUS_BADGE[u.status] || "badge-pending"}">${ui.escapeHtml(u.status)}</span></td>
-              <td>${new Date(u.created_at).toLocaleDateString()}</td>
+              <td>${formatDisplayDate(u.created_at)}</td>
               <td>
                 <div class="table-actions">
                   <button class="btn btn-outline btn-sm" data-action="edit" data-id="${u.id}">Edit</button>
@@ -284,6 +284,9 @@ const session = await initAdminPage({ activePage: "accounts" });
           document.getElementById("statusFilter"),
         ],
         renderTable: renderTable,
+        onFilterChange: () => {
+          currentPage = 1;
+        },
       });
 
       const modal = document.getElementById("accountModal");
@@ -316,6 +319,7 @@ const session = await initAdminPage({ activePage: "accounts" });
         passInputEl.value = "";
         passInputEl.placeholder = passInputEl.dataset.placeholderNew;
         passInputEl.type = "password";
+        setupPasswordToggle(passInputEl, document.getElementById("togglePassBtn"));
         passwordHintEl.classList.add("hidden");
         passValEl.textContent = "";
         passValEl.classList.add("hidden");
@@ -353,6 +357,7 @@ const session = await initAdminPage({ activePage: "accounts" });
         passInputEl.value = "";
         passInputEl.placeholder = passInputEl.dataset.placeholderEdit;
         passInputEl.type = "password";
+        setupPasswordToggle(passInputEl, document.getElementById("togglePassBtn"));
         passwordHintEl.classList.remove("hidden");
         passValEl.textContent = "";
         passValEl.classList.add("hidden");
@@ -446,6 +451,7 @@ const session = await initAdminPage({ activePage: "accounts" });
             const updateData = { full_name, email, username, role, cluster };
             if (rawPass) {
               updateData.password_hash = await hashPassword(rawPass);
+              updateData.must_change_password = true;
             }
             await api.users.update(id, updateData);
             handleApiSuccess(

@@ -80,7 +80,7 @@
       import { ui } from "/js/ui.js";
       import { AdminSidebar } from "/admin/_sidebar.js";
       import { initAdminPage } from "/admin/init.js";
-import { handleApiError, handleApiSuccess } from "/admin/common.js";
+import { handleApiError, handleApiSuccess, uiLocalDateStr } from "/admin/common.js";
       import { refreshSosBadge } from "/js/utils/sosBadge.js";
       import { initDashboardMap, refreshMap, simulateGpsMovement } from "/admin/dashboardMap.js";
 
@@ -110,9 +110,9 @@ import { handleApiError, handleApiSuccess } from "/admin/common.js";
             crewApps.filter(
               (a) => a.stage === "Pending Admin Verification",
             ).length;
-          const todayStr = new Date().toDateString();
+          const todayStr = uiLocalDateStr();
           const todaysTrips = trips.filter(
-            (t) => new Date(t.departure_time).toDateString() === todayStr,
+            (t) => uiLocalDateStr(t.departure_time) === todayStr,
           );
           document.getElementById("statTrips").textContent = todaysTrips.length;
           document.getElementById("statSos").textContent = alerts.filter(

@@ -12,6 +12,17 @@ for (const file of ['api.js', 'auth.js', 'seed.js']) {
     .replace(/(['"]\.\/[a-z]+)\.js(['"])/g, '$1.mjs$2');
   await writeFile(path.join(dir, file.replace(/\.js$/, '.mjs')), src);
 }
+// Admin shared helpers: point the absolute /js/*.js imports at the flat copies.
+await writeFile(
+  path.join(dir, 'ui.mjs'),
+  await readFile(new URL('../js/ui.js', import.meta.url), 'utf8')
+);
+await writeFile(
+  path.join(dir, 'common.mjs'),
+  (await readFile(new URL('../admin/common.js', import.meta.url), 'utf8'))
+    .replace('"/js/api.js"', '"./api.mjs"')
+    .replace('"/js/ui.js"', '"./ui.mjs"')
+);
 // weatherService has no relative imports; copy flat so Node treats it as ESM.
 await writeFile(
   path.join(dir, 'weatherService.mjs'),
@@ -30,6 +41,19 @@ globalThis.window = { crypto: globalThis.crypto };
 const { api, ensureCSRFToken } = await import(pathToFileURL(path.join(dir, 'api.mjs')));
 const { seedDatabase } = await import(pathToFileURL(path.join(dir, 'seed.mjs')));
 const { weatherService } = await import(pathToFileURL(path.join(dir, 'weatherService.mjs')));
+const { handleApiError, formatDisplayDate } = await import(pathToFileURL(path.join(dir, 'common.mjs')));
+
+// Admin shared helpers: plain-string errors surface, and dates render in PHT.
+assert.equal(handleApiError('plain failure', { toast: false }), 'plain failure');
+assert.equal(handleApiError(new Error('object failure'), { toast: false }), 'object failure');
+assert.equal(handleApiError(undefined, { toast: false, fallbackMessage: 'fallback' }), 'fallback');
+// 22:00 UTC is 06:00 the next day in Manila (UTC+8); a device-local render would miss it.
+const boundary = new Date('2026-01-01T22:00:00Z');
+assert.equal(new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', day: '2-digit' }).format(boundary), '01');
+assert.ok(
+  formatDisplayDate(boundary, { year: 'numeric', month: '2-digit', day: '2-digit' }).includes('02'),
+  'formatDisplayDate renders the Manila calendar day'
+);
 
 const session = { user_id: 'usr_admin', role: 'administrator', expires_at: new Date(Date.now() + 3600e3).toISOString() };
 const csrfToken = ensureCSRFToken();

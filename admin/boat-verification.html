@@ -60,7 +60,7 @@
 
     <!-- VERIFICATION MODAL -->
     <div id="verifyModal" class="modal-backdrop">
-      <div class="modal modal-lg">
+      <div class="modal">
         <div class="modal-header">
           <h3 id="modalBoatName">Verify Boat Registration</h3>
           <button type="button" class="modal-close" id="closeModalBtn" aria-label="Close">&times;</button>
@@ -141,11 +141,8 @@
       import { refreshSosBadge } from "/js/utils/sosBadge.js";
       import {
         paginate,
-        renderPagination,
         updatePagination,
         initPagination,
-        createTableFilter,
-        filterTable,
         setupTableFilters,
         handleApiError,
         handleApiSuccess,
@@ -163,14 +160,6 @@
         Verified: "badge-verified",
         Rejected: "badge-rejected",
       };
-
-      // Create standardized filter function
-      const boatFilter = createTableFilter({
-        searchFields: ["name"],
-        exactFilters: [
-          { field: "registration_status", value: "statusFilter" },
-        ],
-      });
 
       async function loadBoats() {
         allBoats = await api.boats.list();
@@ -226,7 +215,7 @@
               <td>
                 <div class="table-actions">
                   ${b.registration_status !== "Verified" ? `<button class="btn btn-primary btn-sm" data-action="verify" data-id="${b.id}">Review / Verify</button>` : ""}
-                  <button class="btn ${b.boat_status === "Active" ? "btn-danger" : "btn-outline"} btn-sm" data-action="toggle-status" data-id="${b.id}" data-status="${b.boat_status}">${b.boat_status === "Active" ? "Suspend Boat" : "Activate Boat"}</button>
+                  ${b.registration_status === "Verified" ? `<button class="btn ${b.boat_status === "Active" ? "btn-danger" : "btn-outline"} btn-sm" data-action="toggle-status" data-id="${b.id}" data-status="${b.boat_status}">${b.boat_status === "Active" ? "Suspend Boat" : "Activate Boat"}</button>` : ""}
                 </div>
               </td>
             </tr>
@@ -249,6 +238,9 @@
         searchInput: document.getElementById("searchInput"),
         filterSelects: [document.getElementById("statusFilter")],
         renderTable: renderTable,
+        onFilterChange: () => {
+          currentPage = 1;
+        },
       });
 
       const modal = document.getElementById("verifyModal");
@@ -303,9 +295,12 @@
             .join("");
 
         document.getElementById("verifyRemarks").value = boat.remarks || "";
-        // Pre-select the registration type, defaulting new verifications to Franchised.
+        // Pre-select only when the boat already has a type; a new verification
+        // must be chosen explicitly so the "required" validation actually gates it.
         document.querySelectorAll('input[name="regType"]').forEach((r) => {
-          r.checked = r.value === (boat.registration_type || "Franchised");
+          r.checked = boat.registration_type
+            ? r.value === boat.registration_type
+            : false;
         });
         openModal();
       };

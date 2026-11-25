@@ -155,7 +155,9 @@ export async function refreshMap({ listContainer } = {}) {
  */
 export async function simulateGpsMovement() {
   const trips = await api.trips.list();
-  const activeTrips = trips.filter((t) => t.trip_status === "In Progress");
+  const activeTrips = trips.filter(
+    (t) => t.trip_status === "Scheduled" || t.trip_status === "Departed"
+  );
   if (activeTrips.length === 0) return 0;
 
   await api.gpsLogs.simulateMovement();

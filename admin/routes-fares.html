@@ -220,11 +220,8 @@
       import { initAdminPage } from "/admin/init.js";
       import {
         paginate,
-        renderPagination,
         updatePagination,
         initPagination,
-        createTableFilter,
-        filterTable,
         handleApiError,
         handleApiSuccess,
       } from "/admin/common.js";
@@ -242,12 +239,6 @@
       };
       let currentPage = 1;
       const pageSize = 25;
-
-      // Create standardized filter function (no search/filter UI on this page yet, but ready for future)
-      const routeFilter = createTableFilter({
-        searchFields: [],
-        exactFilters: [],
-      });
 
       async function loadData() {
         allRoutes = await api.routes.list();
@@ -305,22 +296,17 @@
               ) || { name: "Unknown" };
 
               const dr = r.discount_rates || {};
-              const showOverrides =
-                dr.senior !== undefined ||
-                dr.pwd !== undefined ||
-                dr.student !== undefined;
 
               return `
             <tr>
               <td>${ui.escapeHtml(origin.name)}</td>
-              <td><strong>${ui.escapeHtml(dest.name)}</strong></td>
+              <td><strong>${ui.escapeHtml(dest.name)}</strong><br><span class="badge badge-neutral">${ui.escapeHtml(r.route_type || "Passenger")}</span></td>
               <td>₱${r.fare.toFixed(2)}</td>
               <td>
                 <div class="fare-breakdown">
                   <div class="fare-item">Senior: ₱${(r.fare * (dr.senior !== undefined ? (100 - dr.senior) / 100 : discount("discount_rate_senior"))).toFixed(2)}${dr.senior !== undefined ? ' <span class="badge fare-override-badge">override</span>' : ""}</div>
                   <div class="fare-item">PWD: ₱${(r.fare * (dr.pwd !== undefined ? (100 - dr.pwd) / 100 : discount("discount_rate_pwd"))).toFixed(2)}${dr.pwd !== undefined ? ' <span class="badge fare-override-badge">override</span>' : ""}</div>
                   <div class="fare-item">Student: ₱${(r.fare * (dr.student !== undefined ? (100 - dr.student) / 100 : discount("discount_rate_student"))).toFixed(2)}${dr.student !== undefined ? ' <span class="badge fare-override-badge">override</span>' : ""}</div>
-                  ${showOverrides ? `<div class="fare-note"><strong>Route Type:</strong> ${r.route_type || "Passenger"}</div>` : ""}
                 </div>
               </td>
               <td>

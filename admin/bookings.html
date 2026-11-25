@@ -78,15 +78,14 @@
         exportToCSV,
         uiLocalDateStr,
         paginate,
-        renderPagination,
         updatePagination,
         initPagination,
         createTableFilter,
         filterTable,
         setupTableFilters,
         handleApiError,
-        handleApiSuccess,
         setupButtonLoading,
+        formatDisplayDate,
       } from "/admin/common.js";
       import { refreshSosBadge } from "/js/utils/sosBadge.js";
 
@@ -208,7 +207,7 @@
                   <span class="badge ${payStatus === "Paid" ? "badge-active" : "badge-pending"}">Pay: ${ui.escapeHtml(payStatus)}</span>
                 </div>
               </td>
-              <td>${uiLocalDateStr(b.created_at)}</td>
+              <td>${formatDisplayDate(b.created_at)}</td>
             </tr>
           `;
             })
@@ -232,6 +231,9 @@
           document.getElementById("dateFilter"),
         ],
         renderTable: renderTable,
+        onFilterChange: () => {
+          currentPage = 1;
+        },
       });
 
       document.getElementById("exportCsvBtn").onclick = async () => {

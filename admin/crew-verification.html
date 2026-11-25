@@ -71,14 +71,6 @@
         <form id="verifyCrewForm">
           <div class="modal-body">
             <input type="hidden" id="modalAppId" />
-            <p
-              id="modalAppInfo"
-              style="
-                margin-bottom: 1rem;
-                color: var(--text-muted);
-                font-size: 0.9rem;
-              "
-            ></p>
 
             <div class="form-group">
               <label class="form-label"
@@ -202,7 +194,6 @@
       import { refreshSosBadge } from "/js/utils/sosBadge.js";
       import {
         paginate,
-        renderPagination,
         updatePagination,
         initPagination,
         createTableFilter,
@@ -212,6 +203,7 @@
         handleApiSuccess,
         setupPasswordToggle,
         generateTempPassword,
+        formatDisplayDate,
       } from "/admin/common.js";
 
       const session = await initAdminPage({ activePage: "crew-verification" });
@@ -228,6 +220,13 @@
           { field: "stage", value: "stageFilter" },
         ],
       });
+
+      const STAGE_BADGE = {
+        Requested: "badge-pending",
+        "Pending Admin Verification": "badge-pending",
+        Accepted: "badge-verified",
+        Rejected: "badge-rejected",
+      };
 
       async function loadData() {
         apps = await api.crewApplications.list();
@@ -263,8 +262,8 @@
               <td><strong>${ui.escapeHtml(a.full_name)}</strong></td>
               <td>${ui.escapeHtml(a.contact || "N/A")}</td>
               <td>${ui.escapeHtml(boat.name)}</td>
-              <td><span class="badge badge-pending">${ui.escapeHtml(a.stage)}</span></td>
-              <td>${new Date(a.created_at).toLocaleDateString()}</td>
+              <td><span class="badge ${STAGE_BADGE[a.stage] || "badge-pending"}">${ui.escapeHtml(a.stage)}</span></td>
+              <td>${formatDisplayDate(a.created_at)}</td>
               <td>
                 <div class="table-actions">
                   ${
@@ -300,6 +299,9 @@
         searchInput: document.getElementById("searchInput"),
         filterSelects: [document.getElementById("stageFilter")],
         renderTable: render,
+        onFilterChange: () => {
+          currentPage = 1;
+        },
       });
 
       const modal = document.getElementById("verifyCrewModal");
@@ -318,11 +320,8 @@
           handleApiError(new Error("Application is not awaiting admin verification."), { toast: true });
           return;
         }
-        const boat = boats.find((b) => b.id === app.boat_id) || { name: "N/A" };
 
         document.getElementById("modalAppId").value = app.id;
-        document.getElementById("modalAppInfo").textContent =
-          `Reviewing application for ${app.full_name} on vessel "${boat.name}". Approving will create an active crew account and assign them to this vessel.`;
 
         // Generate collision-resistant credentials; the API re-checks uniqueness on submit.
         const uniqueEmail = await api.users.generateUniqueEmail(app.full_name);
@@ -333,6 +332,9 @@
         document.getElementById("crewUsername").value = uniqueUsername;
         crewPassInput.value = generateTempPassword();
         crewPassInput.type = "password";
+        // Modal may reopen after a previous toggle left the icon showing "Hide";
+        // re-sync the toggle icon/label with the hidden input.
+        setupPasswordToggle(crewPassInput, crewPassToggle);
         crewPassValidation.textContent = "";
         crewPassValidation.classList.add("hidden");
         crewPassValidation.classList.remove("ok", "error");

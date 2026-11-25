@@ -61,15 +61,12 @@
       import { initAdminPage } from "/admin/init.js";
       import {
         paginate,
-        renderPagination,
         updatePagination,
         initPagination,
-        createTableFilter,
-        filterTable,
-        setupTableFilters,
         handleApiError,
         handleApiSuccess,
         setupButtonLoading,
+        formatDisplayDateTime,
       } from "/admin/common.js";
       import { refreshSosBadge } from "/js/utils/sosBadge.js";
 
@@ -81,20 +78,12 @@
       let currentPage = 1;
       const pageSize = 25;
 
-      // Create standardized filter function (no search/filter UI on this page yet, but ready for future)
-      const alertFilter = createTableFilter({
-        searchFields: ["message"],
-        exactFilters: [
-          { field: "status", value: "statusFilter" },
-        ],
-      });
-
       async function loadAlerts() {
         allAlerts = await api.alerts.list();
         allBoats = await api.boats.list();
         allUsers = await api.users.list();
         renderTable();
-        await refreshSosBadge();
+        await refreshSosBadge("sosBadge", true);
       }
 
       function renderTable() {
@@ -115,12 +104,12 @@
                 (u) => u.id === a.sent_by_user_id,
               ) || { full_name: "Passenger/Crew" };
               const role = a.sender_role || "Passenger";
-              const time = new Date(a.created_at).toLocaleString();
+              const time = formatDisplayDateTime(a.created_at);
               const isOpen = a.status === "Open";
               const ackUser = allUsers.find((u) => u.id === a.acknowledged_by);
               const ackInfo =
                 a.status === "Acknowledged" && (ackUser || a.acknowledged_at)
-                  ? `<br><small class="text-muted text-xs">by ${ui.escapeHtml(ackUser ? ackUser.full_name : "Unknown")}${a.acknowledged_at ? " · " + new Date(a.acknowledged_at).toLocaleString() : ""}</small>`
+                  ? `<br><small class="text-muted text-xs">by ${ui.escapeHtml(ackUser ? ackUser.full_name : "Unknown")}${a.acknowledged_at ? " · " + formatDisplayDateTime(a.acknowledged_at) : ""}</small>`
                   : "";
               const rowClass = isOpen ? "alert-row open" : "alert-row";
 

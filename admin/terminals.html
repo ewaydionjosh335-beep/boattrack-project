@@ -165,7 +165,7 @@
         <div class="modal-footer">
           <button
             type="button"
-            class="btn btn-primary"
+            class="btn btn-outline"
             id="closeBoatsModalBtn2"
           >
             Close
@@ -182,12 +182,8 @@
       import { initAdminPage } from "/admin/init.js";
       import {
         paginate,
-        renderPagination,
         updatePagination,
         initPagination,
-        createTableFilter,
-        filterTable,
-        setupTableFilters,
         handleApiError,
         handleApiSuccess,
       } from "/admin/common.js";
@@ -198,12 +194,6 @@ const session = await initAdminPage({ activePage: "terminals" });
       let allTerminals = [];
       let currentPage = 1;
       const pageSize = 25;
-
-      // Create standardized filter function (no search/filter UI on this page yet, but ready for future)
-      const terminalFilter = createTableFilter({
-        searchFields: ["name", "location"],
-        exactFilters: [],
-      });
 
       async function loadTerminals() {
         allTerminals = await api.terminals.list();
