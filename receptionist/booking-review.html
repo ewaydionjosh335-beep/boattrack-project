@@ -31,30 +31,12 @@
 <body class="admin-layout">
 
   <!-- SIDEBAR -->
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span style="display: flex; align-items: center; gap: 0.5rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        Receptionist
-      </span>
-    </div>
-    <div class="sidebar-menu">
-      <a href="/receptionist/dashboard.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg> Dashboard</a>
-      <a href="/receptionist/register-guest.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="7" r="4"/><path d="M5.5 21v-2a4 4 0 0 1 4-4h5a4 4 0 0 1 4 4v2"/></svg> Register Guest</a>
-      <a href="/receptionist/boarding.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg> Boarding Station</a>
-      <a href="/receptionist/manifests.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> Today's Manifests</a>
-      <a href="/receptionist/remittance.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg> Payments & Remittance</a>
-      <a href="/receptionist/booking-review.html" class="active"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg> Private Booking Review</a>
-      <a href="/receptionist/profile.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Profile</a>
-      <a href="#" id="logoutBtn" style="color: var(--danger);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg> Logout</a>
-    </div>
-  </aside>
+  <div id="sidebarContainer"></div>
 
   <!-- MAIN -->
   <div class="admin-main">
     <header class="admin-header">
       <h2>Private Booking & Reservation Review</h2>
-      <span id="receptionistName" style="font-weight: 600;"></span>
     </header>
 
     <div class="admin-content">
@@ -113,9 +95,9 @@
   <!-- DETAIL DRAWER & OVERLAY -->
   <div id="drawerOverlay" class="drawer-overlay"></div>
   <div id="bookingDrawer" class="drawer">
-    <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1.5rem;">
-      <h3 style="margin: 0;">Booking Review & Details</h3>
-      <button id="closeDrawerBtn" class="btn btn-outline btn-sm">Close</button>
+    <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); margin-bottom: 1.5rem;">
+      <h3 style="margin: 0; font-size: 1.15rem; font-weight: 600; line-height: 1.3;">Booking Review &amp; Details</h3>
+      <button type="button" class="modal-close" id="closeDrawerBtn" aria-label="Close">&times;</button>
     </div>
     <div id="drawerContent">
       <!-- Populated dynamically -->
@@ -125,11 +107,14 @@
   <script type="module">
     import { api } from '/js/api.js';
     import { auth } from '/js/auth.js';
+    import { ReceptionistSidebar } from '/receptionist/_sidebar.js';
     import { ui } from '/js/ui.js';
+    import { loadService } from '/js/services/loadService.js';
 
     const session = await auth.requireAuth(['receptionist']);
     if (!session) throw new Error('Unauthorized');
-    document.getElementById('receptionistName').textContent = session.full_name;
+
+    ReceptionistSidebar.mount({ activePage: 'booking-review' });
 
     async function loadBookings() {
       const statusVal = document.getElementById('statusFilter').value;
@@ -179,7 +164,7 @@
             <td>${detailsText}</td>
             <td><span class="badge ${badgeClass}">${b.status}</span></td>
             <td>
-              <button class="btn btn-outline btn-sm review-btn" data-booking-id="${b.id}">Review & Action</button>
+              <button class="btn btn-primary btn-sm review-btn" data-booking-id="${b.id}">Review &amp; Action</button>
             </td>
           </tr>
         `;
@@ -209,11 +194,17 @@
       const boat = boats.find(b => b.id === trip.boat_id) || {};
       const owner = users.find(u => u.id === boat.owner_id) || { full_name: 'Boat Owner', email: 'N/A' };
 
-      // Capacity check
-      const tripManifests = manifests.filter(m => m.trip_id === trip.id);
-      const currentPax = tripManifests.length;
+      // Capacity check — seat count must match the rest of the system:
+      // manifested passengers plus OTHER approved bookings holding seats,
+      // then this booking's seats added once on top.
+      const currentPax = loadService.bookedPax(
+        manifests,
+        bookings.filter(b => b.id !== booking.id),
+        trip.id
+      );
       const capacity = boat.passenger_capacity || 50;
       const isOverCapacity = (currentPax + (booking.passenger_count || 1)) > capacity;
+      const isPending = booking.status === 'Reviewing';
 
       const drawerContent = document.getElementById('drawerContent');
       drawerContent.innerHTML = `
@@ -240,7 +231,7 @@
           <div>Type: <strong>${booking.booking_type}</strong></div>
           <div>Passengers / Cargo: <strong>${booking.booking_type === 'Cargo' ? booking.cargo_weight_kg + ' kg' : booking.passenger_count + ' passengers'}</strong></div>
           <div style="margin-top: 0.5rem; padding: 0.5rem; background: ${isOverCapacity ? '#fef2f2' : '#f0fdf4'}; border-radius: 4px; color: ${isOverCapacity ? 'var(--danger)' : 'var(--success)'}; font-size: 0.85rem; font-weight: 600;">
-            Trip Capacity Check: ${currentPax} / ${capacity} current onboard. ${isOverCapacity ? '⚠️ Exceeds capacity!' : '✓ Within capacity limits.'}
+            Trip Capacity Check: ${currentPax} / ${capacity} currently booked. ${isOverCapacity ? '⚠️ Exceeds capacity!' : '✓ Within capacity limits.'}
           </div>
         </div>
 
@@ -258,9 +249,11 @@
             <label class="form-label">Review Remarks (Required for Rejection)</label>
             <textarea id="reviewRemarks" class="form-control" rows="3" placeholder="Enter review notes or rejection reason...">${booking.review_remarks || ''}</textarea>
           </div>
+          ${!isPending ? `<div style="margin-bottom: 0.75rem; font-size: 0.85rem; color: var(--text-muted);">This booking is already <strong>${booking.status}</strong> and can no longer be reviewed.</div>` : ''}
+          ${isPending && isOverCapacity ? `<div style="margin-bottom: 0.75rem; font-size: 0.85rem; color: var(--danger); font-weight: 600;">Approval is blocked: this booking exceeds the trip's passenger capacity.</div>` : ''}
           <div style="display: flex; gap: 0.75rem;">
-            <button type="button" id="approveBtn" class="btn btn-primary" style="flex: 1;">Approve Booking</button>
-            <button type="button" id="rejectBtn" class="btn btn-outline" style="flex: 1; border-color: var(--danger); color: var(--danger);">Reject Booking</button>
+            <button type="button" id="approveBtn" class="btn btn-primary" style="flex: 1;" ${(!isPending || isOverCapacity) ? 'disabled' : ''}>Approve Booking</button>
+            <button type="button" id="rejectBtn" class="btn btn-danger" style="flex: 1;" ${!isPending ? 'disabled' : ''}>Reject Booking</button>
           </div>
         </form>
       `;
@@ -269,6 +262,13 @@
       document.getElementById('drawerOverlay').style.display = 'block';
 
       document.getElementById('approveBtn').onclick = async () => {
+        const fresh = (await api.bookings.list()).find(b => b.id === booking.id);
+        if (!fresh || fresh.status !== 'Reviewing') {
+          ui.showToast('This booking is no longer pending review.', 'warning');
+          closeDrawer();
+          loadBookings();
+          return;
+        }
         const remarks = document.getElementById('reviewRemarks').value;
         await api.bookings.updateReview(booking.id, {
           status: 'Approved',
@@ -281,6 +281,13 @@
       };
 
       document.getElementById('rejectBtn').onclick = async () => {
+        const fresh = (await api.bookings.list()).find(b => b.id === booking.id);
+        if (!fresh || fresh.status !== 'Reviewing') {
+          ui.showToast('This booking is no longer pending review.', 'warning');
+          closeDrawer();
+          loadBookings();
+          return;
+        }
         const remarks = document.getElementById('reviewRemarks').value;
         if (!remarks.trim()) {
           alert('Remarks are required when rejecting a booking.');
@@ -312,11 +319,6 @@
     loadBookings();
     ui.setupSync(loadBookings);
 
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
   </script>
 </body>
 </html>

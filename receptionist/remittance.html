@@ -53,30 +53,13 @@
 <body class="admin-layout">
 
   <!-- SIDEBAR -->
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span style="display: flex; align-items: center; gap: 0.5rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        Receptionist
-      </span>
-    </div>
-    <div class="sidebar-menu">
-      <a href="/receptionist/dashboard.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg> Dashboard</a>
-      <a href="/receptionist/register-guest.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="7" r="4"/><path d="M5.5 21v-2a4 4 0 0 1 4-4h5a4 4 0 0 1 4 4v2"/></svg> Register Guest</a>
-      <a href="/receptionist/boarding.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg> Boarding Station</a>
-      <a href="/receptionist/manifests.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> Today's Manifests</a>
-      <a href="/receptionist/remittance.html" class="active"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg> Payments & Remittance</a>
-      <a href="/receptionist/booking-review.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg> Private Booking Review</a>
-      <a href="/receptionist/profile.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Profile</a>
-      <a href="#" id="logoutBtn" style="color: var(--danger);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg> Logout</a>
-    </div>
-  </aside>
+  <div id="sidebarContainer"></div>
 
   <!-- MAIN -->
   <div class="admin-main">
     <header class="admin-header">
       <h2>Walk-in Payments & Crew Remittance</h2>
-      <span id="receptionistName" style="font-weight: 600;"></span>
+      <button id="exportCsvBtn" class="btn btn-primary">Export CSV</button>
     </header>
 
     <div class="admin-content">
@@ -86,9 +69,6 @@
           <div style="flex: 1; min-width: 250px;">
             <label class="form-label">Remittance Date</label>
             <input type="date" id="filterDate" class="form-control">
-          </div>
-          <div style="display: flex; align-items: flex-end; gap: 0.5rem; padding-top: 1.6rem;">
-            <button id="refreshBtn" class="btn btn-outline">Refresh Data</button>
           </div>
         </div>
       </div>
@@ -116,10 +96,7 @@
 
       <!-- REMITTANCE HISTORY -->
       <div class="card">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-          <h3 style="margin: 0;">Remittance History</h3>
-          <button id="exportCsvBtn" class="btn btn-outline btn-sm">Export CSV</button>
-        </div>
+        <h3 style="margin-bottom: 1rem;">Remittance History</h3>
         <div class="table-container">
           <table>
             <thead>
@@ -174,6 +151,9 @@
   <!-- PRINTABLE SLIP MODAL (~80mm) -->
   <div id="slipModal" class="receipt-modal">
     <div class="receipt-card">
+      <div class="no-print" style="display: flex; justify-content: flex-end; margin-bottom: 0.25rem;">
+        <button type="button" class="modal-close" id="closeSlipBtn" aria-label="Close">&times;</button>
+      </div>
       <div style="text-align: center; margin-bottom: 10px;">
         <strong>BOATTRACK PORT SYSTEM</strong><br>
         Binangonan Port, Rizal<br>
@@ -191,7 +171,6 @@
       </div>
       <div class="no-print" style="display: flex; gap: 0.5rem; justify-content: center;">
         <button onclick="window.print()" class="btn btn-primary btn-sm">Print Slip</button>
-        <button id="closeSlipBtn" class="btn btn-outline btn-sm">Close</button>
       </div>
     </div>
   </div>
@@ -199,12 +178,14 @@
   <script type="module">
     import { api } from '/js/api.js';
     import { auth } from '/js/auth.js';
+    import { ReceptionistSidebar } from '/receptionist/_sidebar.js';
     import { ui } from '/js/ui.js';
     import { exportToCSV } from '/admin/common.js';
 
     const session = await auth.requireAuth(['receptionist']);
     if (!session) throw new Error('Unauthorized');
-    document.getElementById('receptionistName').textContent = session.full_name;
+
+    ReceptionistSidebar.mount({ activePage: 'remittance' });
 
     const todayStr = ui.localDateStr();
     const dateInput = document.getElementById('filterDate');
@@ -334,7 +315,8 @@
     }
 
     dateInput.onchange = loadRemittancesData;
-    document.getElementById('refreshBtn').onclick = loadRemittancesData;
+    // Live sync replaces the old manual refresh button (same as the other pages).
+    ui.setupSync(loadRemittancesData);
 
     document.getElementById('cancelRemitBtn').onclick = () => {
       document.getElementById('remitModal').style.display = 'none';
@@ -350,7 +332,6 @@
       const boatId = document.getElementById('modalBoatId').value;
       const date = document.getElementById('modalDate').value;
       const crewId = document.getElementById('modalCrewSelect').value;
-      const totalAmount = parseFloat(document.getElementById('modalTotalAmount').value);
 
       if (!crewId) {
         alert('Please select a receiving crew member.');
@@ -358,22 +339,33 @@
       }
 
       try {
-        // 1. Create remittance record
+        // 1. Re-read payments and select exactly the rows the queue showed —
+        //    same PHT day rule as the grouping above — so the recorded total
+        //    always matches the payments actually marked as remitted.
+        const payments = await api.payments.list();
+        const toMark = payments.filter(p =>
+          p.status === 'Paid' && !p.remittance_id && p.boat_id === boatId
+          && p.created_at && ui.localDateStr(p.created_at) === date
+        );
+        if (toMark.length === 0) {
+          ui.showToast('No unremitted payments found for this vessel on this date.', 'warning');
+          return;
+        }
+        const markedTotal = toMark.reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+
+        // 2. Create remittance record with the verified total
         const newRem = await api.remittances.create({
           boat_id: boatId,
           date: date,
-          total_amount: totalAmount,
+          total_amount: markedTotal,
           received_by_crew_id: crewId,
           recorded_by: session.user_id,
           remitted_at: new Date().toISOString()
         });
 
-        // 2. Mark all unremitted Paid payments for this boat and date as remitted
-        const payments = await api.payments.list();
-        for (const p of payments) {
-          if (p.status === 'Paid' && !p.remittance_id && p.boat_id === boatId && p.created_at && p.created_at.startsWith(date)) {
-            await api.payments.update(p.id, { remittance_id: newRem.id });
-          }
+        // 3. Mark the selected payments as remitted
+        for (const p of toMark) {
+          await api.payments.update(p.id, { remittance_id: newRem.id });
         }
 
         document.getElementById('remitModal').style.display = 'none';
@@ -389,7 +381,7 @@
           Remittance ID: ${newRem.id}<br>
           Date: ${newRem.date}<br>
           Vessel: ${boat.name}<br>
-          Total Remitted: ₱${totalAmount.toFixed(2)}<br>
+          Total Remitted: ₱${markedTotal.toFixed(2)}<br>
           Received By: ${crew.full_name}<br>
           Recorded By: ${session.full_name}<br>
           Timestamp: ${new Date(newRem.remitted_at).toLocaleString()}
@@ -406,12 +398,13 @@
     document.getElementById('exportCsvBtn').onclick = async () => {
       const remittances = await api.remittances.list();
       const boats = await api.boats.list();
+      const crewMembers = await api.crewMembers.list();
       const csvRows = remittances.map(r => ({
         ID: r.id,
         Date: r.date,
         Vessel: boats.find(b => b.id === r.boat_id)?.name || r.boat_id,
         'Total Amount': r.total_amount,
-        'Received By Crew': r.received_by_crew_id,
+        'Received By Crew': crewMembers.find(c => c.id === r.received_by_crew_id)?.full_name || r.received_by_crew_id || '',
         Timestamp: r.remitted_at
       }));
       exportToCSV('remittances_export.csv', csvRows);
@@ -419,11 +412,6 @@
 
     loadRemittancesData();
 
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
   </script>
 </body>
 </html>

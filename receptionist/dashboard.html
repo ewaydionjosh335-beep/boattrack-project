@@ -19,29 +19,11 @@
 </head>
 <body class="admin-layout">
 
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span style="display: flex; align-items: center; gap: 0.5rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        Receptionist
-      </span>
-    </div>
-    <div class="sidebar-menu">
-      <a href="/receptionist/dashboard.html" class="active"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg> Dashboard</a>
-      <a href="/receptionist/register-guest.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="7" r="4"/><path d="M5.5 21v-2a4 4 0 0 1 4-4h5a4 4 0 0 1 4 4v2"/></svg> Register Guest</a>
-      <a href="/receptionist/boarding.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg> Boarding Station</a>
-      <a href="/receptionist/manifests.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> Today's Manifests</a>
-      <a href="/receptionist/remittance.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg> Payments & Remittance</a>
-      <a href="/receptionist/booking-review.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg> Private Booking Review</a>
-      <a href="/receptionist/profile.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Profile</a>
-      <a href="#" id="logoutBtn" style="color: var(--danger);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg> Logout</a>
-    </div>
-  </aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
       <h2>Receptionist Dashboard</h2>
-      <span id="receptionistName" style="font-weight: 600;"></span>
     </header>
 
     <div class="admin-content">
@@ -75,7 +57,7 @@
                 <th>Route</th>
                 <th>Departure</th>
                 <th>Status</th>
-                <th>Passengers (Manifest / Required)</th>
+                <th>Passengers (Booked / Required)</th>
                 <th>Fill Indicator</th>
               </tr>
             </thead>
@@ -91,11 +73,14 @@
   <script type="module">
     import { api } from '/js/api.js';
     import { auth } from '/js/auth.js';
+    import { ReceptionistSidebar } from '/receptionist/_sidebar.js';
     import { ui } from '/js/ui.js';
+    import { loadService } from '/js/services/loadService.js';
 
     const session = await auth.requireAuth(['receptionist']);
     if (!session) throw new Error('Unauthorized');
-    document.getElementById('receptionistName').textContent = session.full_name;
+
+    ReceptionistSidebar.mount({ activePage: 'dashboard' });
 
     async function loadDashboard() {
       const manifests = await api.manifests.list();
@@ -106,17 +91,18 @@
       const routes = await api.routes.list();
       const terminals = await api.terminals.list();
 
-      const todayStr = new Date().toISOString().split('T')[0];
+      // Same PHT day-bucketing the remittance page and admin/manager modules use.
+      const todayStr = ui.localDateStr();
 
       // 1. Passengers processed today (manifest entries created today)
-      const processedToday = manifests.filter(m => m.created_at && m.created_at.startsWith(todayStr)).length;
+      const processedToday = manifests.filter(m => m.created_at && ui.localDateStr(m.created_at) === todayStr).length;
       document.getElementById('statProcessed').textContent = processedToday;
 
       // 2. Collections today (cash vs gcash breakdown)
       let cashTotal = 0;
       let gcashTotal = 0;
       payments.forEach(p => {
-        if (p.status === 'Paid' && p.created_at && p.created_at.startsWith(todayStr)) {
+        if (p.status === 'Paid' && p.created_at && ui.localDateStr(p.created_at) === todayStr) {
           if (p.method === 'Cash') cashTotal += (p.amount || 0);
           else if (p.method === 'GCash') gcashTotal += (p.amount || 0);
         }
@@ -125,10 +111,13 @@
       document.getElementById('statCollections').textContent = `₱${totalColl.toFixed(2)}`;
       document.getElementById('statCollBreakdown').textContent = `Cash: ₱${cashTotal.toFixed(2)} | GCash: ₱${gcashTotal.toFixed(2)}`;
 
-      // 3. Amount not yet remitted
+      // 3. Amount not yet remitted — today's collections, i.e. the same bucket
+      // the Payments & Remittance page acts on, so the number is actionable.
       let unremittedTotal = 0;
       payments.forEach(p => {
-        if (p.status === 'Paid' && (p.remittance_id === null || p.remittance_id === undefined)) {
+        if (p.status === 'Paid'
+          && (p.remittance_id === null || p.remittance_id === undefined)
+          && p.created_at && ui.localDateStr(p.created_at) === todayStr) {
           unremittedTotal += (p.amount || 0);
         }
       });
@@ -154,8 +143,9 @@
         const dest = terminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
         const time = new Date(t.departure_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-        const tripManifests = manifests.filter(m => m.trip_id === t.id);
-        const paxCount = tripManifests.length;
+        // Booked passengers (manifests + approved bookings holding seats) — the
+        // same count the Port Manager dashboard shows for this trip.
+        const paxCount = loadService.bookedPax(manifests, bookings, t.id);
         const required = t.required_passengers || 0;
         const capacity = boat.passenger_capacity || 50;
 
@@ -190,11 +180,6 @@
     loadDashboard();
     ui.setupSync(loadDashboard);
 
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
   </script>
 </body>
 </html>

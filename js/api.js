@@ -1501,7 +1501,7 @@ export const api = {
         ticket_no: data.ticket_no || api.generateTicketNo(),
         discount_type: data.discount_type || 'None',
         id_verified: data.id_verified !== undefined ? Boolean(data.id_verified) : false,
-        fare: parseFloat(data.fare) || 100.00,
+        fare: (data.fare === undefined || data.fare === null) ? 100.00 : (parseFloat(data.fare) || 0),
         baggage_weight_kg: parseFloat(data.baggage_weight_kg) || 0.0,
         booking_id: data.booking_id || null,
         is_walk_in: isWalkIn,

@@ -54,29 +54,12 @@
 </head>
 <body class="admin-layout">
 
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span style="display: flex; align-items: center; gap: 0.5rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        Receptionist
-      </span>
-    </div>
-    <div class="sidebar-menu">
-      <a href="/receptionist/dashboard.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg> Dashboard</a>
-      <a href="/receptionist/register-guest.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="7" r="4"/><path d="M5.5 21v-2a4 4 0 0 1 4-4h5a4 4 0 0 1 4 4v2"/></svg> Register Guest</a>
-      <a href="/receptionist/boarding.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg> Boarding Station</a>
-      <a href="/receptionist/manifests.html" class="active"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> Today's Manifests</a>
-      <a href="/receptionist/remittance.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg> Payments & Remittance</a>
-      <a href="/receptionist/booking-review.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg> Private Booking Review</a>
-      <a href="/receptionist/profile.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Profile</a>
-      <a href="#" id="logoutBtn" style="color: var(--danger);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg> Logout</a>
-    </div>
-  </aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
       <h2>Today's Trip Manifests & Safety Monitor</h2>
-      <span id="receptionistName" style="font-weight: 600;"></span>
+      <button id="exportCsvBtn" class="btn btn-primary" disabled>Export Manifest CSV</button>
     </header>
 
     <div class="admin-content">
@@ -87,9 +70,6 @@
             <select id="tripSelect" class="form-control">
               <option value="">-- Choose a trip for today --</option>
             </select>
-          </div>
-          <div style="display: flex; align-items: flex-end; gap: 0.5rem; padding-top: 1.6rem;">
-            <button id="exportCsvBtn" class="btn btn-outline" disabled>Export Manifest CSV</button>
           </div>
         </div>
       </div>
@@ -136,6 +116,9 @@
   <!-- Reprint Receipt Modal -->
   <div id="receiptModal" class="receipt-modal">
     <div class="receipt-card">
+      <div class="no-print" style="display: flex; justify-content: flex-end; margin-bottom: 0.25rem;">
+        <button type="button" class="modal-close" id="closeReceiptModal" aria-label="Close">&times;</button>
+      </div>
       <div style="text-align: center; border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
         <strong style="font-size: 14px;">BOATRACK / BINANGONAN PORT</strong><br>
         <span style="font-size: 10px;">Official Passenger Ticket (REPRINT)</span>
@@ -144,7 +127,6 @@
       <div style="text-align: center; margin-top: 10px;" id="receiptQrContainer"></div>
       <div class="no-print" style="margin-top: 15px; display: flex; gap: 5px; justify-content: center;">
         <button onclick="window.print()" class="btn btn-primary btn-sm">Print Receipt</button>
-        <button id="closeReceiptModal" class="btn btn-outline btn-sm">Close</button>
       </div>
     </div>
   </div>
@@ -152,11 +134,13 @@
   <script type="module">
     import { api } from '/js/api.js';
     import { auth } from '/js/auth.js';
+    import { ReceptionistSidebar } from '/receptionist/_sidebar.js';
     import { ui } from '/js/ui.js';
 
     const session = await auth.requireAuth(['receptionist']);
     if (!session) throw new Error('Unauthorized');
-    document.getElementById('receptionistName').textContent = session.full_name;
+
+    ReceptionistSidebar.mount({ activePage: 'manifests' });
 
     let allTrips = [];
     let allBoats = [];
@@ -166,6 +150,17 @@
     let allManifests = [];
     let allPayments = [];
     let allBookings = [];
+
+    // Resolve the payment shown for a manifest. Private-booking manifests have
+    // no manifest-linked payment: show the booking's own payment if one exists,
+    // otherwise the fare was waived at the gate and must not read as cash paid.
+    function manifestPayment(m) {
+      const pay = allPayments.find(p => p.manifest_id === m.id)
+        || (m.booking_id ? allPayments.find(p => p.booking_id === m.booking_id) : null);
+      if (pay) return { status: pay.status, method: pay.method, reference_no: pay.reference_no || '' };
+      if (m.booking_id) return { status: 'Waived', method: 'Private Booking', reference_no: '' };
+      return { status: 'Paid', method: 'Cash', reference_no: '' };
+    }
 
     async function init() {
       allTrips = await api.trips.list();
@@ -180,13 +175,22 @@
       populateTripSelect();
     }
 
+    function resetTripPanels() {
+      document.getElementById('tripStatsGrid').style.display = 'none';
+      document.getElementById('manifestCard').style.display = 'none';
+      document.getElementById('exportCsvBtn').disabled = true;
+    }
+
     function populateTripSelect() {
       const select = document.getElementById('tripSelect');
-      const todayStr = new Date().toISOString().split('T')[0];
+      const previous = select.value;
+      // Same PHT day-bucketing the rest of the module and admin/manager use.
+      const todayStr = ui.localDateStr();
       const todayTrips = allTrips.filter(t => t.departure_time && t.departure_time.startsWith(todayStr));
 
       if (todayTrips.length === 0) {
         select.innerHTML = '<option value="">No trips scheduled for today</option>';
+        resetTripPanels();
         return;
       }
 
@@ -198,14 +202,21 @@
         const time = new Date(t.departure_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
         return `<option value="${t.id}">${boat.name} | ${origin} → ${dest} (${time}) [${t.trip_status}]</option>`;
       }).join('');
+
+      // Preserve the user's selection across the 5s sync refreshes and re-render
+      // it with the fresh data, instead of snapping back and leaving stale stats.
+      if (previous && todayTrips.some(t => t.id === previous)) {
+        select.value = previous;
+        renderTripManifest(previous);
+      } else if (previous) {
+        resetTripPanels();
+      }
     }
 
     document.getElementById('tripSelect').onchange = (e) => {
       const tripId = e.target.value;
       if (!tripId) {
-        document.getElementById('tripStatsGrid').style.display = 'none';
-        document.getElementById('manifestCard').style.display = 'none';
-        document.getElementById('exportCsvBtn').disabled = true;
+        resetTripPanels();
         return;
       }
       renderTripManifest(tripId);
@@ -269,7 +280,7 @@
 
       tbody.innerHTML = tripManifests.map(m => {
         const psg = allPassengers.find(p => p.id === m.passenger_id) || { full_name: 'Unknown Guest' };
-        const pay = allPayments.find(p => p.manifest_id === m.id) || { status: 'Paid', method: 'Cash', amount: m.fare };
+        const pay = manifestPayment(m);
 
         return `
           <tr>
@@ -278,7 +289,9 @@
             <td><span class="badge" style="background:#e2e8f0; color:#334155;">${m.discount_type || 'Adult'}</span></td>
             <td>₱${(m.fare || 0).toFixed(2)}</td>
             <td>${m.baggage_weight_kg || 0} kg</td>
-            <td><span class="badge badge-${pay.status.toLowerCase()}">${pay.status} (${pay.method})</span></td>
+            <td>${pay.status === 'Waived'
+              ? '<span class="badge" style="background:#e2e8f0; color:#334155;">Waived (Private Booking)</span>'
+              : `<span class="badge badge-${pay.status.toLowerCase()}">${pay.status} (${pay.method})</span>`}</td>
             <td>
               <button class="btn btn-outline btn-sm reprint-btn" data-manifest-id="${m.id}">Reprint Ticket</button>
             </td>
@@ -304,7 +317,7 @@
       const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
       const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
       const psg = allPassengers.find(p => p.id === man.passenger_id) || { full_name: 'Guest', weight_kg: 65 };
-      const pay = allPayments.find(p => p.manifest_id === man.id) || { method: 'Cash', amount: man.fare, reference_no: 'N/A' };
+      const pay = manifestPayment(man);
 
       const timeStr = trip.departure_time ? new Date(trip.departure_time).toLocaleString() : 'N/A';
       const printedAt = new Date().toLocaleString();
@@ -321,9 +334,9 @@
         <div style="border-top: 1px dashed #000; margin: 4px 0; padding-top: 4px;"></div>
         <div><strong>Fare Paid:</strong> ₱${(man.fare || 0).toFixed(2)}</div>
         <div><strong>Baggage:</strong> ${man.baggage_weight_kg || 0} kg</div>
-        <div><strong>Payment:</strong> ${pay.method} ${pay.reference_no ? '('+pay.reference_no+')' : ''}</div>
+        <div><strong>Payment:</strong> ${pay.status === 'Waived' ? 'Waived (Private Booking)' : `${pay.method}${pay.reference_no ? ' ('+pay.reference_no+')' : ''}`}</div>
         <div style="border-top: 1px dashed #000; margin: 4px 0; padding-top: 4px;"></div>
-        <div><strong>Cashier:</strong> ${session.full_name}</div>
+        <div><strong>Cashier:</strong> ${man.recorded_by || session.full_name}</div>
         <div><strong>Printed:</strong> ${printedAt}</div>
       `;
 
@@ -353,16 +366,16 @@
       }
       const rows = tripManifests.map(m => {
         const psg = allPassengers.find(p => p.id === m.passenger_id) || {};
-        const pay = allPayments.find(p => p.manifest_id === m.id) || {};
+        const pay = manifestPayment(m);
         return {
           ticket_no: m.ticket_no,
           passenger_name: psg.full_name || 'Unknown',
           passenger_type: m.discount_type || 'Adult',
           fare: m.fare,
           baggage_weight_kg: m.baggage_weight_kg,
-          payment_method: pay.method || '',
-          payment_status: pay.status || '',
-          reference_no: pay.reference_no || '',
+          payment_method: pay.method,
+          payment_status: pay.status,
+          reference_no: pay.reference_no,
           recorded_at: m.created_at
         };
       });
@@ -372,11 +385,6 @@
     init();
     ui.setupSync(init);
 
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
   </script>
 </body>
 </html>
