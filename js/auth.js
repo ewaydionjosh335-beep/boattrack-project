@@ -31,6 +31,15 @@ const ROLE_PREFIXES = {
   crew: '/crew/'
 };
 
+function showInactiveCrewNotice() {
+  document.body.innerHTML = `
+    <div style="max-width: 480px; margin: 4rem auto; padding: 1.5rem; font-family: sans-serif; line-height: 1.5;">
+      <h2 style="margin: 0 0 0.5rem;">Crew account inactive</h2>
+      <p style="color: #475569;">Your crew account has been set to Inactive by your boat operator or owner. Ask them to reactivate it before signing in again.</p>
+      <p><a href="/login.html">Back to login</a></p>
+    </div>`;
+}
+
 export const auth = {
   async requireAuth(allowedRoles = []) {
     const session = await api.auth.getSession();
@@ -66,7 +75,47 @@ export const auth = {
       }
     }
 
+    // Step 5: an operator/owner setting a crew member Inactive must actually revoke
+    // access. Only the linked user account was checked before, so the toggle did nothing.
+    if (session.role === 'crew') {
+      const active = await auth.enforceActiveCrew(session);
+      if (!active) return null;
+    }
+
     return session;
+  },
+
+  // Shared by the page-load guard and the 5s watcher on every crew page.
+  async enforceActiveCrew(session = null) {
+    const current = session || await api.auth.getSession();
+    if (!current || current.role !== 'crew') return true;
+    if (auth._crewInactiveShown) return false;
+    const member = await api.crewMembers.getByUser(current.user_id);
+    if (member && member.status !== 'Active') {
+      auth._crewInactiveShown = true;
+      await api.auth.logout();
+      showInactiveCrewNotice();
+      return false;
+    }
+    return true;
+  },
+
+  // Keeps an already-open crew tab honest when the operator/owner (or an admin
+  // suspension) changes the account after the page loaded.
+  watchCrewStatus(intervalMs = 5000) {
+    if (auth._crewStatusTimer) return;
+    const check = () => {
+      auth.enforceActiveCrew()
+        .then(active => {
+          if (!active && auth._crewStatusTimer) {
+            clearInterval(auth._crewStatusTimer);
+            auth._crewStatusTimer = null;
+          }
+        })
+        .catch(() => {});
+    };
+    auth._crewStatusTimer = setInterval(check, intervalMs);
+    window.addEventListener('storage', check);
   },
 
   async initNavbarAuth() {

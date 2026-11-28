@@ -11,23 +11,7 @@
 </head>
 <body class="admin-layout">
 
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span style="display: flex; align-items: center; gap: 0.5rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.3.6 4.5 1.62 6"/><path d="M12 10V4l3 2-3 2"/></svg>
-        Boat Operator
-      </span>
-    </div>
-    <div class="sidebar-menu">
-      <a href="/operator/dashboard.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg> Dashboard</a>
-      <a href="/operator/my-boats.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.3.6 4.5 1.62 6"/><path d="M12 10V4l3 2-3 2"/></svg> My Boats</a>
-      <a href="/operator/crew-applications.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg> Crew Applications</a>
-      <a href="/operator/crew-list.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> Crew List</a>
-      <a href="/operator/crew-attendance.html" class="active"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg> Attendance</a>
-      <a href="/operator/trips.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg> Trips</a>
-      <a href="#" id="logoutBtn" style="color: var(--danger);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg> Logout</a>
-    </div>
-  </aside>
+  <aside id="sidebarContainer"></aside>
 
   <div class="admin-main">
     <header class="admin-header">
@@ -57,15 +41,32 @@
   </div>
 
   <script type="module">
-    import { api } from '/js/api.js';
+    import { api, ensureCSRFToken } from '/js/api.js';
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
+    import { OperatorSidebar } from '/operator/_sidebar.js';
 
     const session = await auth.requireAuth(['boat_operator']);
+    if (!session) throw new Error('Unauthorized');
+
+    await OperatorSidebar.mount({ activePage: 'crew-attendance' });
+
+    const csrfToken = ensureCSRFToken();
     const datePicker = document.getElementById('datePicker');
-    datePicker.valueAsDate = new Date();
+    const tbody = document.getElementById('attendanceTableBody');
+
+    // Local YYYY-MM-DD avoids timezone conversion shifting to yesterday morning.
+    const todayLocal = () => {
+      const now = new Date();
+      const year = now.getFullYear();
+      const month = String(now.getMonth() + 1).padStart(2, '0');
+      const day = String(now.getDate()).padStart(2, '0');
+      return `${year}-${month}-${day}`;
+    };
+    datePicker.value = todayLocal();
     
     async function loadData() {
+      try {
         const date = datePicker.value;
         const allBoats = await api.boats.list();
         const myBoats = allBoats.filter(b => b.operator_id === session.user_id);
@@ -76,55 +77,110 @@
         
         const allAttendance = await api.crewAttendance.list();
         
-        const tbody = document.getElementById('attendanceTableBody');
         if (myCrew.length === 0) {
-            tbody.innerHTML = '<tr><td colspan="6" class="table-message">No active crew members found.</td></tr>';
-            return;
+          tbody.innerHTML = '<tr><td colspan="6" class="table-message">No active crew members found.</td></tr>';
+          return;
         }
 
         tbody.innerHTML = myCrew.map(c => {
-            const att = allAttendance.find(a => a.crew_member_id === c.id && a.date === date) || {};
-            return `
-                <tr>
-                    <td><strong>${c.full_name}</strong></td>
-                    <td>${myBoats.find(b=>b.id===c.boat_id)?.name || 'N/A'}</td>
-                    <td><input type="time" value="${att.time_in || ''}" class="form-control" style="max-width: 140px;" onchange="window.updateAtt('${att.id || ''}', '${c.id}', '${date}', 'time_in', this.value)"></td>
-                    <td><input type="time" value="${att.time_out || ''}" class="form-control" style="max-width: 140px;" onchange="window.updateAtt('${att.id || ''}', '${c.id}', '${date}', 'time_out', this.value)"></td>
-                    <td><span class="badge ${att.status ? 'badge-active' : ''}">${att.status || 'Not yet in'}</span></td>
-                    <td>
-                      <div class="table-actions">
-                        ${!att.time_in ? `<button class="btn btn-sm btn-primary" onclick="window.stamp('${c.id}', '${date}', 'time_in')">Time In</button>` : 
-                              !att.time_out ? `<button class="btn btn-sm btn-accent" onclick="window.stamp('${c.id}', '${date}', 'time_out')">Time Out</button>` : '<span style="font-size:0.85rem; color:var(--text-muted);">Completed</span>'}
-                      </div>
-                    </td>
-                </tr>
-            `;
+          const att = allAttendance.find(a => a.crew_member_id === c.id && a.date === date) || null;
+          const attId = att ? att.id : '';
+          const timeIn = att && att.time_in ? att.time_in : '';
+          const timeOut = att && att.time_out ? att.time_out : '';
+          const status = att && att.status ? att.status : 'Not yet in';
+          const boatName = myBoats.find(b => b.id === c.boat_id)?.name || 'N/A';
+
+          return `
+            <tr>
+              <td><strong>${ui.escapeHtml(c.full_name)}</strong></td>
+              <td>${ui.escapeHtml(boatName)}</td>
+              <td>
+                <input type="time" value="${ui.escapeHtml(timeIn)}" class="form-control" style="max-width: 140px;"
+                  data-field="time_in" data-crew-id="${c.id}" data-att-id="${attId}" data-date="${date}"
+                  aria-label="Time in for ${ui.escapeHtml(c.full_name)}">
+              </td>
+              <td>
+                <input type="time" value="${ui.escapeHtml(timeOut)}" class="form-control" style="max-width: 140px;"
+                  data-field="time_out" data-crew-id="${c.id}" data-att-id="${attId}" data-date="${date}"
+                  aria-label="Time out for ${ui.escapeHtml(c.full_name)}">
+              </td>
+              <td><span class="badge ${att && att.status ? 'badge-active' : ''}">${ui.escapeHtml(status)}</span></td>
+              <td>
+                <div class="table-actions">
+                  ${!timeIn ? `<button type="button" class="btn btn-sm btn-primary" data-action="stamp" data-field="time_in" data-crew-id="${c.id}" data-att-id="${attId}" data-date="${date}">Time In</button>` : 
+                    !timeOut ? `<button type="button" class="btn btn-sm btn-accent" data-action="stamp" data-field="time_out" data-crew-id="${c.id}" data-att-id="${attId}" data-date="${date}">Time Out</button>` : 
+                    '<span style="font-size:0.85rem; color:var(--text-muted);">Completed</span>'}
+                </div>
+              </td>
+            </tr>
+          `;
         }).join('');
+      } catch (err) {
+        ui.showToast(err.message || 'Failed to load attendance.', 'error');
+        tbody.innerHTML = '<tr><td colspan="6" class="table-message">Failed to load attendance.</td></tr>';
+      }
     }
 
-    window.stamp = async (crew_member_id, date, field) => {
-        const time = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-        await api.crewAttendance.create({ crew_member_id, date, [field]: time, status: field === 'time_in' ? 'Timed in' : 'Completed' });
-        ui.showToast(`Crew member ${field === 'time_in' ? 'timed in' : 'timed out'}.`, 'success');
-        await loadData();
-    };
+    // Delegated manual time entry handler
+    tbody.addEventListener('change', async (e) => {
+      const input = e.target.closest('input[type="time"]');
+      if (!input) return;
 
-    window.updateAtt = async (id, crew_member_id, date, field, value) => {
-        if (id) await api.crewAttendance.update(id, { [field]: value });
-        else await api.crewAttendance.create({ crew_member_id, date, [field]: value });
+      const attId = input.getAttribute('data-att-id');
+      const crewId = input.getAttribute('data-crew-id');
+      const date = input.getAttribute('data-date');
+      const field = input.getAttribute('data-field');
+      const value = input.value || null;
+
+      try {
+        if (attId) {
+          await api.crewAttendance.update(attId, { [field]: value }, csrfToken);
+        } else {
+          await api.crewAttendance.create({ crew_member_id: crewId, date, [field]: value }, csrfToken);
+        }
         ui.showToast('Attendance updated.', 'success');
         await loadData();
-    };
+      } catch (err) {
+        ui.showToast(err.message || 'Failed to update attendance.', 'error');
+        await loadData();
+      }
+    });
+
+    // Delegated stamp button handler
+    tbody.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-action="stamp"]');
+      if (!btn) return;
+
+      const field = btn.getAttribute('data-field');
+      const crewId = btn.getAttribute('data-crew-id');
+      const attId = btn.getAttribute('data-att-id');
+      const date = btn.getAttribute('data-date');
+      const time = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+      const status = field === 'time_in' ? 'Timed in' : 'Completed';
+
+      try {
+        if (attId) {
+          // Time Out updates the existing attendance row instead of duplicating it
+          await api.crewAttendance.update(attId, { [field]: time, status }, csrfToken);
+        } else {
+          // Time In creates the day's record
+          await api.crewAttendance.create({ crew_member_id: crewId, date, [field]: time, status }, csrfToken);
+        }
+        ui.showToast(`Crew member ${field === 'time_in' ? 'timed in' : 'timed out'}.`, 'success');
+        await loadData();
+      } catch (err) {
+        ui.showToast(err.message || `Failed to stamp ${field.replace('_', ' ')}.`, 'error');
+      }
+    });
 
     datePicker.onchange = loadData;
+    await loadData();
 
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
-    
-    loadData();
+    // Auto-sync unless an input is currently focused by the user
+    ui.setupSync(() => {
+      if (tbody.contains(document.activeElement)) return;
+      loadData();
+    });
   </script>
 </body>
 </html>

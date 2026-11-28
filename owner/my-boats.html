@@ -11,21 +11,7 @@
 </head>
 <body class="admin-layout">
 
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span style="display: flex; align-items: center; gap: 0.5rem;">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.3.6 4.5 1.62 6"/><path d="M12 10V4l3 2-3 2"/></svg>
-        Boat Owner
-      </span>
-    </div>
-    <div class="sidebar-menu">
-      <a href="/owner/dashboard.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg> Dashboard</a>
-      <a href="/owner/my-boats.html" class="active"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.3.6 4.5 1.62 6"/><path d="M12 10V4l3 2-3 2"/></svg> My Boats</a>
-      <a href="/owner/crew-list.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/></svg> Crew List</a>
-      <a href="/owner/register-boat.html"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="5" r="3"/><path d="M12 22V8"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg> Register New Boat</a>
-      <a href="#" id="logoutBtn" style="color: var(--danger);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg> Logout</a>
-    </div>
-  </aside>
+  <aside id="sidebarContainer"></aside>
 
   <div class="admin-main">
     <header class="admin-header">
@@ -33,15 +19,21 @@
     </header>
 
     <div class="admin-content">
-      <div class="card" style="margin-bottom: 1.5rem;">
-        <div style="display: flex; gap: 1rem;">
-          <input type="text" id="searchInput" placeholder="Search by name..." class="form-control">
-          <select id="statusFilter" class="form-control" style="width: auto;">
-            <option value="All">All Statuses</option>
-            <option value="Pending">Pending</option>
-            <option value="Verified">Verified</option>
-            <option value="Rejected">Rejected</option>
-          </select>
+      <div class="card filter-card">
+        <div class="filter-row">
+          <div class="form-group compact">
+            <label class="form-label" for="searchInput">Search</label>
+            <input type="text" id="searchInput" placeholder="Search by name..." class="form-control">
+          </div>
+          <div class="form-group compact">
+            <label class="form-label" for="statusFilter">Registration Status</label>
+            <select id="statusFilter" class="form-control">
+              <option value="All">All Statuses</option>
+              <option value="Pending">Pending</option>
+              <option value="Verified">Verified</option>
+              <option value="Rejected">Rejected</option>
+            </select>
+          </div>
         </div>
       </div>
       <div class="table-container">
@@ -55,8 +47,27 @@
               <th>Action</th>
             </tr>
           </thead>
-          <tbody></tbody>
+          <tbody>
+            <tr><td colspan="5" class="table-message">Loading your boats...</td></tr>
+          </tbody>
         </table>
+      </div>
+
+      <!-- VIEW DETAILS MODAL (read-only quick view, no navigation) -->
+      <div id="viewBoatModal" class="modal-backdrop">
+        <div class="modal" style="max-width: 640px;">
+          <div class="modal-header">
+            <h3 id="viewBoatModalTitle">Boat Details</h3>
+            <button type="button" class="modal-close" id="closeViewModalBtn" aria-label="Close">&times;</button>
+          </div>
+          <div class="modal-body" id="viewBoatBody">
+            <p style="color: var(--text-muted);">Loading boat details...</p>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" id="closeViewModalFooterBtn">Close</button>
+            <a id="viewEditLink" href="" class="btn btn-primary" style="display: none;">Edit &amp; Resubmit</a>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -64,49 +75,143 @@
   <script type="module">
     import { api } from '/js/api.js';
     import { auth } from '/js/auth.js';
+    import { ui } from '/js/ui.js';
+    import { OwnerSidebar } from '/owner/_sidebar.js';
 
     const session = await auth.requireAuth(['boat_owner']);
-    let boats = await api.boats.listByOwner(session.user_id);
-    
-    function renderTable(filterBoats = boats) {
-      const tbody = document.querySelector('#boatsTable tbody');
-      tbody.innerHTML = '';
-      if (filterBoats.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="table-message">No boats found.</td></tr>';
-        return;
-      }
-      filterBoats.forEach(boat => {
-        const tr = document.createElement('tr');
-        tr.innerHTML = `
-          <td><strong>${boat.name}</strong></td>
-          <td><span class="badge" style="background:#e2e8f0; color:#334155;">${boat.boat_type}</span></td>
-          <td>${boat.passenger_capacity} pax / ${boat.max_load_kg} kg</td>
-          <td><span class="badge badge-${boat.registration_status.toLowerCase()}">${boat.registration_status}</span></td>
-          <td><a href="/owner/boat-details.html?id=${boat.id}" class="btn btn-sm btn-outline">View Details</a></td>
-        `;
-        tbody.appendChild(tr);
-      });
+    await OwnerSidebar.mount({ activePage: 'my-boats' });
+
+    // A page that redirects here can leave a one-shot message for the user.
+    const flash = sessionStorage.getItem('ownerFlash');
+    if (flash) {
+      sessionStorage.removeItem('ownerFlash');
+      try {
+        const { message, type } = JSON.parse(flash);
+        if (message) ui.showToast(message, type || 'success');
+      } catch { /* ignore malformed flash */ }
     }
 
-    renderTable();
+    let boats = [];
+    let lastSignature = null;
+    const searchInput = document.getElementById('searchInput');
+    const statusFilter = document.getElementById('statusFilter');
+    const tbody = document.querySelector('#boatsTable tbody');
 
-    document.getElementById('searchInput').oninput = (e) => {
-      const val = e.target.value.toLowerCase();
-      const filtered = boats.filter(b => b.name.toLowerCase().includes(val));
-      renderTable(filtered);
-    };
+    async function loadBoats() {
+      let next;
+      try {
+        next = await api.boats.listByOwner(session.user_id);
+      } catch (err) {
+        ui.showToast(err.message || 'Failed to load your boats.', 'error');
+        return;
+      }
+      // Skip the 5s sync when nothing changed: rebuilding the table under the
+      // user's cursor swallows clicks on View Details.
+      const signature = JSON.stringify(next);
+      if (signature === lastSignature) return;
+      lastSignature = signature;
+      boats = next;
+      renderTable();
+    }
 
-    document.getElementById('statusFilter').onchange = (e) => {
-      const val = e.target.value;
-      const filtered = val === 'All' ? boats : boats.filter(b => b.registration_status === val);
-      renderTable(filtered);
-    };
+    // One filter pass over the full list so search and status always compose.
+    function renderTable() {
+      const q = searchInput.value.trim().toLowerCase();
+      const status = statusFilter.value;
+      const filtered = boats.filter(b =>
+        (!q || String(b.name).toLowerCase().includes(q)) &&
+        (status === 'All' || b.registration_status === status)
+      );
 
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
+      if (filtered.length === 0) {
+        if (boats.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="table-message">You have not registered any boats yet. <a href="/owner/register-boat.html" class="btn btn-sm btn-primary" style="margin-left: 0.5rem;">Register New Boat</a></td></tr>';
+        } else {
+          tbody.innerHTML = '<tr><td colspan="5" class="table-message">No boats match your search filters.</td></tr>';
+        }
+        return;
+      }
+
+      tbody.innerHTML = filtered.map(boat => `
+        <tr>
+          <td><strong>${ui.escapeHtml(boat.name)}</strong></td>
+          <td><span class="badge badge-neutral">${ui.escapeHtml(boat.boat_type)}</span></td>
+          <td>${boat.passenger_capacity} pax / ${boat.max_load_kg} kg</td>
+          <td><span class="badge badge-${String(boat.registration_status).toLowerCase()}">${ui.escapeHtml(boat.registration_status)}</span></td>
+          <td>
+            <div class="table-actions">
+              <button type="button" class="btn btn-sm btn-outline" data-view-id="${boat.id}">View Details</button>
+              ${boat.registration_status === 'Rejected'
+                ? `<a href="/owner/boat-details.html?id=${encodeURIComponent(boat.id)}" class="btn btn-sm btn-primary">Edit &amp; Resubmit</a>`
+                : ''}
+            </div>
+          </td>
+        </tr>
+      `).join('');
+    }
+
+    searchInput.oninput = renderTable;
+    statusFilter.onchange = renderTable;
+
+    // --- View Details modal ---
+    const viewDialog = ui.modal(document.getElementById('viewBoatModal'));
+    const viewBoatBody = document.getElementById('viewBoatBody');
+    const viewEditLink = document.getElementById('viewEditLink');
+
+    const closeView = () => viewDialog.close();
+    document.getElementById('closeViewModalBtn').onclick = closeView;
+    document.getElementById('closeViewModalFooterBtn').onclick = closeView;
+
+    tbody.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-view-id]');
+      if (!btn) return;
+      const boatId = btn.getAttribute('data-view-id');
+
+      viewBoatBody.innerHTML = '<p style="color: var(--text-muted);">Loading boat details...</p>';
+      viewEditLink.style.display = 'none';
+
+      try {
+        const boat = await api.boats.get(boatId);
+        if (!boat || boat.owner_id !== session.user_id) throw new Error('Boat not found.');
+        const [docs, allCrew] = await Promise.all([
+          api.boatDocuments.listByBoat(boatId),
+          api.crewMembers.list()
+        ]);
+        const crew = allCrew.filter(c => c.boat_id === boatId);
+
+        viewBoatBody.innerHTML = `
+          <p><strong>Name:</strong> ${ui.escapeHtml(boat.name)}</p>
+          <p><strong>Type:</strong> ${ui.escapeHtml(boat.boat_type)}</p>
+          <p><strong>Status:</strong> <span class="badge badge-${String(boat.registration_status).toLowerCase()}">${ui.escapeHtml(boat.registration_status)}</span></p>
+          <p><strong>Passenger Capacity:</strong> ${boat.passenger_capacity}</p>
+          <p><strong>Cargo Capacity:</strong> ${boat.cargo_capacity ?? 0} kg</p>
+          <p><strong>Max Load:</strong> ${boat.max_load_kg} kg</p>
+          ${boat.remarks ? `<p><strong>Admin Remarks:</strong> ${ui.escapeHtml(boat.remarks)}</p>` : ''}
+          <hr style="margin: 1rem 0;">
+          <p><strong>Documents (${docs.length}):</strong></p>
+          ${docs.length > 0
+            ? docs.map(d => `<p style="margin: 0.25rem 0;">• ${ui.escapeHtml(d.file_name)} (${ui.escapeHtml(d.doc_type) || 'Other'})</p>`).join('')
+            : '<p style="color: var(--text-muted);">No documents submitted.</p>'}
+          <hr style="margin: 1rem 0;">
+          <p><strong>Crew (${crew.length}):</strong></p>
+          ${crew.length > 0
+            ? crew.map(c => `<p style="margin: 0.25rem 0;">• ${ui.escapeHtml(c.full_name)} — ${ui.escapeHtml(c.role)} (${ui.escapeHtml(c.status)})</p>`).join('')
+            : '<p style="color: var(--text-muted);">No crew assigned.</p>'}
+        `;
+
+        if (boat.registration_status === 'Rejected') {
+          viewEditLink.href = `/owner/boat-details.html?id=${encodeURIComponent(boatId)}`;
+          viewEditLink.style.display = 'inline-block';
+        }
+
+        viewDialog.open();
+      } catch (err) {
+        ui.showToast(err.message || 'Could not load boat details.', 'error');
+      }
+    });
+
+    await loadBoats();
+    ui.setupSync(loadBoats);
   </script>
 </body>
 </html>

@@ -29,6 +29,37 @@ export const ui = {
     }[c]));
   },
 
+  // Contact numbers are free text by default, which lets a typo or a pasted
+  // paragraph into the manifest and the crew directory. Empty stays valid
+  // because contact is optional for both owners and crew.
+  isValidContact(value) {
+    const v = String(value ?? '').trim();
+    return v === '' || /^[+()\d][\d\s()\-]{6,19}$/.test(v);
+  },
+
+  // Display dates formatted in Philippine Time (PHT, UTC+8)
+  formatDisplayDate(value, options = {}) {
+    if (!value) return '';
+    const d = value instanceof Date ? value : new Date(value);
+    return isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { timeZone: 'Asia/Manila', ...options });
+  },
+
+  setupPasswordToggle(passwordInput, toggleBtn) {
+    if (!passwordInput || !toggleBtn) return;
+    const isHidden = passwordInput.type === 'password';
+    toggleBtn.innerHTML = `<svg aria-hidden="true"><use href="/assets/icons.svg#i-${isHidden ? 'eye' : 'eye-off'}"></use></svg>`;
+    toggleBtn.setAttribute('aria-label', isHidden ? 'Show password' : 'Hide password');
+    toggleBtn.setAttribute('aria-pressed', isHidden ? 'false' : 'true');
+
+    toggleBtn.onclick = () => {
+      const show = passwordInput.type === 'password';
+      passwordInput.type = show ? 'text' : 'password';
+      toggleBtn.innerHTML = `<svg aria-hidden="true"><use href="/assets/icons.svg#i-${show ? 'eye-off' : 'eye'}"></use></svg>`;
+      toggleBtn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
+      toggleBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+    };
+  },
+
   showToast(message, type = 'info') {
     let container = document.querySelector('.toast-container');
     if (!container) {
@@ -92,6 +123,11 @@ export const ui = {
         lastFocused = document.activeElement;
         backdrop.setAttribute('role', 'dialog');
         backdrop.setAttribute('aria-modal', 'true');
+        const heading = modalEl?.querySelector('h1, h2, h3, h4');
+        if (heading) {
+          if (!heading.id) heading.id = 'modal_title_' + Math.random().toString(36).substring(2, 8);
+          backdrop.setAttribute('aria-labelledby', heading.id);
+        }
         backdrop.style.display = 'flex';
         document.addEventListener('keydown', onKey);
         requestAnimationFrame(() => (focusables()[0] || modalEl)?.focus());
@@ -119,13 +155,27 @@ export const ui = {
     `;
     backdrop.querySelector('.modal-body p').textContent = message;
     document.body.appendChild(backdrop);
-    const dialog = ui.modal(backdrop, { onClose: () => backdrop.remove() });
-    backdrop.querySelector('#cancelModal').onclick = () => dialog.close();
-    backdrop.querySelector('#confirmModal').onclick = () => {
-      dialog.close();
-      Promise.resolve(onConfirm()).catch(err => ui.showToast(err.message || 'Action failed.', 'error'));
-    };
-    dialog.open();
+
+    return new Promise((resolve) => {
+      let settled = false;
+      const settle = (val) => { if (!settled) { settled = true; resolve(val); } };
+      const dialog = ui.modal(backdrop, { onClose: () => { backdrop.remove(); settle(false); } });
+      backdrop.querySelector('#cancelModal').onclick = () => { dialog.close(); settle(false); };
+      backdrop.querySelector('#confirmModal').onclick = async () => {
+        try {
+          if (onConfirm) await onConfirm();
+        } catch (err) {
+          ui.showToast(err.message || 'Action failed.', 'error');
+          dialog.close();
+          settle(false);
+          return;
+        }
+        // Resolve before close(): close() fires onClose, which settles false.
+        settle(true);
+        dialog.close();
+      };
+      dialog.open();
+    });
   },
 
   };

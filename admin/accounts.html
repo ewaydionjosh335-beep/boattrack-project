@@ -124,6 +124,12 @@
                 <option value="administrator">Administrator</option>
               </select>
             </div>
+            <div class="form-group" id="crewBoatGroup" style="display: none;">
+              <label class="form-label">Assigned Vessel <span style="color: var(--danger);">*</span></label>
+              <select id="modalCrewBoat" class="form-control" disabled>
+                <option value="">-- Select a vessel --</option>
+              </select>
+            </div>
             <div class="form-group">
               <label class="form-label">Password / Temp Password</label>
               <div class="password-field">
@@ -308,7 +314,7 @@ const session = await initAdminPage({ activePage: "accounts" });
         return "";
       }
 
-      document.getElementById("openAddModalBtn").onclick = () => {
+      document.getElementById("openAddModalBtn").onclick = async () => {
         document.getElementById("modalTitle").textContent = "Add Account";
         document.getElementById("editUserId").value = "";
         document.getElementById("modalName").value = "";
@@ -316,6 +322,8 @@ const session = await initAdminPage({ activePage: "accounts" });
         document.getElementById("modalUsername").value = "";
         document.getElementById("modalCluster").value = "";
         document.getElementById("modalRole").value = "port_manager";
+        updateCrewBoatVisibility();
+        await loadBoatsForCrew();
         passInputEl.value = "";
         passInputEl.placeholder = passInputEl.dataset.placeholderNew;
         passInputEl.type = "password";
@@ -341,10 +349,30 @@ const session = await initAdminPage({ activePage: "accounts" });
       }
       passInputEl.addEventListener("input", validatePasswordUI);
 
+      // Crew role requires an assigned vessel. Show/hide boat selector and populate it.
+      const crewBoatGroup = document.getElementById("crewBoatGroup");
+      const crewBoatSelect = document.getElementById("modalCrewBoat");
+      let allBoats = [];
+
+      async function loadBoatsForCrew() {
+        allBoats = await api.boats.list();
+        crewBoatSelect.innerHTML = '<option value="">-- Select a vessel --</option>' +
+          allBoats.map(b => `<option value="${b.id}">${ui.escapeHtml(b.name)}</option>`).join('');
+      }
+
+      function updateCrewBoatVisibility() {
+        const role = document.getElementById("modalRole").value;
+        crewBoatGroup.style.display = role === "crew" ? "block" : "none";
+        crewBoatSelect.disabled = role !== "crew";
+        if (role !== "crew") crewBoatSelect.value = "";
+      }
+
+      document.getElementById("modalRole").addEventListener("change", updateCrewBoatVisibility);
+
       document.getElementById("closeModalBtn").onclick = closeModal;
       document.getElementById("cancelModalBtn").onclick = closeModal;
 
-      const editUser = (id) => {
+      const editUser = async (id) => {
         const user = allUsers.find((u) => u.id === id);
         if (!user) return;
         document.getElementById("modalTitle").textContent = "Edit Account";
@@ -354,6 +382,12 @@ const session = await initAdminPage({ activePage: "accounts" });
         document.getElementById("modalUsername").value = user.username;
         document.getElementById("modalCluster").value = user.cluster || "";
         document.getElementById("modalRole").value = user.role;
+        updateCrewBoatVisibility();
+        await loadBoatsForCrew();
+        if (user.role === "crew") {
+          const member = (await api.crewMembers.list()).find(m => m.user_id === user.id);
+          if (member) crewBoatSelect.value = member.boat_id || "";
+        }
         passInputEl.value = "";
         passInputEl.placeholder = passInputEl.dataset.placeholderEdit;
         passInputEl.type = "password";
@@ -437,8 +471,14 @@ const session = await initAdminPage({ activePage: "accounts" });
             .value.trim();
           const cluster = document.getElementById("modalCluster").value.trim();
           const role = document.getElementById("modalRole").value;
+          const boatId = document.getElementById("modalCrewBoat").value;
           const errBox = document.getElementById("modalError");
           errBox.textContent = "";
+
+          // Crew role requires an assigned vessel
+          if (role === "crew" && !boatId) {
+            throw new Error("Crew role requires an assigned vessel. Please select one.");
+          }
 
           const rawPass = document.getElementById("modalPassword").value;
           const isNewAccount = !id;
@@ -453,7 +493,24 @@ const session = await initAdminPage({ activePage: "accounts" });
               updateData.password_hash = await hashPassword(rawPass);
               updateData.must_change_password = true;
             }
+            // Get the old role before updating to handle crew_members cleanup
+            const oldUser = (await api.users.list()).find(u => u.id === id);
+            const oldRole = oldUser?.role;
             await api.users.update(id, updateData);
+            // Handle crew_members record based on role changes
+            const members = await api.crewMembers.list();
+            const member = members.find(m => m.user_id === id);
+            if (role === "crew") {
+              if (member) {
+                await api.crewMembers.update(member.id, { boat_id: boatId });
+              } else {
+                // Create crew_members record if missing
+                await api.crewMembers.create({ user_id: id, boat_id: boatId, full_name, role: "Crew", status: "Active" });
+              }
+            } else if (oldRole === "crew" && member) {
+              // Role changed away from crew: remove the crew_members record
+              await api.crewMembers.delete(member.id);
+            }
             handleApiSuccess(
               rawPass
                 ? "Account updated. New password saved — it will be required on next login."
@@ -461,7 +518,7 @@ const session = await initAdminPage({ activePage: "accounts" });
             );
           } else {
             const password_hash = await hashPassword(rawPass);
-            await api.users.create({
+            const newUser = await api.users.create({
               full_name,
               email,
               username,
@@ -471,6 +528,10 @@ const session = await initAdminPage({ activePage: "accounts" });
               status: "Active",
               must_change_password: true,
             });
+            // Create crew_members record for crew role
+            if (role === "crew") {
+              await api.crewMembers.create({ user_id: newUser.id, boat_id: boatId, full_name, role: "Crew", status: "Active" });
+            }
             handleApiSuccess("Account created successfully.");
           }
           closeModal();

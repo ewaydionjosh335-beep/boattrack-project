@@ -257,11 +257,11 @@
           document.getElementById('modalBoatName').value = boatName;
           document.getElementById('modalTotalAmount').value = total.toFixed(2);
 
-          // Populate crew members for this boat
+          // Populate crew members for this boat — only Active crew can receive remittance
           const crewSelect = document.getElementById('modalCrewSelect');
-          const boatCrew = crewMembers.filter(c => c.boat_id === boatId);
+          const boatCrew = crewMembers.filter(c => c.boat_id === boatId && c.status === 'Active');
           crewSelect.innerHTML = '<option value="">-- Choose authorized crew member --</option>' +
-            boatCrew.map(c => `<option value="${c.id}">${c.full_name} (${c.role || 'Crew'})</option>`).join('');
+            boatCrew.map(c => `<option value="${c.id}">${ui.escapeHtml(c.full_name)} (${ui.escapeHtml(c.role || 'Crew')})</option>`).join('');
 
           document.getElementById('remitModal').style.display = 'flex';
         };
@@ -300,13 +300,13 @@
             const crew = crewMembers.find(c => c.id === rem.received_by_crew_id) || { full_name: 'Crew' };
             
             document.getElementById('slipContent').innerHTML = `
-              Remittance ID: ${rem.id}<br>
-              Date: ${rem.date}<br>
-              Vessel: ${boat.name}<br>
+              Remittance ID: ${ui.escapeHtml(rem.id)}<br>
+              Date: ${ui.escapeHtml(rem.date)}<br>
+              Vessel: ${ui.escapeHtml(boat.name)}<br>
               Total Remitted: ₱${(rem.total_amount || 0).toFixed(2)}<br>
-              Received By: ${crew.full_name}<br>
-              Recorded By: ${session.full_name}<br>
-              Timestamp: ${new Date(rem.remitted_at).toLocaleString()}
+              Received By: ${ui.escapeHtml(crew.full_name)}<br>
+              Recorded By: ${ui.escapeHtml(session.full_name)}<br>
+              Timestamp: ${ui.escapeHtml(new Date(rem.remitted_at).toLocaleString())}
             `;
             document.getElementById('slipModal').style.display = 'flex';
           };
@@ -378,13 +378,13 @@
         const crew = crewMembers.find(c => c.id === crewId) || { full_name: 'Crew' };
 
         document.getElementById('slipContent').innerHTML = `
-          Remittance ID: ${newRem.id}<br>
-          Date: ${newRem.date}<br>
-          Vessel: ${boat.name}<br>
+          Remittance ID: ${ui.escapeHtml(newRem.id)}<br>
+          Date: ${ui.escapeHtml(newRem.date)}<br>
+          Vessel: ${ui.escapeHtml(boat.name)}<br>
           Total Remitted: ₱${markedTotal.toFixed(2)}<br>
-          Received By: ${crew.full_name}<br>
-          Recorded By: ${session.full_name}<br>
-          Timestamp: ${new Date(newRem.remitted_at).toLocaleString()}
+          Received By: ${ui.escapeHtml(crew.full_name)}<br>
+          Recorded By: ${ui.escapeHtml(session.full_name)}<br>
+          Timestamp: ${ui.escapeHtml(new Date(newRem.remitted_at).toLocaleString())}
         `;
         document.getElementById('slipModal').style.display = 'flex';
 

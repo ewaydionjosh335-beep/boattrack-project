@@ -674,34 +674,58 @@ export const api = {
     },
     async create(data, csrfToken) {
       // FUTURE: POST /api/boats
-      const session = api._requireRole('administrator');
+      const session = api._requireAnyRole(['administrator', 'boat_owner']);
       api._requireCSRF(csrfToken);
       const boats = api._get('boats') || [];
-      const passengerCapacity = parseInt(data.passenger_capacity) || 20;
-      const maxLoadKg = parseInt(data.max_load_kg) || 2000;
+      // Default only when missing or not a number — a legitimate 0 (cargo-only
+      // boats) must not be silently replaced by the default.
+      const toCount = (v, fallback) => {
+        const n = parseInt(v);
+        return Number.isFinite(n) ? n : fallback;
+      };
+      const passengerCapacity = toCount(data.passenger_capacity, 20);
+      const cargoCapacity = toCount(data.cargo_capacity, 500);
+      const maxLoadKg = toCount(data.max_load_kg, 2000);
+      const name = String(data.name ?? '').trim();
+      if (!name) {
+        throw new Error('Boat name is required.');
+      }
+      // Two boats with the same name cannot be told apart in trip, manifest
+      // and verification screens, so keep names unique.
+      if (boats.some(b => String(b.name || '').trim().toLowerCase() === name.toLowerCase())) {
+        throw new Error(`A boat named "${name}" already exists.`);
+      }
+      // Approval requires a positive passenger capacity; reject here so a
+      // submission that can never be approved is never created.
+      if (passengerCapacity <= 0) {
+        throw new Error('Passenger capacity must be greater than 0.');
+      }
       const avgPassengerWeightKg = 65; // DEFAULT_PASSENGER_WEIGHT_KG from loadService
       const minRequiredLoadKg = passengerCapacity * avgPassengerWeightKg;
       if (maxLoadKg < minRequiredLoadKg) {
         throw new Error(`Max load (${maxLoadKg} kg) must be at least passenger capacity (${passengerCapacity}) × avg weight (${avgPassengerWeightKg} kg) = ${minRequiredLoadKg} kg.`);
       }
+      // Owners may only register boats for themselves, and every admin-controlled
+      // field (verification, operator, terminal, discounts) stays admin-only.
+      const isOwner = session.role === 'boat_owner';
       const newBoat = {
         id: 'boat_' + Math.random().toString(36).substring(2, 9),
-        name: data.name,
-        owner_id: data.owner_id || null,
-        operator_id: data.operator_id || null,
+        name,
+        owner_id: isOwner ? session.user_id : (data.owner_id || null),
+        operator_id: isOwner ? null : (data.operator_id || null),
         boat_type: data.boat_type || 'Normal',
-        registration_type: data.registration_type || null,
-        registration_status: data.registration_status || 'Pending',
-        verified_by: data.verified_by || null,
-        remarks: data.remarks || '',
-        passenger_capacity: parseInt(data.passenger_capacity) || 20,
-        cargo_capacity: parseInt(data.cargo_capacity) || 500,
-        max_load_kg: parseInt(data.max_load_kg) || 2000,
-        boat_status: data.boat_status || 'Active',
-        submitted_at: data.submitted_at || null,
-        resubmission_count: parseInt(data.resubmission_count) || 0,
-        home_terminal_id: data.home_terminal_id || null,
-        discount_rates: data.discount_rates || null,
+        registration_type: isOwner ? null : (data.registration_type || null),
+        registration_status: isOwner ? 'Pending' : (data.registration_status || 'Pending'),
+        verified_by: isOwner ? null : (data.verified_by || null),
+        remarks: isOwner ? '' : (data.remarks || ''),
+        passenger_capacity: passengerCapacity,
+        cargo_capacity: cargoCapacity,
+        max_load_kg: maxLoadKg,
+        boat_status: isOwner ? 'Active' : (data.boat_status || 'Active'),
+        submitted_at: isOwner ? new Date().toISOString() : (data.submitted_at || null),
+        resubmission_count: isOwner ? 0 : (parseInt(data.resubmission_count) || 0),
+        home_terminal_id: isOwner ? null : (data.home_terminal_id || null),
+        discount_rates: isOwner ? null : (data.discount_rates || null),
         created_at: new Date().toISOString()
       };
       boats.push(newBoat);
@@ -761,6 +785,15 @@ export const api = {
           : boats[idx].boat_status
       };
       api._set('boats', boats);
+      // Tell the owner their registration moved — the operator and passengers
+      // get notified elsewhere; the owner is the one who submitted it.
+      const notifs = api._get('notifications') || [];
+      if (data.registration_status === 'Verified') {
+        notifs.push({ id: 'notif_' + Math.random().toString(36).substring(2, 9), user_id: boats[idx].owner_id, type: 'Boat', message: `Your boat ${boats[idx].name} has been verified and approved.`, link: '/owner/my-boats.html', is_read: false, created_at: new Date().toISOString() });
+      } else if (data.registration_status === 'Rejected') {
+        notifs.push({ id: 'notif_' + Math.random().toString(36).substring(2, 9), user_id: boats[idx].owner_id, type: 'Boat', message: `Your boat ${boats[idx].name} registration was rejected: ${data.remarks || 'no reason provided'}.`, link: '/owner/my-boats.html', is_read: false, created_at: new Date().toISOString() });
+      }
+      api._set('notifications', notifs);
       logAuditAction(session, 'VERIFY', 'boat', id, { newStatus: data.registration_status, changes: data, previous: oldData });
       return boats[idx];
     },
@@ -810,6 +843,7 @@ export const api = {
             notify(boats[idx].operator_id, `Trip ${t.id} on ${boats[idx].name} has been placed on hold because the boat was suspended. Reason: ${holdReason}`, '/operator/trips.html');
           }
         });
+        notify(boats[idx].owner_id, `Your boat ${boats[idx].name} has been suspended. Reason: ${holdReason}`, '/owner/my-boats.html');
       } else if (boat_status === 'Active') {
         // Reactivating releases only trips this suspension held (held_by_boat_suspension=true).
         // Manually held trips (held_by_boat_suspension=false) stay Held for the manager to review.
@@ -830,6 +864,7 @@ export const api = {
             notify(boats[idx].operator_id, `Trip ${t.id} on ${boats[idx].name} is scheduled again — the boat is active.`, '/operator/trips.html');
           }
         });
+        notify(boats[idx].owner_id, `Your boat ${boats[idx].name} is active again — it can operate now.`, '/owner/my-boats.html');
       }
 
       if (tripsChanged) api._set('trips', trips);
@@ -839,12 +874,70 @@ export const api = {
     },
     async update(id, data, csrfToken) {
       // FUTURE: PUT /api/boats/:id
-      const session = api._requireRole('administrator');
+      const session = api._requireAnyRole(['administrator', 'boat_owner']);
       api._requireCSRF(csrfToken);
       const boats = api._get('boats') || [];
       const idx = boats.findIndex(b => b.id === id);
       if (idx === -1) throw new Error('Boat not found.');
       const oldData = { ...boats[idx] };
+
+      if (session.role === 'boat_owner') {
+        if (boats[idx].owner_id !== session.user_id) {
+          throw new Error('Forbidden: you can only edit your own boats.');
+        }
+        if (!['Pending', 'Rejected'].includes(boats[idx].registration_status)) {
+          throw new Error('Verified boats are locked for editing.');
+        }
+
+        const name = data.name !== undefined ? String(data.name).trim() : boats[idx].name;
+        if (!name) throw new Error('Boat name is required.');
+        if (boats.some((b, i) => i !== idx && String(b.name || '').trim().toLowerCase() === name.toLowerCase())) {
+          throw new Error(`A boat named "${name}" already exists.`);
+        }
+        const passengerCapacity = data.passenger_capacity !== undefined ? parseInt(data.passenger_capacity) : boats[idx].passenger_capacity;
+        const cargoCapacity = data.cargo_capacity !== undefined ? parseInt(data.cargo_capacity) : boats[idx].cargo_capacity;
+        const maxLoadKg = data.max_load_kg !== undefined ? parseInt(data.max_load_kg) : boats[idx].max_load_kg;
+        if (!Number.isFinite(passengerCapacity) || passengerCapacity <= 0) {
+          throw new Error('Passenger capacity must be greater than 0.');
+        }
+        if (!Number.isFinite(cargoCapacity) || cargoCapacity < 0) {
+          throw new Error('Cargo capacity must be 0 or greater.');
+        }
+        if (!Number.isFinite(maxLoadKg) || maxLoadKg <= 0) {
+          throw new Error('Maximum load (kg) must be greater than 0.');
+        }
+        const avgPassengerWeightKg = 65;
+        const minRequiredLoadKg = passengerCapacity * avgPassengerWeightKg;
+        if (maxLoadKg < minRequiredLoadKg) {
+          throw new Error(`Max load (${maxLoadKg} kg) must be at least passenger capacity (${passengerCapacity}) × avg weight (${avgPassengerWeightKg} kg) = ${minRequiredLoadKg} kg.`);
+        }
+
+        const wasRejected = boats[idx].registration_status === 'Rejected';
+        boats[idx] = {
+          ...boats[idx],
+          name,
+          boat_type: data.boat_type !== undefined ? data.boat_type : boats[idx].boat_type,
+          passenger_capacity: passengerCapacity,
+          cargo_capacity: cargoCapacity,
+          max_load_kg: maxLoadKg,
+          registration_status: 'Pending',
+          // Keep the admin's rejection remarks; the owner's resubmission is the response.
+          resubmission_count: wasRejected ? (boats[idx].resubmission_count || 0) + 1 : (boats[idx].resubmission_count || 0),
+          submitted_at: new Date().toISOString()
+        };
+        api._set('boats', boats);
+        logAuditAction(session, 'UPDATE', 'boat', id, { changes: data, previous: oldData });
+        return boats[idx];
+      }
+
+      if (data.name !== undefined) {
+        const adminName = String(data.name).trim();
+        if (!adminName) throw new Error('Boat name is required.');
+        if (boats.some((b, i) => i !== idx && String(b.name || '').trim().toLowerCase() === adminName.toLowerCase())) {
+          throw new Error(`A boat named "${adminName}" already exists.`);
+        }
+        data.name = adminName;
+      }
       const passengerCapacity = data.passenger_capacity !== undefined ? parseInt(data.passenger_capacity) : boats[idx].passenger_capacity;
       const maxLoadKg = data.max_load_kg !== undefined ? parseInt(data.max_load_kg) : boats[idx].max_load_kg;
       const avgPassengerWeightKg = 65;
@@ -877,17 +970,52 @@ export const api = {
     },
     async create(data) {
       // FUTURE: POST /api/boats/:boatId/documents
+      const session = api._requireAnyRole(['administrator', 'boat_owner']);
+      if (session.role === 'boat_owner') {
+        const boat = (api._get('boats') || []).find(b => b.id === data.boat_id);
+        if (!boat || boat.owner_id !== session.user_id) {
+          throw new Error('Forbidden: you can only attach documents to your own boats.');
+        }
+      }
       const docs = api._get('boat_documents') || [];
       const newDoc = {
         id: 'doc_' + Math.random().toString(36).substring(2, 9),
         boat_id: data.boat_id,
         doc_type: data.doc_type || 'Permit',
         file_name: data.file_name,
+        // Keep the uploaded evidence instead of discarding it — the file name
+        // alone is not reviewable during verification.
+        data_url: data.data_url || null,
         uploaded_at: new Date().toISOString()
       };
       docs.push(newDoc);
       api._set('boat_documents', docs);
+      logAuditAction(session, 'CREATE', 'boat_document', newDoc.id, { boat_id: newDoc.boat_id, file_name: newDoc.file_name });
       return newDoc;
+    },
+    async delete(id, csrfToken) {
+      // FUTURE: DELETE /api/boats/:boatId/documents/:id
+      const session = api._requireAnyRole(['administrator', 'boat_owner']);
+      api._requireCSRF(csrfToken);
+      const docs = api._get('boat_documents') || [];
+      const idx = docs.findIndex(d => d.id === id);
+      if (idx === -1) throw new Error('Document not found.');
+      const doc = docs[idx];
+
+      if (session.role === 'boat_owner') {
+        const boat = (api._get('boats') || []).find(b => b.id === doc.boat_id);
+        if (!boat || boat.owner_id !== session.user_id) {
+          throw new Error('Forbidden: you can only remove documents from your own boats.');
+        }
+        if (!['Pending', 'Rejected'].includes(boat.registration_status)) {
+          throw new Error('Verified boats are locked for editing.');
+        }
+      }
+
+      docs.splice(idx, 1);
+      api._set('boat_documents', docs);
+      logAuditAction(session, 'DELETE', 'boat_document', id, { boat_id: doc.boat_id, file_name: doc.file_name });
+      return true;
     }
   },
 
@@ -1840,6 +1968,7 @@ export const api = {
     },
     async create(data) {
       // FUTURE: POST /api/inspections
+      api._assertCrewActive();
       const inspections = api._get('inspections') || [];
       const newInsp = {
         id: 'insp_' + Math.random().toString(36).substring(2, 9),
@@ -1856,6 +1985,19 @@ export const api = {
       };
       inspections.push(newInsp);
       api._set('inspections', inspections);
+
+      // New pre-departure evidence invalidates any departure approval recorded against
+      // the previous inspection, exactly like a schedule edit or hold. Without this a
+      // Failed re-inspection could still be marked Departed on the old clearance.
+      if (newInsp.inspection_type === 'Pre-departure' && newInsp.trip_id) {
+        const trips = api._get('trips') || [];
+        const tIdx = trips.findIndex(t => t.id === newInsp.trip_id);
+        if (tIdx !== -1) {
+          trips[tIdx].approval_revision = (trips[tIdx].approval_revision || 0) + 1;
+          trips[tIdx].updated_at = new Date().toISOString();
+          api._set('trips', trips);
+        }
+      }
       return newInsp;
     }
   },
@@ -1900,6 +2042,7 @@ export const api = {
     },
     async create(data) {
       // FUTURE: POST /api/alerts
+      api._assertCrewActive();
       const alerts = api._get('alerts') || [];
 
       // Auto-populate trip_id and boat_id from sender's current trip if not provided
@@ -1996,10 +2139,17 @@ export const api = {
     },
     async create(data, csrfToken) {
       // FUTURE: POST /api/crew_applications
-      const session = api._requireRole('administrator');
+      const session = api._requireAnyRole(['administrator', 'boat_operator']);
       api._requireCSRF(csrfToken);
       const apps = api._get('crew_applications') || [];
       
+      const isOperator = session.role === 'boat_operator';
+
+      // Operators always file against one of their own boats.
+      if (isOperator && !data.boat_id) {
+        throw new Error('A boat is required for crew applications.');
+      }
+
       // Validate boat if provided
       if (data.boat_id) {
         const boats = api._get('boats') || [];
@@ -2011,17 +2161,26 @@ export const api = {
         if (boat.boat_status !== 'Active') {
           throw new Error(`Cannot apply to boat "${boat.name}": boat is ${boat.boat_status}. Only Active boats can accept crew.`);
         }
+        // Operators may only apply for boats they operate.
+        if (isOperator && boat.operator_id !== session.user_id) {
+          throw new Error('Forbidden: you can only create applications for boats you operate.');
+        }
       }
       
       const newApp = {
         id: 'capp_' + Math.random().toString(36).substring(2, 9),
-        applicant_user_id: data.applicant_user_id || null,
+        // applicant_user_id drives role promotion at provisioning, so it is
+        // administrator-only. Operator-filed applications are for walk-ins with
+        // no account yet; a new crew login is created on approval.
+        applicant_user_id: isOperator ? null : (data.applicant_user_id || null),
         full_name: data.full_name,
         contact: data.contact || null,
         boat_id: data.boat_id || null,
-        stage: data.stage || 'Requested',
-        decided_at: data.decided_at || null,
-        crew_member_id: data.crew_member_id || null,
+        // Operators start at the bottom of the pipeline; they may not pre-set a
+        // stage or claim an already-decided application.
+        stage: isOperator ? 'Requested' : (data.stage || 'Requested'),
+        decided_at: isOperator ? null : (data.decided_at || null),
+        crew_member_id: isOperator ? null : (data.crew_member_id || null),
         created_at: new Date().toISOString(),
         updated_at: new Date().toISOString()
       };
@@ -2061,18 +2220,34 @@ export const api = {
     },
     async decide(id, decision, csrfToken) {
       // FUTURE: PATCH /api/crew_applications/:id/decide
-      const session = api._requireRole('administrator');
+      const session = api._requireAnyRole(['administrator', 'boat_operator']);
       api._requireCSRF(csrfToken);
       const apps = api._get('crew_applications') || [];
       const idx = apps.findIndex(a => a.id === id);
       if (idx === -1) throw new Error('Crew application not found.');
-      const oldStage = apps[idx].stage;
-      const accepted = decision === 'Accepted';
+      const app = apps[idx];
+      const oldStage = app.stage;
+
+      // Operators may only decide applications for boats they operate, and may
+      // not finalize acceptance (that is the administrator's verify/provision).
+      if (session.role === 'boat_operator') {
+        const boats = api._get('boats') || [];
+        const boat = boats.find(b => b.id === app.boat_id);
+        if (!boat || boat.operator_id !== session.user_id) {
+          throw new Error('Forbidden: you can only decide applications for boats you operate.');
+        }
+        // Whitelist: operators move an application forward, they never finalize it.
+        const OPERATOR_STAGES = ['Form Pending', 'Operator Review', 'Pending Admin Verification'];
+        if (!OPERATOR_STAGES.includes(decision)) {
+          throw new Error('Operators may only advance an application to Form Pending, Operator Review or Pending Admin Verification.');
+        }
+      }
+
       apps[idx] = {
-        ...apps[idx],
+        ...app,
         stage: decision,
         decided_at: new Date().toISOString(),
-        crew_member_id: accepted ? (apps[idx].crew_member_id || null) : null,
+        crew_member_id: decision === 'Accepted' ? (app.crew_member_id || null) : null,
         updated_at: new Date().toISOString()
       };
       api._set('crew_applications', apps);
@@ -2190,7 +2365,7 @@ export const api = {
       const members = api._get('crew_members') || [];
       return members.find(m => m.user_id === userId);
     },
-    async create(data) {
+    async create(data, csrfToken) {
       // FUTURE: POST /api/crew_members
       const session = api._requireRole('administrator');
       api._requireCSRF(csrfToken);
@@ -2211,15 +2386,78 @@ export const api = {
     },
     async update(id, data, csrfToken) {
       // FUTURE: PUT /api/crew_members/:id
-      const session = api._requireRole('administrator');
+      const session = api._requireAnyRole(['administrator', 'boat_owner', 'boat_operator']);
       api._requireCSRF(csrfToken);
       const members = api._get('crew_members') || [];
       const idx = members.findIndex(m => m.id === id);
       if (idx === -1) throw new Error('Crew member not found.');
       const oldData = { ...members[idx] };
-      members[idx] = { ...members[idx], ...data };
+
+      if (session.role !== 'administrator') {
+        const boats = api._get('boats') || [];
+        const boat = boats.find(b => b.id === members[idx].boat_id);
+        // Owners manage crew on boats they registered; operators on boats they run.
+        const isMine = boat && (
+          (session.role === 'boat_owner' && boat.owner_id === session.user_id) ||
+          (session.role === 'boat_operator' && boat.operator_id === session.user_id)
+        );
+        if (!isMine) {
+          throw new Error('Forbidden: you can only manage crew assigned to your own boats.');
+        }
+        // Non-admins may update operational details only; assignment, role and
+        // the linked login account remain administrator-controlled.
+        const changes = {};
+        if (data.contact !== undefined) changes.contact = data.contact;
+        if (data.status !== undefined) {
+          if (!['Active', 'Inactive'].includes(data.status)) throw new Error('Invalid crew status.');
+          changes.status = data.status;
+        }
+        members[idx] = { ...members[idx], ...changes };
+
+        // Contact lives on the linked user account (that is what the crew's own
+        // profile reads), so the edit must be written there too rather than
+        // leaving two divergent copies.
+        if (changes.contact !== undefined && members[idx].user_id) {
+          const users = api._get('users') || [];
+          const uIdx = users.findIndex(u => u.id === members[idx].user_id);
+          if (uIdx !== -1) {
+            users[uIdx] = { ...users[uIdx], contact: changes.contact };
+            api._set('users', users);
+          }
+        }
+      } else {
+        members[idx] = { ...members[idx], ...data };
+      }
+
       api._set('crew_members', members);
       logAuditAction(session, 'UPDATE', 'crew_member', id, { changes: data, previous: oldData });
+      return members[idx];
+    },
+    async updateSelf(userId, data) {
+      // Crew member updates their own linked record (name only; contact goes to users)
+      const session = api._getSession();
+      if (!session || session.user_id !== userId) {
+        throw new Error('Unauthorized: you can only update your own crew profile.');
+      }
+      api._assertCrewActive();
+      const members = api._get('crew_members') || [];
+      const idx = members.findIndex(m => m.user_id === userId);
+      if (idx === -1) return null;
+      const allowed = {};
+      if (data.full_name !== undefined) allowed.full_name = data.full_name;
+      if (data.contact !== undefined) allowed.contact = data.contact;
+      if (Object.keys(allowed).length === 0) return members[idx];
+      members[idx] = { ...members[idx], ...allowed };
+      api._set('crew_members', members);
+      // Also sync contact to users table
+      if (allowed.contact !== undefined) {
+        const users = api._get('users') || [];
+        const uIdx = users.findIndex(u => u.id === userId);
+        if (uIdx !== -1) {
+          users[uIdx] = { ...users[uIdx], contact: allowed.contact };
+          api._set('users', users);
+        }
+      }
       return members[idx];
     },
     async delete(id, csrfToken) {
@@ -2251,8 +2489,21 @@ export const api = {
       const records = api._get('crew_attendance') || [];
       return records.filter(r => r.crew_member_id === crewMemberId);
     },
-    async create(data) {
+    async create(data, csrfToken) {
       // FUTURE: POST /api/crew_attendance
+      const session = api._requireAnyRole(['administrator', 'boat_operator']);
+      api._requireCSRF(csrfToken);
+      // Operator scope: only for crew on boats they operate
+      if (session.role === 'boat_operator') {
+        const members = api._get('crew_members') || [];
+        const member = members.find(m => m.id === data.crew_member_id);
+        if (!member) throw new Error('Crew member not found.');
+        const boats = api._get('boats') || [];
+        const boat = boats.find(b => b.id === member.boat_id);
+        if (!boat || boat.operator_id !== session.user_id) {
+          throw new Error('Forbidden: you can only record attendance for crew on your boats.');
+        }
+      }
       const records = api._get('crew_attendance') || [];
       const newRecord = {
         id: 'att_' + Math.random().toString(36).substring(2, 9),
@@ -2268,20 +2519,47 @@ export const api = {
       api._set('crew_attendance', records);
       return newRecord;
     },
-    async update(id, data) {
+    async update(id, data, csrfToken) {
       // FUTURE: PUT /api/crew_attendance/:id
+      const session = api._requireAnyRole(['administrator', 'boat_operator']);
+      api._requireCSRF(csrfToken);
       const records = api._get('crew_attendance') || [];
       const idx = records.findIndex(r => r.id === id);
       if (idx === -1) throw new Error('Attendance record not found.');
+      // Operator scope
+      if (session.role === 'boat_operator') {
+        const members = api._get('crew_members') || [];
+        const member = members.find(m => m.id === records[idx].crew_member_id);
+        if (!member) throw new Error('Crew member not found.');
+        const boats = api._get('boats') || [];
+        const boat = boats.find(b => b.id === member.boat_id);
+        if (!boat || boat.operator_id !== session.user_id) {
+          throw new Error('Forbidden: you can only update attendance for crew on your boats.');
+        }
+      }
       records[idx] = { ...records[idx], ...data };
       api._set('crew_attendance', records);
       return records[idx];
     },
-    async delete(id) {
+    async delete(id, csrfToken) {
       // FUTURE: DELETE /api/crew_attendance/:id
-      let records = api._get('crew_attendance') || [];
-      records = records.filter(r => r.id !== id);
-      api._set('crew_attendance', records);
+      const session = api._requireAnyRole(['administrator', 'boat_operator']);
+      api._requireCSRF(csrfToken);
+      const records = api._get('crew_attendance') || [];
+      const record = records.find(r => r.id === id);
+      if (!record) throw new Error('Attendance record not found.');
+      // Operator scope
+      if (session.role === 'boat_operator') {
+        const members = api._get('crew_members') || [];
+        const member = members.find(m => m.id === record.crew_member_id);
+        if (!member) throw new Error('Crew member not found.');
+        const boats = api._get('boats') || [];
+        const boat = boats.find(b => b.id === member.boat_id);
+        if (!boat || boat.operator_id !== session.user_id) {
+          throw new Error('Forbidden: you can only delete attendance for crew on your boats.');
+        }
+      }
+      api._set('crew_attendance', records.filter(r => r.id !== id));
       return true;
     }
   },
@@ -2353,15 +2631,21 @@ export const api = {
   // Administrators intentionally bypass every role check (full-access role).
   // Page-level access is still restricted by auth.requireAuth(), which only
   // allows an administrator into /admin/ pages.
-  _requireRole(role) {
+  _requireAnyRole(roles) {
     const s = JSON.parse(localStorage.getItem('session')||'null');
     if (!s) throw new Error('Unauthorized: login required.');
     if (s.expires_at && new Date(s.expires_at) < new Date()) {
       localStorage.removeItem('session');
       throw new Error('Session expired. Please log in again.');
     }
-    if (s.role !== role && s.role !== 'administrator') throw new Error('Forbidden: ' + role + ' only.');
+    if (!roles.includes(s.role) && s.role !== 'administrator') {
+      throw new Error('Forbidden: ' + roles.join(' or ') + ' only.');
+    }
     return s;
+  },
+
+  _requireRole(role) {
+    return api._requireAnyRole([role]);
   },
 
   _requireCSRF(csrfToken) {
@@ -2371,6 +2655,17 @@ export const api = {
 
   _getSession() {
     return JSON.parse(localStorage.getItem('session') || 'null');
+  },
+
+  // Re-checked by every crew page's status watcher and by the crew write paths so a
+  // member set Inactive mid-session cannot keep submitting safety records.
+  _assertCrewActive() {
+    const session = api._getSession();
+    if (!session || session.role !== 'crew') return;
+    const member = (api._get('crew_members') || []).find(m => m.user_id === session.user_id);
+    if (member && member.status !== 'Active') {
+      throw new Error('Crew account is inactive. Contact your boat operator or owner.');
+    }
   },
 
   audit: {

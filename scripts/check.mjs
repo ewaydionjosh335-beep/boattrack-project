@@ -38,7 +38,76 @@ globalThis.localStorage = {
 };
 globalThis.window = { crypto: globalThis.crypto };
 
+// Minimal DOM shim so ui.confirm's promise plumbing can be exercised in Node.
+class FakeEl {
+  constructor() {
+    this.children = [];
+    this.style = {};
+    this.attrs = {};
+    this.className = '';
+    this.textContent = '';
+    this.innerHTML = '';
+    this._q = new Map();
+  }
+  appendChild(child) { this.children.push(child); child.parentNode = this; return child; }
+  remove() {
+    if (this.parentNode) this.parentNode.children = this.parentNode.children.filter(c => c !== this);
+    this.parentNode = null;
+  }
+  setAttribute(k, v) { this.attrs[k] = v; }
+  addEventListener() {}
+  focus() {}
+  querySelector(sel) {
+    if (!this._q.has(sel)) this._q.set(sel, new FakeEl());
+    return this._q.get(sel);
+  }
+  querySelectorAll() { return []; }
+}
+const fakeBody = new FakeEl();
+globalThis.document = {
+  createElement: () => new FakeEl(),
+  body: fakeBody,
+  activeElement: null,
+  addEventListener() {},
+  removeEventListener() {},
+  querySelector: () => null
+};
+globalThis.requestAnimationFrame = (fn) => fn();
+
 const { api, ensureCSRFToken } = await import(pathToFileURL(path.join(dir, 'api.mjs')));
+const { auth } = await import(pathToFileURL(path.join(dir, 'auth.mjs')));
+const { ui } = await import(pathToFileURL(path.join(dir, 'ui.mjs')));
+
+// ui.confirm must resolve true for a plain `await ui.confirm(msg)` call. It used
+// to invoke a missing onConfirm, throw, and resolve false — so every destructive
+// action closed the dialog and did nothing.
+{
+  const pending = ui.confirm('Delete this?');
+  fakeBody.children.at(-1).querySelector('#confirmModal').onclick();
+  assert.equal(await pending, true, 'confirm without a callback resolves true');
+}
+{
+  let ran = 0;
+  const pending = ui.confirm('Delete this?', async () => { ran++; });
+  fakeBody.children.at(-1).querySelector('#confirmModal').onclick();
+  assert.equal(await pending, true, 'callback form resolves true');
+  assert.equal(ran, 1, 'callback form still runs the callback');
+}
+{
+  const realToast = ui.showToast;
+  let toast = null;
+  ui.showToast = (msg, type) => { toast = { msg, type }; };
+  const pending = ui.confirm('Delete this?', async () => { throw new Error('nope'); });
+  fakeBody.children.at(-1).querySelector('#confirmModal').onclick();
+  assert.equal(await pending, false, 'failed callback resolves false');
+  assert.equal(toast?.type, 'error', 'failed callback surfaces an error toast');
+  ui.showToast = realToast;
+}
+{
+  const pending = ui.confirm('Delete this?');
+  fakeBody.children.at(-1).querySelector('#cancelModal').onclick();
+  assert.equal(await pending, false, 'cancel resolves false');
+}
 const { seedDatabase } = await import(pathToFileURL(path.join(dir, 'seed.mjs')));
 const { weatherService } = await import(pathToFileURL(path.join(dir, 'weatherService.mjs')));
 const { handleApiError, formatDisplayDate } = await import(pathToFileURL(path.join(dir, 'common.mjs')));
@@ -301,6 +370,278 @@ assert.notEqual(pwChanged.password_hash, 'oldpass1');
 await assert.rejects(api.auth.login('self@x.local', 'oldpass1'), /Invalid/);
 const reLogin = await api.auth.login('self@x.local', 'newpass1');
 assert.equal(reLogin.user_id, selfUser.id);
+
+// --- Boat Owner self-service paths ---
+// Owners register boats for themselves only; every admin-controlled field is forced off.
+api._set('session', { user_id: 'usr_owner1', role: 'boat_owner', expires_at: new Date(Date.now() + 3600e3).toISOString() });
+const ownerBoat = await api.boats.create({
+  name: 'Owner Bangka', owner_id: 'someone_else', registration_status: 'Verified', verified_by: 'usr_admin',
+  operator_id: 'usr_op', registration_type: 'Franchised', home_terminal_id: 'term_1', discount_rates: { x: 1 },
+  passenger_capacity: 20, cargo_capacity: 100, max_load_kg: 2000
+}, csrfToken);
+assert.equal(ownerBoat.owner_id, 'usr_owner1', 'owner_id stamped from session, not payload');
+assert.equal(ownerBoat.registration_status, 'Pending', 'owner submissions always start Pending');
+assert.equal(ownerBoat.verified_by, null, 'owner cannot self-verify');
+assert.equal(ownerBoat.operator_id, null, 'operator stays admin-assigned');
+assert.equal(ownerBoat.registration_type, null, 'registration type stays admin-set');
+assert.equal(ownerBoat.home_terminal_id, null, 'home terminal stays admin-set');
+assert.equal(ownerBoat.discount_rates, null, 'discount rates stay admin-set');
+
+// Editing a Pending boat keeps it Pending, preserves admin-controlled fields, and
+// does not count as a resubmission. Zero cargo capacity survives the round-trip.
+const edited = await api.boats.update(ownerBoat.id, {
+  name: 'Owner Bangka II', passenger_capacity: 25, cargo_capacity: 0, max_load_kg: 25 * 65,
+  registration_status: 'Verified', verified_by: 'usr_admin', operator_id: 'usr_op', boat_status: 'Suspended'
+}, csrfToken);
+assert.equal(edited.name, 'Owner Bangka II');
+assert.equal(edited.registration_status, 'Pending', 'edit cannot self-verify');
+assert.equal(edited.verified_by, null, 'edit cannot forge verifier');
+assert.equal(edited.operator_id, null, 'edit cannot self-assign operator');
+assert.equal(edited.boat_status, 'Active', 'edit cannot suspend/unsuspend the boat');
+assert.equal(edited.cargo_capacity, 0, 'zero cargo capacity is preserved');
+assert.equal(edited.resubmission_count, 0, 'editing a Pending boat is not a resubmission');
+
+// Resubmitting a rejected boat: admin remarks survive, count increments once.
+const rejected = { ...edited, registration_status: 'Rejected', remarks: 'Hull damage' };
+api._set('boats', [rejected]);
+const resubmitted = await api.boats.update(rejected.id, { name: 'Owner Bangka II', passenger_capacity: 25, cargo_capacity: 0, max_load_kg: 25 * 65 }, csrfToken);
+assert.equal(resubmitted.registration_status, 'Pending', 'resubmission returns the boat to Pending');
+assert.equal(resubmitted.remarks, 'Hull damage', 'admin rejection remarks survive resubmission');
+assert.equal(resubmitted.resubmission_count, 1, 'resubmission count increments only on the rejected transition');
+
+// Other owners' boats and already-Verified boats are off-limits.
+api._set('boats', [{ ...rejected, owner_id: 'usr_owner2' }]);
+await assert.rejects(api.boats.update(rejected.id, { name: 'Hijack' }, csrfToken), /your own boats/);
+api._set('boats', [{ ...rejected, owner_id: 'usr_owner1', registration_status: 'Verified' }]);
+await assert.rejects(api.boats.update(rejected.id, { name: 'Sneak edit' }, csrfToken), /locked/);
+
+// Crew: own-boat crew only, operational fields only, and the linked login account
+// (suspension) stays an administrator decision.
+api._set('boats', [{ id: 'boat_own', owner_id: 'usr_owner1' }, { id: 'boat_other', owner_id: 'usr_owner2' }]);
+api._set('crew_members', [
+  { id: 'cm_own', boat_id: 'boat_own', contact: '', status: 'Active', role: 'Crew', user_id: 'usr_crew1' },
+  { id: 'cm_other', boat_id: 'boat_other', contact: '', status: 'Active', role: 'Crew', user_id: 'usr_crew2' }
+]);
+const crewUpdated = await api.crewMembers.update('cm_own', { contact: '0917', status: 'Inactive', role: 'Captain', boat_id: 'boat_other' }, csrfToken);
+assert.equal(crewUpdated.contact, '0917');
+assert.equal(crewUpdated.status, 'Inactive');
+assert.equal(crewUpdated.role, 'Crew', 'crew role is not owner-editable');
+assert.equal(crewUpdated.boat_id, 'boat_own', 'crew reassignment is not owner-editable');
+await assert.rejects(api.crewMembers.update('cm_other', { contact: 'x' }, csrfToken), /assigned to your own boats/);
+await assert.rejects(api.crewMembers.update('cm_own', { status: 'Verified' }, csrfToken), /Invalid crew status/);
+api._set('users', [{ id: 'usr_crew1', status: 'Suspended' }]);
+await assert.rejects(api.users.update('usr_crew1', { status: 'Active' }), /Forbidden/, 'owner cannot reactivate a suspended account');
+
+// Capacity defaults preserve legitimate zeros; passenger capacity matches the approval rule.
+await assert.rejects(
+  api.boats.create({ name: 'No Pax', passenger_capacity: 0, max_load_kg: 2000 }, csrfToken),
+  /greater than 0/,
+  'a boat with 0 passengers can never be approved, so creation rejects it'
+);
+const cargoOnly = await api.boats.create({ name: 'Cargo Only', boat_type: 'Cargo', passenger_capacity: 1, cargo_capacity: 0, max_load_kg: 100 }, csrfToken);
+assert.equal(cargoOnly.cargo_capacity, 0, 'zero cargo capacity is not replaced by the 500kg default');
+
+// Documents are owner-scoped and the uploaded evidence is kept, not discarded.
+const ownerDoc = await api.boatDocuments.create({ boat_id: cargoOnly.id, file_name: 'permit.pdf', data_url: 'data:application/pdf;base64,AAA' }, csrfToken);
+assert.equal(ownerDoc.data_url, 'data:application/pdf;base64,AAA', 'uploaded evidence is stored');
+api._set('boats', [{ ...cargoOnly, owner_id: 'usr_owner2' }]);
+await assert.rejects(api.boatDocuments.create({ boat_id: cargoOnly.id, file_name: 'x.pdf' }, csrfToken), /your own boats/);
+localStorage.removeItem('session');
+await assert.rejects(api.boatDocuments.create({ boat_id: cargoOnly.id, file_name: 'x.pdf' }), /login required/);
+
+// Owners can remove a rejected document (replacement, not just stacking) —
+// only on their own boats, and only while the boat is not yet verified.
+api._set('session', { user_id: 'usr_owner1', role: 'boat_owner', expires_at: new Date(Date.now() + 3600e3).toISOString() });
+api._set('boats', [{ ...cargoOnly, owner_id: 'usr_owner1', registration_status: 'Rejected' }]);
+api._set('boat_documents', [
+  { id: 'doc_own', boat_id: cargoOnly.id, file_name: 'wrong-permit.pdf' },
+  { id: 'doc_foreign', boat_id: 'boat_other', file_name: 'other.pdf' }
+]);
+await assert.rejects(api.boatDocuments.delete('doc_foreign', csrfToken), /your own boats/);
+assert.equal(api._get('boat_documents').length, 2);
+await api.boatDocuments.delete('doc_own', csrfToken);
+assert.equal(api._get('boat_documents').length, 1, 'owner deletes own rejected document');
+api._set('boats', [{ ...cargoOnly, owner_id: 'usr_owner1', registration_status: 'Verified' }]);
+api._set('boat_documents', [{ id: 'doc_verified', boat_id: cargoOnly.id, file_name: 'final.pdf' }]);
+await assert.rejects(api.boatDocuments.delete('doc_verified', csrfToken), /locked/, 'verified boat documents are locked to the owner');
+
+// Owner contact edits write through to the linked crew account (single source).
+api._set('boats', [{ id: 'boat_own', owner_id: 'usr_owner1' }]);
+api._set('crew_members', [{ id: 'cm_own', boat_id: 'boat_own', contact: '', status: 'Active', user_id: 'usr_crew1' }]);
+api._set('users', [{ id: 'usr_crew1', role: 'crew', status: 'Active', contact: '' }]);
+await api.crewMembers.update('cm_own', { contact: '0917 555 1234' }, csrfToken);
+assert.equal(api._get('users')[0].contact, '0917 555 1234', 'owner edit reaches the crew user account');
+
+// Operators manage crew on boats they operate — same guard, anchored to operator_id.
+api._set('session', { user_id: 'usr_op', role: 'boat_operator', expires_at: new Date(Date.now() + 3600e3).toISOString() });
+api._set('boats', [
+  { id: 'boat_op', owner_id: 'usr_owner1', operator_id: 'usr_op' },
+  { id: 'boat_op2', owner_id: 'usr_owner1', operator_id: 'usr_op2' }
+]);
+api._set('crew_members', [
+  { id: 'cm_op', boat_id: 'boat_op', contact: '', status: 'Active', user_id: 'usr_crew1' },
+  { id: 'cm_op2', boat_id: 'boat_op2', contact: '', status: 'Active', user_id: 'usr_crew2' }
+]);
+const opCrew = await api.crewMembers.update('cm_op', { status: 'Inactive' }, csrfToken);
+assert.equal(opCrew.status, 'Inactive', 'operator manages crew on their operated boat');
+await assert.rejects(api.crewMembers.update('cm_op2', { status: 'Inactive' }, csrfToken), /your own boats/);
+await assert.rejects(api.users.update('usr_crew1', { status: 'Active' }), /Forbidden/, 'operator cannot touch login accounts');
+await assert.rejects(api.boatDocuments.delete('doc_verified', csrfToken), /Forbidden/, 'documents stay owner/admin scoped');
+
+// Administrator paths are unchanged by the owner branches.
+api._set('session', { user_id: 'usr_admin', role: 'administrator', expires_at: new Date(Date.now() + 3600e3).toISOString() });
+api._set('boats', [{ ...rejected, owner_id: 'usr_owner1', registration_status: 'Verified' }]);
+const adminEdit = await api.boats.update(rejected.id, { name: 'Admin Renamed' }, csrfToken);
+assert.equal(adminEdit.name, 'Admin Renamed', 'admin edit path still works');
+
+// crewMembers.create accepts a csrfToken parameter (was a ReferenceError before).
+api._set('session', { user_id: 'usr_admin', role: 'administrator', expires_at: new Date(Date.now() + 3600e3).toISOString() });
+api._set('crew_members', []);
+const createdCrew = await api.crewMembers.create({ user_id: 'u1', full_name: 'Direct Crew', boat_id: 'boat_op', role: 'Crew', status: 'Active' }, csrfToken);
+assert.equal(createdCrew.full_name, 'Direct Crew', 'direct crew member create works with csrfToken');
+assert.equal(createdCrew.boat_id, 'boat_op');
+
+// Owner is notified on verify (approved and rejected) — the missing link in the flow.
+api._set('session', { user_id: 'usr_admin', role: 'administrator', expires_at: new Date(Date.now() + 3600e3).toISOString() });
+api._set('users', [{ id: 'usr_op', role: 'boat_operator', status: 'Active' }]);
+api._set('boats', [{ id: 'b_notif', owner_id: 'usr_owner1', name: 'Notify Boat', registration_status: 'Pending', boat_type: 'Normal', registration_type: 'Franchised', passenger_capacity: 10, max_load_kg: 650 }]);
+api._set('boat_documents', [{ id: 'doc_notif', boat_id: 'b_notif' }]);
+api._set('notifications', []);
+await api.boats.verify('b_notif', { registration_status: 'Verified', operator_id: 'usr_op' }, csrfToken);
+assert.ok(api._get('notifications').some(n => n.user_id === 'usr_owner1' && n.message.includes('verified and approved')), 'owner notified on approval');
+api._set('boats', [{ id: 'b_notif2', owner_id: 'usr_owner1', name: 'Notify Boat 2', registration_status: 'Pending' }]);
+api._set('notifications', []);
+await api.boats.verify('b_notif2', { registration_status: 'Rejected', remarks: 'Hull damage' }, csrfToken);
+assert.ok(api._get('notifications').some(n => n.user_id === 'usr_owner1' && n.message.includes('rejected')), 'owner notified on rejection');
+
+// Owner is notified on suspend/reactivate via updateStatus.
+api._set('boats', [{ id: 'b_notif3', owner_id: 'usr_owner1', name: 'Notify Boat 3', boat_status: 'Active' }]);
+api._set('trips', []);
+api._set('manifests', []);
+api._set('notifications', []);
+await api.boats.updateStatus('b_notif3', 'Suspended', 'Hull damage', csrfToken);
+assert.ok(api._get('notifications').some(n => n.user_id === 'usr_owner1' && n.message.includes('suspended')), 'owner notified on suspension');
+api._set('boats', [{ id: 'b_notif3', owner_id: 'usr_owner1', name: 'Notify Boat 3', boat_status: 'Suspended' }]);
+api._set('trips', []);
+api._set('manifests', []);
+api._set('notifications', []);
+await api.boats.updateStatus('b_notif3', 'Active', null, csrfToken);
+assert.ok(api._get('notifications').some(n => n.user_id === 'usr_owner1' && n.message.includes('active again')), 'owner notified on reactivation');
+
+// Operator crew-application writes — same scoped guard as crew list.
+api._set('session', { user_id: 'usr_op', role: 'boat_operator', expires_at: new Date(Date.now() + 3600e3).toISOString() });
+api._set('users', [{ id: 'usr_op', role: 'boat_operator', status: 'Active' }]);
+api._set('boats', [
+  { id: 'boat_op', owner_id: 'usr_owner1', operator_id: 'usr_op', registration_status: 'Verified', boat_status: 'Active' },
+  { id: 'boat_op2', owner_id: 'usr_owner1', operator_id: 'usr_op2', registration_status: 'Verified', boat_status: 'Active' }
+]);
+api._set('crew_applications', []);
+
+const opApp = await api.crewApplications.create({
+  boat_id: 'boat_op', full_name: 'Operator Applicant', contact: '0917', stage: 'Accepted', applicant_user_id: 'usr_admin'
+}, csrfToken);
+// Operators file for walk-in applicants: no account is linked, and the stage is
+// forced to the bottom of the pipeline even if they try to set it.
+assert.equal(opApp.applicant_user_id, null, 'operator cannot link an applicant account');
+assert.equal(opApp.stage, 'Requested', 'operator cannot pre-set the stage');
+assert.equal(opApp.decided_at, null);
+assert.equal(opApp.crew_member_id, null);
+assert.equal(opApp.boat_id, 'boat_op');
+
+await assert.rejects(api.crewApplications.create({
+  boat_id: 'boat_op2', full_name: 'Other App', contact: '0917'
+}, csrfToken), /boats you operate/, 'operator cannot apply for another operator\'s boat');
+
+await assert.rejects(api.crewApplications.create({
+  full_name: 'No Boat', contact: '0917'
+}, csrfToken), /boat is required/i, 'operator must name a boat');
+
+// Operator can advance/submit, but never finalize or invent a stage.
+const advanced = await api.crewApplications.decide(opApp.id, 'Pending Admin Verification', csrfToken);
+assert.equal(advanced.stage, 'Pending Admin Verification', 'operator submits to admin verification');
+await assert.rejects(api.crewApplications.decide(opApp.id, 'Accepted', csrfToken), /Operators may only advance/, 'operator cannot accept an application');
+await assert.rejects(api.crewApplications.decide(opApp.id, 'Accepted ', csrfToken), /Operators may only advance/, 'stage whitelist blocks padded values');
+
+// Operator cannot decide another operator's application (app on boat they don't operate).
+api._set('session', { user_id: 'usr_admin', role: 'administrator', expires_at: new Date(Date.now() + 3600e3).toISOString() });
+const otherApp = await api.crewApplications.create({
+  boat_id: 'boat_op2', full_name: 'Other App', contact: '0917', stage: 'Requested', applicant_user_id: 'usr_op2'
+}, csrfToken);
+api._set('session', { user_id: 'usr_op', role: 'boat_operator', expires_at: new Date(Date.now() + 3600e3).toISOString() });
+await assert.rejects(api.crewApplications.decide(otherApp.id, 'Operator Review', csrfToken), /boats you operate/, 'operator scope enforced on decide');
+
+// Regression: approving an operator-filed application must NOT promote the
+// operator's own account to crew (applicant_user_id is null, so a new login is
+// created and the operator keeps their role).
+api._set('session', { user_id: 'usr_admin', role: 'administrator', expires_at: new Date(Date.now() + 3600e3).toISOString() });
+api._set('users', [
+  { id: 'usr_op', role: 'boat_operator', status: 'Active', full_name: 'Op', email: 'op@x.test' },
+  { id: 'usr_owner1', role: 'boat_owner', status: 'Active' }
+]);
+api._set('boats', [{ id: 'boat_op', owner_id: 'usr_owner1', operator_id: 'usr_op', registration_status: 'Verified', boat_status: 'Active' }]);
+api._set('crew_members', []);
+const provisioned = await api.crewApplications.verifyAndProvision(opApp.id, {}, csrfToken);
+const opAfter = api._get('users').find(u => u.id === 'usr_op');
+assert.equal(opAfter.role, 'boat_operator', 'operator is not demoted when their application is approved');
+assert.notEqual(provisioned.applicant_user_id, 'usr_op', 'a separate crew account is created');
+assert.equal(api._get('users').find(u => u.id === provisioned.applicant_user_id).role, 'crew');
+
+// Administrator paths unchanged.
+api._set('session', { user_id: 'usr_admin', role: 'administrator', expires_at: new Date(Date.now() + 3600e3).toISOString() });
+api._set('boats', [{ id: 'boat_op', owner_id: 'usr_owner1', operator_id: 'usr_op', registration_status: 'Verified', boat_status: 'Active' }]);
+api._set('crew_applications', [{ id: 'capp_admin', boat_id: 'boat_op', stage: 'Requested' }]);
+const adminDecided = await api.crewApplications.decide('capp_admin', 'Accepted', csrfToken);
+assert.equal(adminDecided.stage, 'Accepted', 'admin can still accept applications');
+
+// --- Crew safety evidence + revocation ---
+// A new pre-departure inspection expires the departure clearance it may contradict;
+// a post-arrival inspection does not.
+const crewSession = { user_id: 'usr_crew1', role: 'crew', expires_at: new Date(Date.now() + 3600e3).toISOString() };
+api._set('session', crewSession);
+api._set('crew_members', [{ id: 'cm_safety', user_id: 'usr_crew1', boat_id: 'b1', status: 'Active' }]);
+api._set('trips', [{ id: 't_insp', boat_id: 'b1', trip_status: 'Scheduled', approval_revision: 0 }]);
+api._set('inspections', []);
+await api.inspections.create({
+  trip_id: 't_insp', boat_id: 'b1', inspection_type: 'Pre-departure',
+  overall: 'Failed', items: [], counted_passengers: 1, manifest_count: 1
+});
+assert.equal(api._get('trips')[0].approval_revision, 1, 'pre-departure inspection expires the old approval');
+await api.inspections.create({
+  trip_id: 't_insp', boat_id: 'b1', inspection_type: 'Post-arrival', overall: 'Passed'
+});
+assert.equal(api._get('trips')[0].approval_revision, 1, 'post-arrival inspection does not expire an approval');
+
+// Inactive crew cannot keep writing safety records or their profile.
+api._set('crew_members', [{ id: 'cm_safety', user_id: 'usr_crew1', boat_id: 'b1', status: 'Inactive' }]);
+await assert.rejects(
+  api.inspections.create({ trip_id: 't_insp', boat_id: 'b1', inspection_type: 'Pre-departure' }),
+  /inactive/, 'inactive crew cannot file inspections'
+);
+await assert.rejects(
+  api.alerts.create({ trip_id: 't_insp', boat_id: 'b1' }),
+  /inactive/, 'inactive crew cannot trigger SOS'
+);
+await assert.rejects(
+  api.crewMembers.updateSelf('usr_crew1', { full_name: 'X' }),
+  /inactive/, 'inactive crew cannot edit their crew record'
+);
+await assert.rejects(
+  api.crewMembers.updateSelf('usr_someone_else', { full_name: 'X' }),
+  /Unauthorized/, 'crew cannot edit another crew record'
+);
+
+// The watcher used by every crew page logs an Inactive member out and reports false.
+auth._crewInactiveShown = false;
+api._set('users', [{ id: 'usr_crew1', role: 'crew', status: 'Active', full_name: 'Crew' }]);
+api._set('session', crewSession);
+assert.equal(await auth.enforceActiveCrew(), false, 'watcher blocks an inactive crew session');
+assert.equal(localStorage.getItem('session'), null, 'watcher clears the session');
+auth._crewInactiveShown = false;
+api._set('session', crewSession);
+api._set('crew_members', [{ id: 'cm_safety', user_id: 'usr_crew1', boat_id: 'b1', status: 'Active' }]);
+assert.equal(await auth.enforceActiveCrew(), true, 'watcher leaves an active crew session alone');
+
+api._set('session', { user_id: 'usr_admin', role: 'administrator', expires_at: new Date(Date.now() + 3600e3).toISOString() });
 
 // "Wipe Data (Keep Accounts)" sticks, and a forced seed fills the verification queues.
 localStorage.clear();

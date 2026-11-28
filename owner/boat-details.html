@@ -11,19 +11,11 @@
 </head>
 <body class="admin-layout">
 
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">Boat Owner</div>
-    <div class="sidebar-menu">
-      <a href="/owner/dashboard.html">Dashboard</a>
-      <a href="/owner/my-boats.html">My Boats</a>
-      <a href="/owner/crew-list.html">Crew List</a>
-      <a href="/owner/register-boat.html">Register New Boat</a>
-      <a href="#" id="logoutBtn" style="color: var(--danger);">Logout</a>
-    </div>
-  </aside>
+  <aside id="sidebarContainer"></aside>
 
   <div class="admin-main">
     <header class="admin-header">
+      <a href="/owner/my-boats.html" class="btn btn-outline btn-sm" style="margin-right: 1rem;">← Back to My Boats</a>
       <h2 id="boatTitle">Boat Details</h2>
     </header>
 
@@ -32,6 +24,28 @@
         <div id="boatInfo"></div>
         <div id="timeline" style="margin-top: 1.5rem;"></div>
         <div id="actions" style="margin-top: 1.5rem;"></div>
+      </div>
+
+      <div class="card" style="margin-top: 1.5rem;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.5rem;">
+          <h3 style="margin: 0;">Submitted Documents</h3>
+          <button type="button" class="btn btn-sm btn-primary" id="openUploadDocBtn" style="display: none;">+ Upload Document</button>
+        </div>
+        <div class="table-container" style="margin-top: 1rem;">
+          <table>
+            <thead>
+              <tr>
+                <th>Document Name</th>
+                <th>Type</th>
+                <th>Submitted Date</th>
+                <th id="docActionHeader" style="display: none;">Action</th>
+              </tr>
+            </thead>
+            <tbody id="docsTableBody">
+              <tr><td colspan="4" class="table-message">Loading documents...</td></tr>
+            </tbody>
+          </table>
+        </div>
       </div>
 
       <div class="card" style="margin-top: 1.5rem;">
@@ -59,136 +73,324 @@
   <div id="editBoatModal" class="modal-backdrop">
     <div class="modal">
       <div class="modal-header">
-        <h3>Edit & Resubmit Boat</h3>
+        <h3 id="modalTitle">Edit Boat Details</h3>
         <button type="button" class="modal-close" id="closeModalBtn" aria-label="Close">&times;</button>
       </div>
       <form id="editBoatForm">
         <div class="modal-body">
           <div class="form-group">
-            <label class="form-label">Boat Name</label>
+            <label class="form-label" for="editName">Boat Name</label>
             <input type="text" id="editName" class="form-control" required>
           </div>
           <div class="form-group">
-            <label class="form-label">Boat Type</label>
+            <label class="form-label" for="editType">Boat Type</label>
             <select id="editType" class="form-control">
               <option value="Normal">Normal</option>
               <option value="Cargo">Cargo</option>
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label">Passenger Capacity</label>
+            <label class="form-label" for="editPax">Passenger Capacity</label>
             <input type="number" id="editPax" class="form-control" min="1" required>
           </div>
           <div class="form-group">
-            <label class="form-label">Cargo Capacity (kg)</label>
+            <label class="form-label" for="editCargo">Cargo Capacity (kg)</label>
             <input type="number" id="editCargo" class="form-control" min="0" required>
           </div>
           <div class="form-group">
-            <label class="form-label">Max Load (kg)</label>
+            <label class="form-label" for="editMaxLoad">Max Load (kg)</label>
             <input type="number" id="editMaxLoad" class="form-control" min="1" required>
+          </div>
+          <div class="form-group" id="editDocsGroup">
+            <label class="form-label" for="editFileInput">Attach Replacement / New Documents (Optional, Image/PDF, max 1MB each)</label>
+            <input type="file" id="editFileInput" accept="image/*,application/pdf" multiple class="form-control">
+            <div id="editFilePreviews" style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem;"></div>
           </div>
           <div id="modalError" class="error-text"></div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" id="cancelModalBtn">Cancel</button>
-          <button type="submit" class="btn btn-primary">Save & Resubmit</button>
+          <button type="submit" class="btn btn-primary" id="modalSubmitBtn">Save Changes</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- UPLOAD DOCUMENT MODAL -->
+  <div id="uploadDocModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Upload Document</h3>
+        <button type="button" class="modal-close" id="closeUploadDocBtn" aria-label="Close">&times;</button>
+      </div>
+      <form id="uploadDocForm">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="docTypeSelect">Document Type</label>
+            <select id="docTypeSelect" class="form-control" required>
+              <option value="MARINA Permit">MARINA Permit</option>
+              <option value="Safety Certificate">Safety Certificate</option>
+              <option value="Other">Other</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="docFileInput">Document File (Image or PDF, max 1MB)</label>
+            <input type="file" id="docFileInput" accept="image/*,application/pdf" class="form-control" required>
+          </div>
+          <div id="uploadDocError" class="error-text"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="cancelUploadDocBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="submitUploadDocBtn">Upload Document</button>
         </div>
       </form>
     </div>
   </div>
 
   <script type="module">
-    import { api } from '/js/api.js';
+    import { api, ensureCSRFToken } from '/js/api.js';
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
+    import { OwnerSidebar } from '/owner/_sidebar.js';
 
     const session = await auth.requireAuth(['boat_owner']);
-    const urlParams = new URLSearchParams(window.location.search);
-    const boatId = urlParams.get('id');
+    if (!session) throw new Error('Unauthorized');
+    await OwnerSidebar.mount({ activePage: 'my-boats' });
+
+    const boatId = new URLSearchParams(window.location.search).get('id');
+    const csrfToken = ensureCSRFToken();
+
+    // Dialog setups
+    const editBoatModal = document.getElementById('editBoatModal');
+    const editDialog = ui.modal(editBoatModal);
+    const editForm = document.getElementById('editBoatForm');
+    const modalError = document.getElementById('modalError');
+
+    const uploadDocModal = document.getElementById('uploadDocModal');
+    const uploadDocDialog = ui.modal(uploadDocModal);
+    const uploadDocForm = document.getElementById('uploadDocForm');
+    const uploadDocError = document.getElementById('uploadDocError');
+
+    document.getElementById('closeModalBtn').onclick = () => editDialog.close();
+    document.getElementById('cancelModalBtn').onclick = () => editDialog.close();
+    document.getElementById('closeUploadDocBtn').onclick = () => uploadDocDialog.close();
+    document.getElementById('cancelUploadDocBtn').onclick = () => uploadDocDialog.close();
+
+    const DOC_TYPES = ['MARINA Permit', 'Safety Certificate', 'Other'];
+    const typeSelectHTML = () => `
+      <select class="doc-type-select form-control" style="width: auto; display: inline-block; margin-left: 0.5rem;" aria-label="Document type">
+        ${DOC_TYPES.map(t => `<option value="${t}">${t}</option>`).join('')}
+      </select>`;
+
+    let editSelectedDocs = [];
+    const editFileInput = document.getElementById('editFileInput');
+    const editFilePreviews = document.getElementById('editFilePreviews');
+
+    editFileInput.onchange = (e) => {
+      const newFiles = Array.from(e.target.files);
+      if (editSelectedDocs.length + newFiles.length > 6) {
+        ui.showToast('Max 6 files allowed.', 'error');
+        return;
+      }
+      newFiles.forEach(file => {
+        if (file.size > 1024 * 1024) {
+          ui.showToast(`${file.name} is too large (max 1MB).`, 'error');
+          return;
+        }
+        const div = document.createElement('div');
+        div.style.cssText = 'border: 1px solid var(--border); padding: 0.5rem; border-radius: var(--radius-sm); display: flex; align-items: center; gap: 0.25rem; font-size: 0.85rem;';
+        div.innerHTML = `<span></span> ${typeSelectHTML()} <button type="button" class="btn btn-sm btn-danger" style="margin-left: 0.5rem;">X</button>`;
+        div.querySelector('span').textContent = file.name;
+        div.querySelector('button').onclick = () => {
+          editSelectedDocs = editSelectedDocs.filter(d => d.file !== file);
+          div.remove();
+        };
+        editFilePreviews.appendChild(div);
+        editSelectedDocs.push({ file, typeSelect: div.querySelector('.doc-type-select') });
+      });
+      editFileInput.value = '';
+    };
+
+    const readFileAsDataURL = (file) => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+      reader.readAsDataURL(file);
+    });
 
     async function loadBoatData() {
-      const boat = await api.boats.get(boatId);
+      let boat;
+      try {
+        boat = await api.boats.get(boatId);
+      } catch (err) {
+        ui.showToast(err.message || 'Failed to load this boat.', 'error');
+      }
       if (!boat || boat.owner_id !== session.user_id) {
-        alert('Boat not found or unauthorized');
+        ui.showToast('Boat not found or not assigned to you.', 'error');
         window.location.href = '/owner/my-boats.html';
         return;
       }
 
       document.getElementById('boatTitle').textContent = boat.name;
       document.getElementById('boatInfo').innerHTML = `
-        <p><strong>Type:</strong> ${boat.boat_type}</p>
-        <p><strong>Status:</strong> <span class="badge badge-${boat.registration_status.toLowerCase()}">${boat.registration_status}</span></p>
+        <p><strong>Type:</strong> ${ui.escapeHtml(boat.boat_type)}</p>
+        <p><strong>Status:</strong> <span class="badge badge-${String(boat.registration_status).toLowerCase()}">${ui.escapeHtml(boat.registration_status)}</span></p>
         <p><strong>Passenger Capacity:</strong> ${boat.passenger_capacity}</p>
-        <p><strong>Cargo Capacity:</strong> ${boat.cargo_capacity || 0} kg</p>
+        <p><strong>Cargo Capacity:</strong> ${boat.cargo_capacity ?? 0} kg</p>
         <p><strong>Max Load:</strong> ${boat.max_load_kg} kg</p>
         <p><strong>Resubmission Count:</strong> ${boat.resubmission_count || 0}</p>
       `;
 
       const actionsEl = document.getElementById('actions');
       const timelineEl = document.getElementById('timeline');
+      const openUploadDocBtn = document.getElementById('openUploadDocBtn');
+      const docActionHeader = document.getElementById('docActionHeader');
+      const canEditDocs = ['Pending', 'Rejected'].includes(boat.registration_status);
+
+      if (canEditDocs) {
+        openUploadDocBtn.style.display = 'inline-block';
+        docActionHeader.style.display = '';
+      } else {
+        openUploadDocBtn.style.display = 'none';
+        docActionHeader.style.display = 'none';
+      }
 
       if (boat.registration_status === 'Rejected') {
         timelineEl.innerHTML = `
-          <div class="card" style="background: #f8d7da; border-color: #f5c6cb;">
-            <strong>Admin Remarks:</strong> ${boat.remarks || 'No remarks provided.'}
+          <div class="alert-danger" style="margin-top: 0;">
+            <strong>Admin Remarks:</strong> ${ui.escapeHtml(boat.remarks) || 'No remarks provided.'}
           </div>
         `;
-        actionsEl.innerHTML = `<button class="btn btn-primary" id="openEditBtn">Edit & Resubmit</button>`;
+        actionsEl.innerHTML = '<button type="button" class="btn btn-primary" id="openEditBtn">Edit &amp; Resubmit</button>';
       } else if (boat.registration_status === 'Pending') {
-        timelineEl.innerHTML = `<p style="color: var(--text-muted);">Your boat registration is currently pending administrator verification.</p>`;
-        actionsEl.innerHTML = `<button class="btn btn-outline" id="openEditBtn">Edit Details</button>`;
+        timelineEl.innerHTML = '<p style="color: var(--text-muted);">Your boat registration is currently pending administrator verification.</p>';
+        actionsEl.innerHTML = '<button type="button" class="btn btn-outline" id="openEditBtn">Edit Details</button>';
       } else {
-        timelineEl.innerHTML = `<p style="color: var(--success);">Your boat has been successfully verified and approved.</p>`;
-        actionsEl.innerHTML = `<p><em>Verified boats are locked for editing.</em></p>`;
+        timelineEl.innerHTML = '<p style="color: var(--success);">Your boat has been successfully verified and approved.</p>';
+        actionsEl.innerHTML = '<p><em>Verified boats are locked for editing.</em></p>';
       }
 
-      const modal = document.getElementById('editBoatModal');
       const openBtn = document.getElementById('openEditBtn');
       if (openBtn) {
         openBtn.onclick = () => {
+          const isRejected = boat.registration_status === 'Rejected';
+          document.getElementById('modalTitle').textContent = isRejected ? 'Edit & Resubmit Boat' : 'Edit Boat Details';
+          document.getElementById('modalSubmitBtn').textContent = isRejected ? 'Save & Resubmit' : 'Save Changes';
           document.getElementById('editName').value = boat.name;
           document.getElementById('editType').value = boat.boat_type;
           document.getElementById('editPax').value = boat.passenger_capacity;
-          document.getElementById('editCargo').value = boat.cargo_capacity || 500;
+          document.getElementById('editCargo').value = boat.cargo_capacity ?? 500;
           document.getElementById('editMaxLoad').value = boat.max_load_kg;
-          document.getElementById('modalError').textContent = '';
-          modal.style.display = 'flex';
+          editFilePreviews.innerHTML = '';
+          editSelectedDocs = [];
+          modalError.textContent = '';
+          editDialog.open();
         };
       }
 
-      const closeModal = () => modal.style.display = 'none';
-      document.getElementById('closeModalBtn').onclick = closeModal;
-      document.getElementById('cancelModalBtn').onclick = closeModal;
+      openUploadDocBtn.onclick = () => {
+        uploadDocForm.reset();
+        uploadDocError.textContent = '';
+        uploadDocDialog.open();
+      };
 
-      document.getElementById('editBoatForm').onsubmit = async (e) => {
+      editForm.onsubmit = async (e) => {
         e.preventDefault();
+        modalError.textContent = '';
         try {
-          const name = document.getElementById('editName').value.trim();
-          const boat_type = document.getElementById('editType').value;
-          const passenger_capacity = parseInt(document.getElementById('editPax').value);
-          const cargo_capacity = parseInt(document.getElementById('editCargo').value);
-          const max_load_kg = parseInt(document.getElementById('editMaxLoad').value);
-
           await api.boats.update(boat.id, {
-            name,
-            boat_type,
-            passenger_capacity,
-            cargo_capacity,
-            max_load_kg,
-            registration_status: 'Pending',
-            remarks: boat.registration_status === 'Rejected' ? 'Resubmitted after addressing admin remarks.' : boat.remarks,
-            resubmission_count: (boat.resubmission_count || 0) + 1
+            name: document.getElementById('editName').value.trim(),
+            boat_type: document.getElementById('editType').value,
+            passenger_capacity: parseInt(document.getElementById('editPax').value),
+            cargo_capacity: parseInt(document.getElementById('editCargo').value),
+            max_load_kg: parseInt(document.getElementById('editMaxLoad').value)
           });
 
-          ui.showToast('Boat updated and resubmitted successfully!', 'success');
-          closeModal();
+          // Upload any documents attached in the modal
+          for (const d of editSelectedDocs) {
+            const data_url = await readFileAsDataURL(d.file);
+            await api.boatDocuments.create({
+              boat_id: boat.id,
+              doc_type: d.typeSelect.value,
+              file_name: d.file.name,
+              data_url
+            });
+          }
+
+          ui.showToast(
+            boat.registration_status === 'Rejected'
+              ? 'Boat resubmitted for verification!'
+              : 'Boat updated successfully!',
+            'success'
+          );
+          editDialog.close();
           await loadBoatData();
         } catch (err) {
-          document.getElementById('modalError').textContent = err.message;
+          modalError.textContent = err.message || 'Failed to update boat.';
         }
       };
 
-      const allCrew = await api.crewMembers.list();
+      uploadDocForm.onsubmit = async (e) => {
+        e.preventDefault();
+        uploadDocError.textContent = '';
+        const fileInput = document.getElementById('docFileInput');
+        const file = fileInput.files[0];
+        if (!file) {
+          uploadDocError.textContent = 'Please choose a document file to upload.';
+          return;
+        }
+        if (file.size > 1024 * 1024) {
+          uploadDocError.textContent = 'File is too large (max 1MB).';
+          return;
+        }
+
+        try {
+          const docType = document.getElementById('docTypeSelect').value;
+          const data_url = await readFileAsDataURL(file);
+          await api.boatDocuments.create({
+            boat_id: boat.id,
+            doc_type: docType,
+            file_name: file.name,
+            data_url
+          });
+          uploadDocDialog.close();
+          ui.showToast('Document uploaded successfully.', 'success');
+          await loadBoatData();
+        } catch (err) {
+          uploadDocError.textContent = err.message || 'Failed to upload document.';
+        }
+      };
+
+      const [docs, allCrew] = await Promise.all([
+        api.boatDocuments.listByBoat(boat.id),
+        api.crewMembers.list()
+      ]);
+
+      const docsTableBody = document.getElementById('docsTableBody');
+      if (docs.length === 0) {
+        docsTableBody.innerHTML = `<tr><td colspan="${canEditDocs ? 4 : 3}" class="table-message">No documents submitted.</td></tr>`;
+      } else {
+        docsTableBody.innerHTML = docs.map(d => {
+          const docDate = d.uploaded_at || d.created_at;
+          const dateStr = docDate ? ui.formatDisplayDate(docDate) : 'N/A';
+          return `
+            <tr>
+              <td><strong>${ui.escapeHtml(d.file_name)}</strong></td>
+              <td><span class="badge badge-neutral">${ui.escapeHtml(d.doc_type || 'Other')}</span></td>
+              <td>${ui.escapeHtml(dateStr)}</td>
+              ${canEditDocs ? `
+                <td>
+                  <div class="table-actions">
+                    <button type="button" class="btn btn-sm btn-outline" style="color: var(--danger); border-color: var(--danger);"
+                      data-delete-doc-id="${d.id}" data-doc-name="${ui.escapeHtml(d.file_name)}">Delete</button>
+                  </div>
+                </td>
+              ` : ''}
+            </tr>
+          `;
+        }).join('');
+      }
+
       const boatCrew = allCrew.filter(c => c.boat_id === boat.id);
       const crewTableBody = document.getElementById('crewTableBody');
       if (boatCrew.length === 0) {
@@ -196,22 +398,39 @@
       } else {
         crewTableBody.innerHTML = boatCrew.map(c => `
           <tr>
-            <td><strong>${c.full_name}</strong></td>
-            <td>${c.role}</td>
-            <td><span class="badge badge-${c.status.toLowerCase()}">${c.status}</span></td>
-            <td>${new Date(c.created_at).toLocaleDateString()}</td>
+            <td><strong>${ui.escapeHtml(c.full_name)}</strong></td>
+            <td>${ui.escapeHtml(c.role)}</td>
+            <td><span class="badge ${c.status === 'Active' ? 'badge-active' : 'badge-suspended'}">${ui.escapeHtml(c.status)}</span></td>
+            <td>${ui.formatDisplayDate(c.created_at)}</td>
           </tr>
         `).join('');
       }
     }
 
-    await loadBoatData();
+    // Delegated delete handler for documents
+    document.getElementById('docsTableBody').addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-delete-doc-id]');
+      if (!btn) return;
+      const docId = btn.getAttribute('data-delete-doc-id');
+      const docName = btn.getAttribute('data-doc-name') || 'this document';
 
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
+      const confirmed = await ui.confirm(`Are you sure you want to delete ${docName}?`);
+      if (!confirmed) return;
+
+      try {
+        await api.boatDocuments.delete(docId, csrfToken);
+        ui.showToast('Document removed.', 'success');
+        await loadBoatData();
+      } catch (err) {
+        ui.showToast(err.message || 'Failed to delete document.', 'error');
+      }
+    });
+
+    await loadBoatData();
+    ui.setupSync(() => {
+      if (editBoatModal.style.display === 'flex' || uploadDocModal.style.display === 'flex') return;
+      loadBoatData();
+    });
   </script>
 </body>
 </html>

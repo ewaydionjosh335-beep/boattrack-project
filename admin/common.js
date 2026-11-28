@@ -511,6 +511,7 @@ export function setupPasswordToggle(passwordInput, toggleBtn) {
   const isHidden = passwordInput.type === "password";
   toggleBtn.innerHTML = `<svg aria-hidden="true"><use href="/assets/icons.svg#i-${isHidden ? "eye" : "eye-off"}"></use></svg>`;
   toggleBtn.setAttribute("aria-label", isHidden ? "Show password" : "Hide password");
+  toggleBtn.setAttribute("aria-pressed", isHidden ? "false" : "true");
 
   toggleBtn.onclick = () => {
     const show = passwordInput.type === "password";
@@ -518,6 +519,7 @@ export function setupPasswordToggle(passwordInput, toggleBtn) {
     // After click, password is visible when show=true, so show "eye-off" (hide)
     toggleBtn.innerHTML = `<svg aria-hidden="true"><use href="/assets/icons.svg#i-${show ? "eye-off" : "eye"}"></use></svg>`;
     toggleBtn.setAttribute("aria-label", show ? "Hide password" : "Show password");
+    toggleBtn.setAttribute("aria-pressed", show ? "true" : "false");
   };
 }
 

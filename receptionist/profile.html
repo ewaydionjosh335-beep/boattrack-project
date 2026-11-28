@@ -24,15 +24,15 @@
           <h3>Personal Information</h3>
           <form id="profileForm" style="margin-top: 1rem;">
             <div class="form-group">
-              <label class="form-label">Full Name</label>
+              <label class="form-label" for="fullNameInput">Full Name</label>
               <input type="text" id="fullNameInput" class="form-control" required>
             </div>
             <div class="form-group">
-              <label class="form-label">Contact Number</label>
+              <label class="form-label" for="contactInput">Contact Number</label>
               <input type="text" id="contactInput" class="form-control" placeholder="+63 912 345 6789">
             </div>
             <div class="form-group">
-              <label class="form-label">Email (Read-only)</label>
+              <label class="form-label" for="emailInput">Email (Read-only)</label>
               <input type="email" id="emailInput" class="form-control" disabled style="background: #f1f5f9;">
             </div>
             <button type="submit" class="btn btn-primary">Save Profile</button>
@@ -43,24 +43,24 @@
           <h3>Change Password</h3>
           <form id="passwordForm" style="margin-top: 1rem;">
             <div class="form-group">
-              <label class="form-label">Current Password</label>
+              <label class="form-label" for="currentPassInput">Current Password</label>
               <div class="password-field">
                 <input type="password" id="currentPassInput" class="form-control" required>
-                <button type="button" class="password-toggle" id="toggleCurrentPassBtn"></button>
+                <button type="button" class="password-toggle" id="toggleCurrentPassBtn" aria-label="Show current password" aria-pressed="false"></button>
               </div>
             </div>
             <div class="form-group">
-              <label class="form-label">New Password (≥8 chars, 1 letter &amp; 1 number)</label>
+              <label class="form-label" for="newPassInput">New Password (≥8 chars, 1 letter & 1 number)</label>
               <div class="password-field">
                 <input type="password" id="newPassInput" class="form-control" required minlength="8">
-                <button type="button" class="password-toggle" id="toggleNewPassBtn"></button>
+                <button type="button" class="password-toggle" id="toggleNewPassBtn" aria-label="Show new password" aria-pressed="false"></button>
               </div>
             </div>
             <div class="form-group">
-              <label class="form-label">Confirm New Password</label>
+              <label class="form-label" for="confirmPassInput">Confirm New Password</label>
               <div class="password-field">
                 <input type="password" id="confirmPassInput" class="form-control" required minlength="8">
-                <button type="button" class="password-toggle" id="toggleConfirmPassBtn"></button>
+                <button type="button" class="password-toggle" id="toggleConfirmPassBtn" aria-label="Show confirm password" aria-pressed="false"></button>
               </div>
             </div>
             <button type="submit" class="btn btn-outline" style="margin-top: 0.5rem;">Update Password</button>
@@ -102,6 +102,18 @@
       const full_name = document.getElementById('fullNameInput').value.trim();
       const contact = document.getElementById('contactInput').value.trim();
 
+      // Validation consistent with Owner/Operator profiles
+      if (!full_name) {
+        ui.showToast('Full name is required.', 'error');
+        document.getElementById('fullNameInput').focus();
+        return;
+      }
+      if (!ui.isValidContact(contact)) {
+        ui.showToast('Enter a valid contact number (7-20 digits, may include + - ( ) and spaces).', 'error');
+        document.getElementById('contactInput').focus();
+        return;
+      }
+
       try {
         await api.users.updateSelf({ full_name, contact });
         // getSession() re-syncs the cached session (audit trails read full_name).
@@ -114,19 +126,22 @@
 
     document.getElementById('passwordForm').onsubmit = async (e) => {
       e.preventDefault();
-      const currentPass = document.getElementById('currentPassInput').value.trim();
-      const newPass = document.getElementById('newPassInput').value.trim();
-      const confirmPass = document.getElementById('confirmPassInput').value.trim();
+      const currentPass = document.getElementById('currentPassInput').value;
+      const newPass = document.getElementById('newPassInput').value;
+      const confirmPass = document.getElementById('confirmPassInput').value;
+
+      // Client-side validation consistent with Owner/Operator
+      if (!currentPass || !newPass) throw new Error('Current and new password are required.');
+      if (newPass !== confirmPass) {
+        throw new Error('New passwords do not match.');
+      }
+      if (newPass.length < 8 || !/[a-zA-Z]/.test(newPass) || !/[0-9]/.test(newPass)) {
+        throw new Error('Password must be at least 8 characters and contain both letters and numbers.');
+      }
 
       try {
-        if (!currentPass || !newPass) throw new Error('Current and new password are required.');
-        if (newPass !== confirmPass) {
-          throw new Error('New passwords do not match.');
-        }
         currentUser = await api.users.changePassword(currentPass, newPass);
-        document.getElementById('currentPassInput').value = '';
-        document.getElementById('newPassInput').value = '';
-        document.getElementById('confirmPassInput').value = '';
+        document.getElementById('passwordForm').reset();
         ui.showToast('Password updated successfully!', 'success');
       } catch (err) {
         ui.showToast(err.message, 'error');

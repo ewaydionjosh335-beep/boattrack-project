@@ -434,6 +434,22 @@
         const curLatest = latest(curApprovals, 'recorded_at');
         const curTrip = (await api.trips.list()).find(t => t.id === ev.trip.id);
         const curRev = curTrip ? (curTrip.approval_revision || 0) : 0;
+
+        // The modal froze the evidence it opened with. If a re-inspection landed while
+        // it was open, that frozen evidence is stale and must not be recorded.
+        const freshInsp = latest(
+          (await api.inspections.list()).filter(i =>
+            i.trip_id === ev.trip.id &&
+            i.boat_id === ev.trip.boat_id &&
+            i.inspection_type === 'Pre-departure'),
+          'inspected_at'
+        );
+        if ((freshInsp?.id || null) !== (ev.insp?.id || null)) {
+          errBox.textContent = 'A new pre-departure inspection was submitted while this window was open. Close and reopen to review the latest evidence.';
+          btn.disabled = false;
+          return;
+        }
+
         if (curLatest?.decision === 'Approved' && (curLatest.trip_revision || 0) === curRev) {
           errBox.textContent = 'Trip has already been approved for this schedule.';
           btn.disabled = false;

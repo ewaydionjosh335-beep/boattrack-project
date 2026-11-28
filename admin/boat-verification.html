@@ -270,10 +270,13 @@
             '<span class="text-muted">No documents uploaded.</span>';
         } else {
           docsContainer.innerHTML = docs
-            .map(
-              (d) =>
-                `<div>Document: <strong>${ui.escapeHtml(d.file_name)}</strong> (${ui.escapeHtml(d.doc_type)})</div>`,
-            )
+            .map((d) => {
+              const label = `<strong>${ui.escapeHtml(d.file_name)}</strong> (${ui.escapeHtml(d.doc_type)})`;
+              // Older/seeded documents have no stored file — show the name only.
+              return d.data_url
+                ? `<div>Document: <a href="${ui.escapeHtml(d.data_url)}" target="_blank" rel="noopener">${label}</a></div>`
+                : `<div>Document: ${label} <span class="text-muted">(no file stored)</span></div>`;
+            })
             .join("");
         }
 
