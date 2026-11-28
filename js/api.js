@@ -827,7 +827,9 @@ export const api = {
     },
     async updateStatus(id, boat_status, reason = null, csrfToken) {
       // FUTURE: PATCH /api/boats/:id/status
-      const session = api._requireRole('port_manager');
+      // Both the port manager (port operations) and the administrator
+      // (fleet/safety oversight) may suspend or reactivate a boat.
+      const session = api._requireAnyRole(['administrator', 'port_manager']);
       api._requireCSRF(csrfToken);
       const boats = api._get('boats') || [];
       const idx = boats.findIndex(b => b.id === id);
