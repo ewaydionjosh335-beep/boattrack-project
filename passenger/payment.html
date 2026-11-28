@@ -9,54 +9,41 @@
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .portal-layout { display: flex; min-height: 100vh; background-color: var(--bg-main); }
-    .portal-sidebar { width: 240px; background: var(--bg-sidebar); color: white; display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; left: 0; z-index: 200; }
-    .portal-main { flex: 1; margin-left: 240px; display: flex; flex-direction: column; min-width: 0; }
-    .portal-header { background: white; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 100; }
-    .portal-content { padding: 1.5rem; flex: 1; display: flex; justify-content: center; align-items: center; }
-    
+    .admin-layout { display: flex; min-height: 100vh; }
     .checkout-card { background: white; border: 1px solid var(--border); border-radius: var(--radius-lg); max-width: 460px; width: 100%; padding: 2rem; box-shadow: var(--shadow-sm); }
     .gcash-header { display: flex; align-items: center; gap: 0.75rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem; margin-bottom: 1.5rem; }
     .gcash-logo { background: #0070f3; color: white; font-weight: 700; width: 44px; height: 44px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 1.1rem; }
-
-    .bottom-tab-bar { display: none; position: fixed; bottom: 0; left: 0; right: 0; background: white; border-top: 1px solid var(--border); height: 60px; z-index: 1000; justify-content: space-around; align-items: center; }
-    .bottom-tab-bar a { display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-muted); text-decoration: none; font-size: 0.7rem; font-weight: 500; gap: 2px; flex: 1; height: 100%; }
-    .bottom-tab-bar a.active, .bottom-tab-bar a:hover { color: var(--teal); }
-
-    @media (max-width: 992px) {
-      .portal-sidebar { display: none !important; }
-      .portal-main { margin-left: 0 !important; padding-bottom: 70px !important; }
-      .bottom-tab-bar { display: flex !important; }
-    }
   </style>
 </head>
-<body class="portal-layout">
+<body class="admin-layout">
 
-  <!-- Desktop Sidebar -->
-  <aside class="portal-sidebar">
-    <div style="padding: 1.5rem; font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; border-bottom: 1px solid var(--border-dark); display: flex; align-items: center; gap: 0.5rem; white-space: nowrap;">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.3.6 4.5 1.62 6"/></svg>
-      Passenger Portal
+  <!-- Sidebar -->
+  <aside class="admin-sidebar">
+    <div class="sidebar-header">
+      <span class="sidebar-brand">
+        <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
+        <span class="sidebar-brand-text">Passenger Portal</span>
+      </span>
     </div>
-    <div style="padding: 1rem 0; overflow-y: auto;">
-      <a href="/passenger/dashboard.html" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: #adb5bd; text-decoration: none; font-weight: 500;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg> Dashboard</a>
-      <a href="/passenger/schedules.html" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: #adb5bd; text-decoration: none; font-weight: 500;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Schedules</a>
-      <a href="/passenger/my-bookings.html" class="active" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: white; text-decoration: none; font-weight: 500; background: rgba(255,255,255,0.05);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> My Bookings</a>
-      <a href="/passenger/my-trips.html" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: #adb5bd; text-decoration: none; font-weight: 500;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg> My Trips</a>
-      <a href="/passenger/my-qr.html" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: #adb5bd; text-decoration: none; font-weight: 500;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg> My QR</a>
-      <a href="/passenger/sos.html" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: #adb5bd; text-decoration: none; font-weight: 500;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> SOS Emergency</a>
-      <a href="/passenger/profile.html" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: #adb5bd; text-decoration: none; font-weight: 500;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Profile</a>
-      <a href="#" id="logoutBtn" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: var(--danger); text-decoration: none; font-weight: 500;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg> Logout</a>
-    </div>
+    <nav class="sidebar-menu" aria-label="Passenger">
+      <a href="/passenger/dashboard.html" data-page="dashboard"><svg aria-hidden="true"><use href="/assets/icons.svg#i-dashboard"></use></svg> Dashboard</a>
+      <a href="/passenger/schedules.html" data-page="schedules"><svg aria-hidden="true"><use href="/assets/icons.svg#i-routes"></use></svg> Schedules</a>
+      <a href="/passenger/my-bookings.html" data-page="my-bookings" class="active" aria-current="page"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Bookings</a>
+      <a href="/passenger/my-trips.html" data-page="my-trips"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Trips</a>
+      <a href="/passenger/my-qr.html" data-page="my-qr"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> My QR</a>
+      <a href="/passenger/sos.html" data-page="sos"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> SOS Emergency</a>
+      <a href="/passenger/profile.html" data-page="profile"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> Profile</a>
+      <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
+    </nav>
   </aside>
 
   <!-- Main Content Area -->
-  <div class="portal-main">
-    <header class="portal-header">
+  <div class="admin-main">
+    <header class="admin-header">
       <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">Secure Payment (PayMongo / GCash)</h2>
     </header>
 
-    <div class="portal-content">
+    <div class="admin-content">
       <div class="checkout-card" id="checkoutContainer">
         <div class="gcash-header">
           <div class="gcash-logo">G</div>
@@ -72,7 +59,7 @@
 
         <div id="paymentFormArea" style="display: none;">
           <div class="form-group" style="margin-bottom: 1.25rem;">
-            <label class="form-label">GCash Registered Mobile Number</label>
+            <label class="form-label" for="gcashNumber">GCash Registered Mobile Number</label>
             <input type="text" id="gcashNumber" class="form-control" value="+63 917 123 4567" readonly>
             <small style="color: var(--text-muted); font-size: 0.75rem;">Simulated payment account linked to your profile.</small>
           </div>
@@ -88,31 +75,6 @@
       </div>
     </div>
   </div>
-
-  <!-- Mobile Bottom Tab Bar -->
-  <nav class="bottom-tab-bar">
-    <a href="/passenger/dashboard.html">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
-      Dashboard
-    </a>
-    <a href="/passenger/schedules.html">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-      Schedules
-    </a>
-    <a href="/passenger/my-bookings.html" class="active">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-      Bookings
-    </a>
-    <a href="/passenger/my-qr.html">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-      My QR
-    </a>
-    <a href="/passenger/profile.html">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-      Profile
-    </a>
-  </nav>
-
   <script type="module">
     import { api } from '/js/api.js';
     import { auth } from '/js/auth.js';
@@ -196,42 +158,67 @@
 
       // Simulate Success
       document.getElementById('simulateSuccessBtn').onclick = async () => {
-        const refNo = 'GC' + Math.floor(1000000000 + Math.random() * 9000000000);
-        
-        // Create payment record
-        await api.payments.create({
-          booking_id: booking.id,
-          boat_id: trip ? trip.boat_id : null,
-          method: 'GCash',
-          amount: booking.amount_due,
-          status: 'Paid',
-          reference_no: refNo
-        });
+        // Idempotency guard: prevent duplicate payments across tabs
+        const lockKey = `payment_lock_${booking.id}`;
+        const existingLock = localStorage.getItem(lockKey);
+        if (existingLock) {
+          ui.showToast('Payment already in progress. Please wait.', 'warning');
+          return;
+        }
 
-        // Update booking status
-        await api.bookings.updateStatus(booking.id, 'Paid');
-
-        // Issue e-ticket
-        const eticketNo = api.generateEticketNo();
-        await api.etickets.create({
-          booking_id: booking.id,
-          ticket_no: eticketNo,
-          passenger_name: passenger.full_name,
-          gcash_ref: refNo
-        });
-
-        // Create notification
-        await api.notifications.create({
-          user_id: session.user_id,
-          type: 'Payment',
-          message: `Your booking ${booking.id} has been successfully paid (Ref: ${refNo}). View your e-ticket.`,
-          link: `/passenger/eticket.html?booking_id=${booking.id}`
-        });
-
-        ui.showToast('Payment successful! Generating e-ticket...', 'success');
-        setTimeout(() => {
+        // Re-verify no paid payment already exists for this booking
+        const freshPayments = await api.payments.list();
+        const alreadyPaid = freshPayments.some(p => p.booking_id === booking.id && p.status === 'Paid');
+        if (alreadyPaid) {
+          ui.showToast('Booking is already paid. Opening e-ticket...', 'info');
           window.location.href = `/passenger/eticket.html?booking_id=${booking.id}`;
-        }, 1000);
+          return;
+        }
+
+        localStorage.setItem(lockKey, Date.now().toString());
+
+        const refNo = 'GC' + Math.floor(1000000000 + Math.random() * 9000000000);
+
+        try {
+          // Create payment record
+          await api.payments.create({
+            booking_id: booking.id,
+            boat_id: trip ? trip.boat_id : null,
+            method: 'GCash',
+            amount: booking.amount_due,
+            status: 'Paid',
+            reference_no: refNo
+          });
+
+          // Update booking status
+          await api.bookings.updateStatus(booking.id, 'Paid');
+
+          // Issue e-ticket
+          const eticketNo = api.generateEticketNo();
+          await api.etickets.create({
+            booking_id: booking.id,
+            ticket_no: eticketNo,
+            passenger_name: passenger.full_name,
+            gcash_ref: refNo
+          });
+
+          // Create notification
+          await api.notifications.create({
+            user_id: session.user_id,
+            type: 'Payment',
+            message: `Your booking ${booking.id} has been successfully paid (Ref: ${refNo}). View your e-ticket.`,
+            link: `/passenger/eticket.html?booking_id=${booking.id}`
+          });
+
+          ui.showToast('Payment successful! Generating e-ticket...', 'success');
+          setTimeout(() => {
+            window.location.href = `/passenger/eticket.html?booking_id=${booking.id}`;
+          }, 1000);
+        } catch (err) {
+          ui.showToast(err.message, 'danger');
+        } finally {
+          localStorage.removeItem(lockKey);
+        }
       };
 
       // Simulate Failed

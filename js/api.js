@@ -653,6 +653,34 @@ export const api = {
       // FUTURE: GET /api/passengers?user_id=:userId
       const passengers = api._get('passengers') || [];
       return passengers.find(p => p.user_id === userId);
+    },
+    async update(id, data, session) {
+      // FUTURE: PUT /api/passengers/:id
+      const passengers = api._get('passengers') || [];
+      const idx = passengers.findIndex(p => p.id === id);
+      if (idx === -1) throw new Error('Passenger not found.');
+      const oldData = { ...passengers[idx] };
+
+      const changes = {};
+      ['full_name', 'weight_kg'].forEach(key => {
+        if (key in data) changes[key] = data[key];
+      });
+
+      passengers[idx] = { ...passengers[idx], ...changes };
+
+      // Regenerate QR payload when identity or weight changes so the QR
+      // code always reflects the current passenger record for receptionist scans.
+      if (changes.full_name || changes.weight_kg !== undefined) {
+        passengers[idx].qr_code = JSON.stringify({
+          passenger_id: passengers[idx].id,
+          full_name: passengers[idx].full_name,
+          weight_kg: passengers[idx].weight_kg || 65
+        });
+      }
+
+      api._set('passengers', passengers);
+      if (session) logAuditAction(session, 'UPDATE', 'passenger', id, { changes, previous: oldData });
+      return passengers[idx];
     }
   },
 
@@ -1770,6 +1798,12 @@ export const api = {
 
   // --- Bookings ---
   bookings: {
+    // Public wrapper around the internal fare calculator so frontend pages
+    // are not coupled to underscore-prefixed internals.
+    calculateAmountDue(tripId, bookingType, passengerCount, cargoWeightKg, discountType = 'Adult') {
+      return api._calculateAmountDue(tripId, bookingType, passengerCount, cargoWeightKg, discountType);
+    },
+
     async list() {
       // FUTURE: GET /api/bookings
       return api._get('bookings') || [];

@@ -11,12 +11,7 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <style>
-    .portal-layout { display: flex; min-height: 100vh; background-color: var(--bg-main); }
-    .portal-sidebar { width: 240px; background: var(--bg-sidebar); color: white; display: flex; flex-direction: column; position: fixed; top: 0; bottom: 0; left: 0; z-index: 200; }
-    .portal-main { flex: 1; margin-left: 240px; display: flex; flex-direction: column; min-width: 0; }
-    .portal-header { background: white; padding: 1rem 1.5rem; border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; z-index: 100; }
-    .portal-content { padding: 1.5rem; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: start; }
-    
+    .admin-layout { display: flex; min-height: 100vh; }
     .receipt-card {
       background: white;
       width: 80mm;
@@ -31,10 +26,6 @@
       text-align: left;
     }
 
-    .bottom-tab-bar { display: none; position: fixed; bottom: 0; left: 0; right: 0; background: white; border-top: 1px solid var(--border); height: 60px; z-index: 1000; justify-content: space-around; align-items: center; }
-    .bottom-tab-bar a { display: flex; flex-direction: column; align-items: center; justify-content: center; color: var(--text-muted); text-decoration: none; font-size: 0.7rem; font-weight: 500; gap: 2px; flex: 1; height: 100%; }
-    .bottom-tab-bar a.active, .bottom-tab-bar a:hover { color: var(--teal); }
-
     @media print {
       body * { visibility: hidden; }
       .receipt-card, .receipt-card * { visibility: visible; }
@@ -47,34 +38,43 @@
         margin: 0;
       }
       .no-print { display: none !important; }
-      .portal-sidebar, .portal-header, .bottom-tab-bar { display: none !important; }
-      .portal-main { margin-left: 0 !important; padding: 0 !important; }
+      .admin-sidebar, .admin-header, .bottom-tab-bar { display: none !important; }
+      .admin-main { margin-left: 0 !important; padding: 0 !important; }
     }
 
     @media (max-width: 992px) {
-      .portal-sidebar { display: none !important; }
-      .portal-main { margin-left: 0 !important; padding-bottom: 70px !important; }
-      .bottom-tab-bar { display: flex !important; }
+      .admin-sidebar { display: none !important; }
+      .admin-main { margin-left: 0 !important; padding-bottom: 70px !important; }
     }
   </style>
 </head>
-<body class="portal-layout">
+<body class="admin-layout">
 
-  <!-- Desktop Sidebar -->
-  <aside class="portal-sidebar">
-    <div style="padding: 1.5rem; font-family: var(--font-display); font-weight: 700; font-size: 1.1rem; border-bottom: 1px solid var(--border-dark); display: flex; align-items: center; gap: 0.5rem; white-space: nowrap;">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.3.6 4.5 1.62 6"/></svg>
-      Passenger Portal
+  <!-- Sidebar -->
+  <aside class="admin-sidebar">
+    <div class="sidebar-header">
+      <span class="sidebar-brand">
+        <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
+        <span class="sidebar-brand-text">Passenger Portal</span>
+      </span>
     </div>
-    <div style="padding: 1rem 0; overflow-y: auto;">
-      <a href="/passenger/dashboard.html" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: #adb5bd; text-decoration: none; font-weight: 500;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg> Dashboard</a>
-      <a href="/passenger/schedules.html" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: #adb5bd; text-decoration: none; font-weight: 500;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg> Schedules</a>
-      <a href="/passenger/my-bookings.html" class="active" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: white; text-decoration: none; font-weight: 500; background: rgba(255,255,255,0.05);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg> My Bookings</a>
-      <a href="/passenger/my-trips.html" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: #adb5bd; text-decoration: none; font-weight: 500;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"/><line x1="4" y1="22" x2="4" y2="15"/></svg> My Trips</a>
-      <a href="/passenger/my-qr.html" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: #adb5bd; text-decoration: none; font-weight: 500;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg> My QR</a>
-      <a href="/passenger/sos.html" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: #adb5bd; text-decoration: none; font-weight: 500;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg> SOS Emergency</a>
-      <a href="/passenger/profile.html" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: #adb5bd; text-decoration: none; font-weight: 500;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Profile</a>
-      <a href="#" id="logoutBtn" style="display: flex; align-items: center; gap: 0.75rem; padding: 0.75rem 1.5rem; color: var(--danger); text-decoration: none; font-weight: 500;"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg> Logout</a>
+    <nav class="sidebar-menu" aria-label="Passenger">
+      <a href="/passenger/dashboard.html" data-page="dashboard"><svg aria-hidden="true"><use href="/assets/icons.svg#i-dashboard"></use></svg> Dashboard</a>
+      <a href="/passenger/schedules.html" data-page="schedules"><svg aria-hidden="true"><use href="/assets/icons.svg#i-routes"></use></svg> Schedules</a>
+      <a href="/passenger/my-bookings.html" data-page="my-bookings" class="active" aria-current="page"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Bookings</a>
+      <a href="/passenger/my-trips.html" data-page="my-trips"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Trips</a>
+      <a href="/passenger/my-qr.html" data-page="my-qr"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> My QR</a>
+      <a href="/passenger/sos.html" data-page="sos"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> SOS Emergency</a>
+      <a href="/passenger/profile.html" data-page="profile"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> Profile</a>
+      <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
+    </nav>
+  </aside>
+
+  <!-- Main Content Area -->
+  <div class="admin-main">
+    <header class="admin-header">
+      <a href="/passenger/profile.html" style="display: flex; align-items: center; gap: 0.875rem; padding: 1.25rem 1.5rem; color: #adb5bd; text-decoration: none; font-weight: 500; font-size: 1.05rem;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Profile</a>
+      <a href="#" id="logoutBtn" style="display: flex; align-items: center; gap: 0.875rem; padding: 1.25rem 1.5rem; color: var(--danger); text-decoration: none; font-weight: 500;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg> Logout</a>
     </div>
   </aside>
 
@@ -84,11 +84,11 @@
       <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">Official E-Ticket</h2>
     </header>
 
-    <div class="portal-content">
+    <div class="admin-content">
       <!-- Action buttons -->
       <div class="no-print" style="margin-bottom: 1rem; display: flex; gap: 0.75rem;">
-        <button onclick="window.print()" class="btn btn-primary btn-sm">Print Ticket</button>
-        <button id="downloadPngBtn" class="btn btn-outline btn-sm">Download PNG</button>
+        <button type="button" onclick="window.print()" class="btn btn-primary btn-sm" aria-label="Print e-ticket">Print Ticket</button>
+        <button type="button" id="downloadPngBtn" class="btn btn-outline btn-sm" aria-label="Download e-ticket as PNG">Download PNG</button>
         <a href="/passenger/my-bookings.html" class="btn btn-outline btn-sm">Back to Bookings</a>
       </div>
 
@@ -111,31 +111,6 @@
       </div>
     </div>
   </div>
-
-  <!-- Mobile Bottom Tab Bar -->
-  <nav class="bottom-tab-bar no-print">
-    <a href="/passenger/dashboard.html">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
-      Dashboard
-    </a>
-    <a href="/passenger/schedules.html">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
-      Schedules
-    </a>
-    <a href="/passenger/my-bookings.html" class="active">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-      Bookings
-    </a>
-    <a href="/passenger/my-qr.html">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
-      My QR
-    </a>
-    <a href="/passenger/profile.html">
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-      Profile
-    </a>
-  </nav>
-
   <script type="module">
     import { api } from '/js/api.js';
     import { auth } from '/js/auth.js';
@@ -174,16 +149,37 @@
         return;
       }
 
-      const etickets = await api.etickets.list();
-      let eticket = etickets.find(e => e.booking_id === booking.id);
-      if (!eticket) {
-        // Generate if missing
-        eticket = await api.etickets.create({
-          booking_id: booking.id,
-          ticket_no: api.generateEticketNo(),
-          passenger_name: passenger.full_name,
-          gcash_ref: paidPayment ? paidPayment.reference_no : 'GC_PAID_REF'
-        });
+      // Idempotency guard: prevent duplicate e-ticket creation across tabs
+      const eticketLockKey = `eticket_lock_${booking.id}`;
+      const existingEticketLock = localStorage.getItem(eticketLockKey);
+      if (existingEticketLock) {
+        // Another tab is creating; refresh and use the existing one
+        const refreshedEtickets = await api.etickets.list();
+        eticket = refreshedEtickets.find(e => e.booking_id === booking.id);
+        if (eticket) {
+          // Found after wait, proceed
+        } else {
+          ui.showToast('E-ticket already being generated. Please refresh.', 'warning');
+          window.location.href = `/passenger/my-bookings.html`;
+          return;
+        }
+      } else {
+        localStorage.setItem(eticketLockKey, Date.now().toString());
+        try {
+          const refreshedEtickets = await api.etickets.list();
+          let foundEticket = refreshedEtickets.find(e => e.booking_id === booking.id);
+          if (!foundEticket) {
+            foundEticket = await api.etickets.create({
+              booking_id: booking.id,
+              ticket_no: api.generateEticketNo(),
+              passenger_name: passenger.full_name,
+              gcash_ref: paidPayment ? paidPayment.reference_no : 'GC_PAID_REF'
+            });
+          }
+          eticket = foundEticket;
+        } finally {
+          localStorage.removeItem(eticketLockKey);
+        }
       }
 
       const trips = await api.trips.list();
