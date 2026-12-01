@@ -5,3 +5,4 @@
 .freebuff/
 node_modules/
 test-results/
+opencode.json
