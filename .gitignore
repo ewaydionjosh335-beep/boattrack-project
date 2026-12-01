@@ -1,3 +1,7 @@
 .agents/
+.kilo/
+.opencode/
+.vscode/
+.freebuff/
 node_modules/
 test-results/
