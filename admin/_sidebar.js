@@ -55,5 +55,48 @@ export const AdminSidebar = {
     // Attach logout handler (shared helper)
     const logoutBtn = document.getElementById("logoutBtn");
     if (logoutBtn) logoutBtn.onclick = adminLogout;
+
+    // Drawer toggle for narrow windows (the CSS hides the sidebar below 992px).
+    this.initDrawer();
+  },
+
+  // Same drawer behaviour as the manager sidebar: toggle button in the header,
+  // backdrop, Escape to close, and closing after a nav link is followed.
+  initDrawer() {
+    if (document.querySelector(".sidebar-toggle")) return;
+    const header = document.querySelector(".admin-header");
+    const sidebar = document.querySelector(".admin-sidebar");
+    if (!header || !sidebar) return;
+
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "sidebar-toggle";
+    toggle.setAttribute("aria-label", "Open navigation menu");
+    toggle.setAttribute("aria-expanded", "false");
+    toggle.innerHTML = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>`;
+    header.prepend(toggle);
+
+    const backdrop = document.createElement("div");
+    backdrop.className = "sidebar-backdrop";
+    document.body.appendChild(backdrop);
+
+    const setOpen = (open) => {
+      sidebar.classList.toggle("open", open);
+      backdrop.classList.toggle("open", open);
+      toggle.setAttribute("aria-expanded", String(open));
+      toggle.setAttribute("aria-label", open ? "Close navigation menu" : "Open navigation menu");
+      // Lock/unlock body scroll when drawer opens/closes
+      document.body.classList.toggle("sidebar-open", open);
+    };
+
+    toggle.onclick = () => setOpen(!sidebar.classList.contains("open"));
+    backdrop.onclick = () => setOpen(false);
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && sidebar.classList.contains("open")) setOpen(false);
+    });
+    // A drawer that stays open after navigating covers the next page too.
+    sidebar.querySelectorAll("a").forEach((link) => {
+      link.addEventListener("click", () => setOpen(false));
+    });
   },
 };

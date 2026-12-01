@@ -335,9 +335,12 @@
 }
 
 .map-container {
+  position: relative;          /* Leaflet requires this for absolute positioning of tiles/controls */
+  z-index: 1;                  /* Stacking context: keeps Leaflet panes (z-index 200-1000) inside the map, below the z-200 sidebar drawer */
   height: 450px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border);
+  overflow: hidden;            /* Contain Leaflet tiles/controls inside the card */
 }
 
 .vessel-list-panel {
@@ -368,7 +371,7 @@
 /* Boat & Trip Monitoring */
 .boat-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 1.5rem;
 }
 .boat-grid > .table-empty {
@@ -560,7 +563,7 @@
 /* Weather */
 .weather-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
   gap: 1rem;
 }
 .weather-card {
@@ -605,8 +608,7 @@
   align-items: center;
   gap: 0.5rem;
   margin-bottom: 1rem;
-  white-space: nowrap;
-  overflow: hidden;
+  flex-wrap: wrap;
 }
 .weather-card-meta .badge {
   flex-shrink: 0;
@@ -792,7 +794,10 @@
   transform: translateY(-50%);
   display: flex;
   align-items: center;
-  padding: 0.25rem;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   background: none;
   border: none;
   color: var(--text-muted);
@@ -802,8 +807,8 @@
   color: var(--primary);
 }
 .password-field .password-toggle svg {
-  width: 18px;
-  height: 18px;
+  width: 20px;
+  height: 20px;
 }
 
 .docs-list {
@@ -1009,7 +1014,8 @@
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background-color: #fff;
-  font-size: 0.9rem;
+  font-size: 16px;           /* 16px explicit — prevents iOS double-tap zoom on inputs */
+  min-height: 44px;          /* 44px minimum tap target */
   resize: none;
 }
 .form-control:focus {
@@ -1052,6 +1058,162 @@ input[type="password"]::-webkit-credentials-auto-fill-button {
   border: 1px solid var(--border);
 }
 
+/* Shared table container mobile fix - actions stack on small screens.
+   The container keeps its card edges (borders/margins); tables scroll
+   inside it via the .table-scroll rules below. */
+@media (max-width: 640px) {
+  .table-actions { flex-direction: column; width: 100%; }
+  .table-actions .btn { width: 100%; justify-content: center; }
+}
+
+/* Passenger data tables (table-scroll): scroll horizontally instead of
+   crushing columns into wrapped stacks. Pin the actions/status column so
+   it stays reachable while the rest scrolls. (Pinning the first column too
+   overlaps it on phones, where both pinned columns cannot fit.) */
+@media (max-width: 992px) {
+  .table-container.table-scroll table {
+    min-width: 640px;
+  }
+  .table-container.table-scroll th,
+  .table-container.table-scroll td {
+    white-space: nowrap;
+  }
+  .table-container.table-scroll td.table-message {
+    position: static;
+    box-shadow: none;
+    white-space: normal;
+  }
+  .table-container.table-scroll th:last-child,
+  .table-container.table-scroll td:last-child {
+    position: sticky;
+    right: 0;
+    z-index: 2;
+    background: #fff;
+    box-shadow: -8px 0 8px -8px rgba(0, 0, 0, 0.18);
+  }
+  .table-container.table-scroll thead th:last-child {
+    background: var(--bg-main);
+  }
+}
+
+/* Passenger mobile card tables: below 640px, Schedules / My Bookings / My Trips
+   collapse into stacked label/value cards (labels come from td[data-label]).
+   Scoped to .passenger-portal so other portals keep the .table-scroll pattern. */
+@media (max-width: 640px) {
+  .passenger-portal .table-container.table-cards {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+  .passenger-portal .table-container.table-cards table {
+    min-width: 0;
+  }
+  .passenger-portal .table-cards thead {
+    display: none;
+  }
+  .passenger-portal .table-cards tbody,
+  .passenger-portal .table-cards tr,
+  .passenger-portal .table-cards td {
+    display: block;
+  }
+  .passenger-portal .table-cards tr {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    padding: 0.25rem 1rem;
+    margin-bottom: 0.75rem;
+  }
+  .passenger-portal .table-cards tr:last-child {
+    margin-bottom: 0;
+  }
+  .passenger-portal .table-container.table-cards th,
+  .passenger-portal .table-container.table-cards td {
+    white-space: normal;
+  }
+  .passenger-portal .table-container.table-cards td:last-child,
+  .passenger-portal .table-container.table-cards th:last-child {
+    /* Undo the .table-scroll pinned last column inside card layout. */
+    position: static;
+    box-shadow: none;
+    background: transparent;
+  }
+  .passenger-portal .table-cards td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px dashed var(--border);
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .passenger-portal .table-cards td:last-child {
+    border-bottom: 0;
+  }
+  .passenger-portal .table-cards td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    text-align: left;
+  }
+  .passenger-portal .table-cards td.cell-action {
+    display: block;
+    padding-top: 0.75rem;
+  }
+  .passenger-portal .table-cards td.cell-action .btn {
+    display: flex;
+    width: 100%;
+  }
+  .passenger-portal .table-cards td.table-message {
+    text-align: center;
+  }
+}
+
+/* Passenger dashboard stat grid: auto-fit tiles on larger screens, compact
+   two-up tiles on phones (Quick Actions card is unaffected). */
+.passenger-portal .dash-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-bottom: 2rem;
+}
+.passenger-portal .dash-stats .stat-value {
+  font-size: 2rem;
+}
+@media (max-width: 640px) {
+  .passenger-portal .dash-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+  }
+  .passenger-portal .dash-stats .card {
+    padding: 0.875rem;
+  }
+  .passenger-portal .dash-stats .stat-value {
+    font-size: 1.6rem;
+  }
+}
+
+/* Shared button group wrapping */
+@media (max-width: 640px) {
+  .page-header-actions { width: 100%; justify-content: stretch; }
+  .page-header-actions .btn { flex: 1; justify-content: center; }
+}
+
+/* 44px touch targets for buttons on phones and small tablets (<=992px).
+   Additive floor only: raises short buttons to 44px, desktop (>992px) untouched.
+   Safe for all modules — min-height only, no layout change. */
+@media (max-width: 992px) {
+  .btn { min-height: 44px; }
+  .btn-sm { min-height: 44px; }
+}
+
 .table-message {
   text-align: center;
   color: var(--text-muted);
@@ -1088,7 +1250,12 @@ th, td {
   word-wrap: break-word;
 }
 
-th {\n  background-color: var(--bg-main);\n  font-weight: 600;\n  color: var(--primary);\n  font-size: 0.875rem;\n}
+th {
+  background-color: var(--bg-main);
+  font-weight: 600;
+  color: var(--primary);
+  font-size: 0.875rem;
+}
 
 tr:last-child td {
   border-bottom: none;
@@ -1160,10 +1327,78 @@ tr:last-child td {
 
 .modal-body {
   padding: 1.25rem;
-  max-height: 70vh;
+  max-height: 70dvh;         /* dynamic viewport height: never taller than the phone screen */
   overflow-y: auto;
   font-size: 1rem;
   line-height: 1.6;
+  padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
+}
+
+/* Shared responsive modal fixes - applies to all pages */
+@media (max-width: 640px) {
+  .modal { max-width: calc(100vw - 2rem); margin: 0 1rem; }
+  .modal-body { max-height: 60dvh; }
+  .modal-footer { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); flex-wrap: wrap; }
+  .modal-close { width: 44px; height: 44px; font-size: 1.5rem; }
+  .btn-sm { padding: 0.375rem 0.75rem; font-size: 0.85rem; min-height: 44px; }
+  .btn { min-height: 44px; }
+}
+
+/* Bottom tab bar responsive */
+@media (max-width: 992px) {
+  .bottom-tab-bar {
+    display: flex;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    background: var(--bg-card);
+    border-top: 1px solid var(--border);
+    z-index: 100;
+    padding-bottom: env(safe-area-inset-bottom);
+    box-shadow: var(--shadow-md);
+  }
+  .bottom-tab-bar a {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.25rem;
+    padding: 0.75rem 0.5rem;
+    min-height: 44px;
+    min-width: 44px;
+    color: var(--text-muted);
+    text-decoration: none;
+    font-size: 0.7rem;
+  }
+  .bottom-tab-bar a.active,
+  .bottom-tab-bar a[aria-current="page"] {
+    color: var(--teal);
+  }
+  .bottom-tab-bar svg {
+    width: 20px;
+    height: 20px;
+  }
+  .admin-content {
+    padding-bottom: calc(70px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (min-width: 993px) {
+  .bottom-tab-bar { display: none; }
+}
+
+@media (max-width: 480px) {
+  .modal { max-width: calc(100vw - 1rem); margin: 0 0.5rem; }
+  .modal-header { padding: 1rem; }
+  .modal-body { padding: 1rem; }
+  .modal-footer { padding: 0.75rem 1rem; }
+}
+
+@media (max-height: 480px) and (orientation: landscape) {
+  .modal-body { max-height: 50dvh; }
+  .modal-footer { flex-wrap: wrap; }
 }
 
 /* Label / value pairs inside a modal (payment details, etc.) */
@@ -1187,6 +1422,12 @@ tr:last-child td {
   color: var(--text-muted);
   font-size: 0.9rem;
   white-space: nowrap;
+}
+@media (max-width: 480px) {
+  .detail-row dt,
+  .detail-row .detail-label {
+    white-space: normal;
+  }
 }
 .detail-row dd,
 .detail-row .detail-value {
@@ -1294,8 +1535,9 @@ tr:last-child td {
 
 .toast-container {
   position: fixed;
-  bottom: 1.5rem;
-  right: 1.5rem;
+  bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  right: calc(1.5rem + env(safe-area-inset-right));
+  max-width: calc(100vw - 3rem - env(safe-area-inset-left) - env(safe-area-inset-right));
   z-index: 1100;
   display: flex;
   flex-direction: column;
@@ -1309,6 +1551,8 @@ tr:last-child td {
   border-radius: var(--radius-md);
   box-shadow: var(--shadow-lg);
   font-weight: 500;
+  max-width: 100%;
+  overflow-wrap: anywhere;
   animation: slideIn 0.3s ease;
 }
 .toast.success { background: var(--success); }

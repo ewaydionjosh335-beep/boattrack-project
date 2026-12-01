@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Today's Manifests - BoatTrack Receptionist</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
@@ -11,7 +11,7 @@
   <!-- QR Code Generator CDN -->
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <style>
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
     .stat-card { background: white; padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
     .stat-card h4 { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.375rem; }
     .stat-card .val { font-size: 1.5rem; font-weight: 700; color: var(--primary); }
@@ -25,10 +25,12 @@
       align-items: center;
       justify-content: center;
       z-index: 2000;
+      padding: calc(1rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
     }
     .receipt-card {
       background: white;
-      width: 80mm;
+      width: 100%;
+      max-width: 80mm;
       padding: 5mm;
       font-family: monospace;
       font-size: 12px;
@@ -36,7 +38,8 @@
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
       box-shadow: var(--shadow-lg);
-      position: relative;
+      max-height: 80dvh;
+      overflow-y: auto;
     }
     @media print {
       body * { visibility: hidden; }
@@ -45,10 +48,22 @@
         position: absolute;
         left: 0; top: 0;
         width: 80mm;
+        max-width: none;
+        max-height: none;
         border: none;
         box-shadow: none;
       }
       .no-print { display: none !important; }
+    }
+
+    @media (max-width: 480px) {
+      .receipt-card { font-size: 11px; padding: 4mm; }
+      .filter-input { min-width: 0; max-width: 100%; }
+      .table-actions .btn { width: 100%; justify-content: center; }
+    }
+    @media (max-height: 480px) and (orientation: landscape) {
+      .receipt-card { max-height: 70dvh; }
+      .receipt-modal { align-items: flex-start; padding-top: calc(0.5rem + env(safe-area-inset-top)); }
     }
   </style>
 </head>
@@ -65,7 +80,7 @@
     <div class="admin-content">
       <div class="card" style="margin-bottom: 1.5rem;">
         <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
-          <div style="flex: 1; min-width: 250px;">
+          <div style="flex: 1; min-width: 200px;">
             <label class="form-label">Select Trip</label>
             <select id="tripSelect" class="form-control">
               <option value="">-- Choose a trip for today --</option>

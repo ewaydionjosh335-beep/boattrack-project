@@ -2,12 +2,28 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Dev Tools - BoatTrack Admin</title>
     <link rel="stylesheet" href="/css/tokens.css" />
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/components.css" />
     <link rel="stylesheet" href="/css/layout.css" />
+    <style>
+      /* Page-scoped mobile fixes (dev-tools only). Desktop untouched. */
+      @media (pointer: coarse) {
+        /* 44px touch targets (seed, wipe, impersonate buttons) */
+        .btn {
+          min-height: 44px;
+          min-width: 44px;
+        }
+      }
+
+      /* Allow the long seed button text to wrap instead of overflowing narrow phones. */
+      #seedAllRolesBtn {
+        white-space: normal;
+        overflow-wrap: break-word;
+      }
+    </style>
   </head>
   <body class="admin-layout">
     <!-- SIDEBAR -->

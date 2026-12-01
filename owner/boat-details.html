@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Boat Details - BoatTrack</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
@@ -15,8 +15,8 @@
 
   <div class="admin-main">
     <header class="admin-header">
-      <a href="/owner/my-boats.html" class="btn btn-outline btn-sm" style="margin-right: 1rem;">← Back to My Boats</a>
-      <h2 id="boatTitle">Boat Details</h2>
+      <a href="/owner/my-boats.html" class="btn btn-outline btn-sm" style="margin-right: 0.5rem;">← Back</a>
+      <h2 id="boatTitle" style="flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">Boat Details</h2>
     </header>
 
     <div class="admin-content">
@@ -106,6 +106,13 @@
             <input type="file" id="editFileInput" accept="image/*,application/pdf" multiple class="form-control">
             <div id="editFilePreviews" style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem;"></div>
           </div>
+        <style>
+          @media (max-width: 480px) {
+            .doc-type-select { width: 100% !important; margin-left: 0 !important; margin-top: 0.25rem; }
+            #editFilePreviews > div { flex-direction: column; align-items: stretch; width: 100%; }
+            #editFilePreviews > div > span { width: 100%; word-break: break-all; }
+          }
+        </style>
           <div id="modalError" class="error-text"></div>
         </div>
         <div class="modal-footer">

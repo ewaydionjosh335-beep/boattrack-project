@@ -82,6 +82,7 @@ export const OwnerSidebar = {
       backdrop.classList.toggle("open", open);
       toggle.setAttribute("aria-expanded", String(open));
       toggle.setAttribute("aria-label", open ? "Close navigation menu" : "Open navigation menu");
+      document.body.classList.toggle("sidebar-open", open);
     };
 
     toggle.onclick = () => setOpen(!sidebar.classList.contains("open"));

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Port Manager Dashboard - BoatTrack</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
@@ -15,6 +15,22 @@
     .stat-card .val { font-size: 1.75rem; font-weight: 700; color: var(--primary); }
     .grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; }
     @media (max-width: 992px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    /* Dashboard responsive fixes */
+    @media (max-width: 640px) {
+      .stats-grid { grid-template-columns: 1fr; }
+      .stat-card .val { font-size: 1.5rem; }
+      .table-container { border-radius: 0; border-left: none; border-right: none; margin: 0 -1rem; padding: 0 1rem; }
+      .held-trip-actions { text-align: left; }
+      .held-trip-actions .btn { width: 100%; justify-content: center; }
+    }
+
+    @media (max-width: 480px) {
+      .stat-card { padding: 1rem; }
+      .stat-card h4 { font-size: 0.85rem; }
+      .stat-card .val { font-size: 1.25rem; }
+      .stat-card .stat-breakdown { font-size: 0.8rem; }
+    }
   </style>
 </head>
 <body class="admin-layout">
@@ -24,7 +40,6 @@
   <div class="admin-main">
     <header class="admin-header">
       <h2>Port Manager Dashboard</h2>
-      <span id="managerName" style="font-weight: 600;"></span>
     </header>
 
     <div class="admin-content">
@@ -95,7 +110,6 @@
 
     const session = await auth.requireAuth(['port_manager']);
     if (!session) throw new Error('Unauthorized');
-    document.getElementById('managerName').textContent = session.full_name;
 
     // Mount shared sidebar
     await ManagerSidebar.mount({ activePage: 'dashboard' });

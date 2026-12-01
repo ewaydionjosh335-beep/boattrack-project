@@ -2,12 +2,30 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Departure Approval - BoatTrack</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
+<style>
+    /* Departure Approval responsive fixes */
+    @media (max-width: 640px) {
+      .approval-trip-card { flex-direction: column; align-items: stretch; gap: 1rem; }
+      .approval-trip-main { min-width: 0; }
+      .approval-trip-actions { width: 100%; justify-content: stretch; }
+      .approval-trip-actions .btn { flex: 1; justify-content: center; }
+    }
+
+    @media (max-width: 480px) {
+      .admin-header { padding: 0.75rem 1rem; }
+      .admin-content { padding: 1rem; }
+      .card { padding: 1rem; }
+      .approval-trip-card { padding: 1rem; }
+      .approval-evidence-row { flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+      .approval-evidence-label { white-space: normal; min-width: 0; }
+    }
+  </style>
 </head>
 <body class="admin-layout">
 

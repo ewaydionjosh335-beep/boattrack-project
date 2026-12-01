@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Admin Dashboard - BoatTrack</title>
     <link rel="stylesheet" href="/css/tokens.css" />
     <link rel="stylesheet" href="/css/base.css" />
@@ -10,6 +10,30 @@
     <link rel="stylesheet" href="/css/layout.css" />
     <!-- Leaflet CSS -->
     <link rel="stylesheet" href="/js/lib/leaflet.css" />
+    <style>
+      /* Page-scoped mobile fixes (dashboard only). */
+      /* Landscape phones: map + vessel panel must fit the short viewport. */
+      @media (orientation: landscape) and (max-height: 500px) {
+        .map-container { height: clamp(240px, 70dvh, 450px); }
+        .vessel-list-panel { max-height: clamp(240px, 70dvh, 450px); }
+      }
+      /* Touch devices: 44px minimum tap targets. Desktop rendering unchanged. */
+      @media (pointer: coarse) {
+        .map-card-header .btn { min-height: 44px; }
+        /* Invisible hit-area padding: inline link, so visual size is unchanged. */
+        #vesselMap .leaflet-control-attribution a {
+          padding: 15px 4px;
+          margin: -15px -4px;
+        }
+        #vesselMap .leaflet-control-zoom a {
+          width: 44px;
+          height: 44px;
+          line-height: 44px;
+          font-size: 24px;
+        }
+        #vesselListContainer [data-action="focus"] { min-height: 44px; }
+      }
+    </style>
   </head>
   <body class="admin-layout">
     <!-- SIDEBAR -->
@@ -19,7 +43,6 @@
     <div class="admin-main">
       <header class="admin-header">
         <h2>Dashboard & Vessel Tracking</h2>
-        <span id="adminName" class="font-semibold">Administrator</span>
       </header>
 
       <div class="admin-content">
@@ -84,10 +107,7 @@ import { handleApiError, handleApiSuccess, uiLocalDateStr } from "/admin/common.
       import { refreshSosBadge } from "/js/utils/sosBadge.js";
       import { initDashboardMap, refreshMap, simulateGpsMovement } from "/admin/dashboardMap.js";
 
-      const session = await initAdminPage({ activePage: "dashboard" });
-
-      document.getElementById("adminName").textContent =
-        session.full_name || "Administrator";
+      await initAdminPage({ activePage: "dashboard" });
 
       async function refreshStats() {
         try {

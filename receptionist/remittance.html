@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Payments & Remittance - BoatTrack Receptionist</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
     .stat-card { background: white; padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
     .stat-card h4 { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.375rem; }
     .stat-card .val { font-size: 1.5rem; font-weight: 700; color: var(--primary); }
@@ -23,10 +23,12 @@
       align-items: center;
       justify-content: center;
       z-index: 2000;
+      padding: calc(1rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
     }
     .receipt-card {
       background: white;
-      width: 80mm;
+      width: 100%;
+      max-width: 80mm;
       padding: 6mm;
       font-family: monospace;
       font-size: 12px;
@@ -34,7 +36,8 @@
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
       box-shadow: var(--shadow-lg);
-      position: relative;
+      max-height: 80dvh;
+      overflow-y: auto;
     }
     @media print {
       body * { visibility: hidden; }
@@ -43,10 +46,32 @@
         position: absolute;
         left: 0; top: 0;
         width: 80mm;
+        max-width: none;
+        max-height: none;
         border: none;
         box-shadow: none;
       }
       .no-print { display: none !important; }
+    }
+
+    /* Remit confirmation modal responsive */
+    #remitModal .card {
+      width: 100%;
+      max-width: 500px;
+      max-height: 80dvh;
+      overflow-y: auto;
+    }
+
+    @media (max-width: 480px) {
+      .receipt-card { font-size: 11px; padding: 5mm; }
+      #remitModal .card { margin: 1rem; max-width: calc(100% - 2rem); }
+      .filter-input { min-width: 0; max-width: 100%; }
+      .table-actions .btn { width: 100%; justify-content: center; }
+    }
+    @media (max-height: 480px) and (orientation: landscape) {
+      .receipt-card { max-height: 70dvh; }
+      .receipt-modal { align-items: flex-start; padding-top: calc(0.5rem + env(safe-area-inset-top)); }
+      #remitModal .card { max-height: 70dvh; }
     }
   </style>
 </head>
@@ -66,7 +91,7 @@
       <!-- DATE FILTER CARD -->
       <div class="card" style="margin-bottom: 1.5rem;">
         <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
-          <div style="flex: 1; min-width: 250px;">
+          <div style="flex: 1; min-width: 200px;">
             <label class="form-label">Remittance Date</label>
             <input type="date" id="filterDate" class="form-control">
           </div>
@@ -101,7 +126,6 @@
           <table>
             <thead>
               <tr>
-                <th>Remittance ID</th>
                 <th>Date</th>
                 <th>Vessel</th>
                 <th>Total Amount</th>
@@ -111,7 +135,7 @@
               </tr>
             </thead>
             <tbody id="historyBody">
-              <tr><td colspan="7" class="table-message">Loading remittance history...</td></tr>
+              <tr><td colspan="6" class="table-message">Loading remittance history...</td></tr>
             </tbody>
           </table>
         </div>
@@ -270,7 +294,7 @@
       // 2. Remittance History table
       const historyBody = document.getElementById('historyBody');
       if (remittances.length === 0) {
-        historyBody.innerHTML = '<tr><td colspan="7" class="table-message">No remittance records found.</td></tr>';
+        historyBody.innerHTML = '<tr><td colspan="6" class="table-message">No remittance records found.</td></tr>';
       } else {
         historyBody.innerHTML = remittances.map(r => {
           const boat = boats.find(b => b.id === r.boat_id) || { name: 'Vessel' };
@@ -278,7 +302,6 @@
           const timeStr = r.remitted_at ? new Date(r.remitted_at).toLocaleString() : '';
           return `
             <tr>
-              <td><code>${r.id}</code></td>
               <td>${r.date}</td>
               <td><strong>${boat.name}</strong></td>
               <td>₱${(r.total_amount || 0).toFixed(2)}</td>
@@ -300,7 +323,6 @@
             const crew = crewMembers.find(c => c.id === rem.received_by_crew_id) || { full_name: 'Crew' };
             
             document.getElementById('slipContent').innerHTML = `
-              Remittance ID: ${ui.escapeHtml(rem.id)}<br>
               Date: ${ui.escapeHtml(rem.date)}<br>
               Vessel: ${ui.escapeHtml(boat.name)}<br>
               Total Remitted: ₱${(rem.total_amount || 0).toFixed(2)}<br>
@@ -378,7 +400,6 @@
         const crew = crewMembers.find(c => c.id === crewId) || { full_name: 'Crew' };
 
         document.getElementById('slipContent').innerHTML = `
-          Remittance ID: ${ui.escapeHtml(newRem.id)}<br>
           Date: ${ui.escapeHtml(newRem.date)}<br>
           Vessel: ${ui.escapeHtml(boat.name)}<br>
           Total Remitted: ₱${markedTotal.toFixed(2)}<br>

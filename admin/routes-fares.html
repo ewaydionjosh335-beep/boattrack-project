@@ -2,12 +2,80 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Routes & Fares - BoatTrack Admin</title>
     <link rel="stylesheet" href="/css/tokens.css" />
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/components.css" />
     <link rel="stylesheet" href="/css/layout.css" />
+    <style>
+      /* Page-scoped mobile fixes (routes-fares only). Desktop untouched. */
+      @media (max-width: 600px) {
+        /* Table -> cards: a 5-column table is unreadable at 320px. */
+        #routesTableBody,
+        #routesTableBody tr,
+        #routesTableBody td,
+        table thead {
+          display: block;
+        }
+        table thead {
+          display: none;
+        }
+        #routesTableBody tr {
+          border: 1px solid var(--border);
+          border-radius: var(--radius-md);
+          margin-bottom: 1rem;
+          overflow: hidden;
+          background: var(--bg-card);
+        }
+        #routesTableBody td {
+          border: none;
+          border-bottom: 1px solid var(--border);
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 0.75rem 1rem;
+          font-size: 0.95rem;
+        }
+        #routesTableBody td:last-child {
+          border-bottom: none;
+        }
+        #routesTableBody td::before {
+          content: attr(data-label);
+          font-weight: 600;
+          color: var(--text-muted);
+          width: 42%;
+        }
+      }
+
+      @media (pointer: coarse) {
+        /* 44px touch targets (incl. Save settings button + table actions) */
+        .modal-close {
+          width: 44px;
+          height: 44px;
+          line-height: 44px;
+          font-size: 1.5rem;
+        }
+        .btn {
+          min-height: 44px;
+          min-width: 44px;
+        }
+      }
+
+      /* Full-width modal with safe-area padding on phones */
+      @media (max-width: 600px) {
+        .modal {
+          width: 100%;
+          max-width: none;
+          margin-left: max(1rem, env(safe-area-inset-left));
+          margin-right: max(1rem, env(safe-area-inset-right));
+        }
+        .modal-body {
+          padding-left: max(1.25rem, env(safe-area-inset-left));
+          padding-right: max(1.25rem, env(safe-area-inset-right));
+        }
+      }
+    </style>
   </head>
   <body class="admin-layout">
     <!-- SIDEBAR -->
@@ -299,17 +367,17 @@
 
               return `
             <tr>
-              <td>${ui.escapeHtml(origin.name)}</td>
-              <td><strong>${ui.escapeHtml(dest.name)}</strong><br><span class="badge badge-neutral">${ui.escapeHtml(r.route_type || "Passenger")}</span></td>
-              <td>₱${r.fare.toFixed(2)}</td>
-              <td>
+              <td data-label="Origin Terminal">${ui.escapeHtml(origin.name)}</td>
+              <td data-label="Destination Terminal"><strong>${ui.escapeHtml(dest.name)}</strong><br><span class="badge badge-neutral">${ui.escapeHtml(r.route_type || "Passenger")}</span></td>
+              <td data-label="Regular Fare (₱)">₱${r.fare.toFixed(2)}</td>
+              <td data-label="Discounted Fares (Senior / PWD / Student)">
                 <div class="fare-breakdown">
                   <div class="fare-item">Senior: ₱${(r.fare * (dr.senior !== undefined ? (100 - dr.senior) / 100 : discount("discount_rate_senior"))).toFixed(2)}${dr.senior !== undefined ? ' <span class="badge fare-override-badge">override</span>' : ""}</div>
                   <div class="fare-item">PWD: ₱${(r.fare * (dr.pwd !== undefined ? (100 - dr.pwd) / 100 : discount("discount_rate_pwd"))).toFixed(2)}${dr.pwd !== undefined ? ' <span class="badge fare-override-badge">override</span>' : ""}</div>
                   <div class="fare-item">Student: ₱${(r.fare * (dr.student !== undefined ? (100 - dr.student) / 100 : discount("discount_rate_student"))).toFixed(2)}${dr.student !== undefined ? ' <span class="badge fare-override-badge">override</span>' : ""}</div>
                 </div>
               </td>
-              <td>
+              <td data-label="Actions">
                 <div class="table-actions">
                   <button class="btn btn-outline btn-sm" data-action="edit" data-id="${r.id}">Edit</button>
                   <button class="btn btn-danger btn-sm" data-action="delete" data-id="${r.id}">Delete</button>

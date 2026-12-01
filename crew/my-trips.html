@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>My Vessel Trips - BoatTrack Crew</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
@@ -35,6 +35,9 @@
   <!-- Main Content Area -->
   <div class="admin-main">
     <header class="admin-header">
+      <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="sidebar">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/></svg>
+      </button>
       <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">My Vessel Trips</h2>
       <span id="boatNameHeader" style="font-weight: 600; font-size: 0.9rem; color: var(--text-muted);"></span>
     </header>
@@ -42,7 +45,7 @@
     <div class="admin-content">
       <!-- FILTERS -->
       <div class="card" style="margin-bottom: 1.5rem;">
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+        <div class="form-row">
           <div class="form-group" style="margin-bottom: 0;">
             <label class="form-label" for="statusFilter">Status Filter</label>
             <select id="statusFilter" class="form-control">
@@ -84,8 +87,11 @@
     </div>
   </div>
 
-<!-- Bottom tab bar removed - using admin sidebar instead -->
-  <nav class="bottom-tab-bar">
+  <!-- Sidebar backdrop for mobile drawer -->
+  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+
+  <!-- Mobile bottom tab bar -->
+  <nav class="bottom-tab-bar" aria-label="Crew portal navigation">
     <a href="/crew/dashboard.html">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
       Dashboard
@@ -192,6 +198,39 @@
 
     loadTrips();
     ui.setupSync(loadTrips);
+
+    // Sidebar drawer toggle (mobile)
+    const sidebar = document.querySelector('.admin-sidebar');
+    const sidebarToggle = document.getElementById('sidebarToggle');
+    const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+    
+    function openSidebar() {
+      sidebar.classList.add('open');
+      sidebarBackdrop.classList.add('open');
+      sidebarToggle.setAttribute('aria-expanded', 'true');
+      document.body.classList.add('sidebar-open');
+    }
+    
+    function closeSidebar() {
+      sidebar.classList.remove('open');
+      sidebarBackdrop.classList.remove('open');
+      sidebarToggle.setAttribute('aria-expanded', 'false');
+      document.body.classList.remove('sidebar-open');
+    }
+    
+    sidebarToggle?.addEventListener('click', () => {
+      if (sidebar.classList.contains('open')) closeSidebar();
+      else openSidebar();
+    });
+    
+    sidebarBackdrop?.addEventListener('click', closeSidebar);
+    
+    // Close sidebar on navigation link click (mobile)
+    sidebar?.querySelectorAll('.sidebar-menu a').forEach(link => {
+      link.addEventListener('click', () => {
+        if (window.innerWidth <= 992) closeSidebar();
+      });
+    });
 
     document.getElementById('logoutBtn').onclick = async (e) => {
       e.preventDefault();

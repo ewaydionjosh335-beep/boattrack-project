@@ -18,8 +18,8 @@ const SIDEBAR_HTML = `
     <a href="/receptionist/register-guest.html" data-page="register-guest">${icon("users")} Register Guest</a>
     <a href="/receptionist/boarding.html" data-page="boarding">${icon("boat")} Boarding Station</a>
     <a href="/receptionist/manifests.html" data-page="manifests">${icon("manifests")} Today's Manifests</a>
-    <a href="/receptionist/remittance.html" data-page="remittance">${icon("bookings")} Payments &amp; Remittance</a>
-    <a href="/receptionist/booking-review.html" data-page="booking-review">${icon("routes")} Private Booking Review</a>
+    <a href="/receptionist/remittance.html" data-page="remittance">${icon("bookings")} Payments</a>
+    <a href="/receptionist/booking-review.html" data-page="booking-review">${icon("routes")} Booking Review</a>
     <a href="/receptionist/profile.html" data-page="profile">${icon("users")} Profile</a>
     <button type="button" class="sidebar-logout" id="logoutBtn">${icon("logout")} Logout</button>
   </nav>

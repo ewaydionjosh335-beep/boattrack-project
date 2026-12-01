@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Register Guest - BoatTrack Receptionist</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
@@ -23,6 +23,13 @@
       }
       .no-print { display: none !important; }
     }
+
+    @media (max-width: 480px) {
+      #qrcodeDisplay { max-width: 100%; }
+      #qrcodeDisplay canvas { max-width: 100%; height: auto; }
+      .no-print { flex-direction: column; }
+      .no-print .btn { width: 100%; justify-content: center; }
+    }
   </style>
 </head>
 <body class="admin-layout">
@@ -35,7 +42,7 @@
     </header>
 
     <div class="admin-content">
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 1.5rem; align-items: start;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; align-items: start;">
         <div class="card">
           <h3 style="margin-bottom: 1rem; color: var(--primary);">Walk-in Registration Guide</h3>
           <p style="color: var(--text-muted); font-size: 0.9rem; line-height: 1.6; margin-bottom: 1rem;">

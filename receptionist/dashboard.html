@@ -2,19 +2,25 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Receptionist Dashboard - BoatTrack</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
     .stat-card { background: white; padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
     .stat-card h4 { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.5rem; }
     .stat-card .val { font-size: 1.5rem; font-weight: 700; color: var(--primary); }
     .grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; }
     @media (max-width: 992px) { .grid-2 { grid-template-columns: 1fr; } }
+
+    /* Table responsive: ensure progress bars don't overflow */
+    @media (max-width: 640px) {
+      .table-container { border-radius: 0; border-left: none; border-right: none; margin: 0 -1rem; padding: 0 1rem; }
+      td:last-child div[style*="flex: 1"] { min-width: 60px; }
+    }
   </style>
 </head>
 <body class="admin-layout">

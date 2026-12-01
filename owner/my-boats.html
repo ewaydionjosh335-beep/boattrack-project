@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>My Boats - BoatTrack</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
@@ -35,6 +35,12 @@
             </select>
           </div>
         </div>
+        <style>
+          @media (max-width: 480px) {
+            .filter-row { grid-template-columns: 1fr; }
+            .filter-row .form-group { width: 100%; }
+          }
+        </style>
       </div>
       <div class="table-container">
         <table id="boatsTable">

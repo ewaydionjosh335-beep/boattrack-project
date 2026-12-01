@@ -2,17 +2,17 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Passenger Dashboard - BoatTrack</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .admin-layout { display: flex; min-height: 100vh; }
+    .admin-layout { display: flex; min-height: 100dvh; }
   </style>
 </head>
-<body class="admin-layout">
+<body class="admin-layout passenger-portal">
 
   <!-- Sidebar -->
   <aside class="admin-sidebar">
@@ -34,38 +34,41 @@
       <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
     </nav>
   </aside>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
 
   <!-- Main Content Area -->
   <div class="admin-main">
     <header class="admin-header">
-      <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">Passenger Dashboard</h2>
-      <div style="display: flex; align-items: center; gap: 1rem;">
-        <a href="/passenger/notifications.html" style="position: relative; color: var(--primary); text-decoration: none; display: flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; background: var(--bg-main);">
+      <button class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
+      </button>
+      <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary); flex: 1 1 0; min-width: 0;">Dashboard</h2>
+      <div style="display: flex; align-items: center; margin-left: auto;">
+        <a href="/passenger/notifications.html" aria-label="Notifications" style="position: relative; color: var(--primary); text-decoration: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: var(--bg-main);">
           <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
           <span id="notifBadge" class="badge badge-pending" style="position: absolute; top: 4px; right: 4px; font-size: 0.65rem; padding: 0.1rem 0.3rem; display: none;">0</span>
         </a>
-        <span id="userName" style="font-weight: 600; font-size: 0.9rem;"></span>
       </div>
     </header>
 
     <div class="admin-content">
       <!-- Stat Cards -->
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem;">
+      <div class="dash-stats">
         <div class="card">
           <div style="font-size: 0.875rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 0.5rem;">Upcoming Trips</div>
-          <div id="upcomingTripsCount" style="font-size: 2rem; font-weight: 700; color: var(--primary);">0</div>
+          <div id="upcomingTripsCount" class="stat-value" style="font-weight: 700; color: var(--primary);">0</div>
         </div>
         <div class="card">
           <div style="font-size: 0.875rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 0.5rem;">Pending Review</div>
-          <div id="reviewingCount" style="font-size: 2rem; font-weight: 700; color: var(--warning);">0</div>
+          <div id="reviewingCount" class="stat-value" style="font-weight: 700; color: var(--warning);">0</div>
         </div>
         <div class="card">
           <div style="font-size: 0.875rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 0.5rem;">Paid Bookings</div>
-          <div id="approvedPaidCount" style="font-size: 2rem; font-weight: 700; color: var(--success);">0</div>
+          <div id="approvedPaidCount" class="stat-value" style="font-weight: 700; color: var(--success);">0</div>
         </div>
         <div class="card">
           <div style="font-size: 0.875rem; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 0.5rem;">Awaiting Payment</div>
-          <div id="approvedUnpaidCount" style="font-size: 2rem; font-weight: 700; color: var(--info);">0</div>
+          <div id="approvedUnpaidCount" class="stat-value" style="font-weight: 700; color: var(--info);">0</div>
         </div>
       </div>
 
@@ -96,10 +99,7 @@
     const session = await auth.requireAuth(['passenger']);
     if (!session) throw new Error('Unauthorized');
 
-    const users = await api.users.list();
-    const user = users.find(u => u.id === session.user_id);
     const passenger = await api.passengers.getByUserId(session.user_id);
-    if (user) document.getElementById('userName').textContent = user.full_name;
 
     async function loadDashboard() {
       const allTrips = await api.trips.list();
@@ -184,6 +184,33 @@
       await api.auth.logout();
       window.location.href = '/login.html';
     };
+// Sidebar drawer (phones/tablets < 992px)
+(function setupDrawer() {
+  const sidebar = document.querySelector('.admin-sidebar');
+  const toggle = document.getElementById('sidebarToggle');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (!sidebar || !toggle || !backdrop) return;
+  const links = document.querySelectorAll('.sidebar-menu a, .sidebar-menu button');
+  function openDrawer() {
+    sidebar.classList.add('open');
+    backdrop.classList.add('open');
+    document.body.classList.add('sidebar-open');
+    toggle.setAttribute('aria-expanded', 'true');
+  }
+  function closeDrawer() {
+    sidebar.classList.remove('open');
+    backdrop.classList.remove('open');
+    document.body.classList.remove('sidebar-open');
+    toggle.setAttribute('aria-expanded', 'false');
+  }
+  toggle.addEventListener('click', () => (sidebar.classList.contains('open') ? closeDrawer() : openDrawer()));
+  backdrop.addEventListener('click', closeDrawer);
+  links.forEach((link) => link.addEventListener('click', closeDrawer));
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 992) closeDrawer();
+  });
+})();
+
   </script>
 </body>
 </html>

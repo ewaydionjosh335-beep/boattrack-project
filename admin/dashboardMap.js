@@ -31,6 +31,15 @@ export function initDashboardMap({ mapElementId = "vesselMap", onMapClick } = {}
     attribution: "&copy; OpenStreetMap contributors",
   }).addTo(map);
 
+  // Keep map sized correctly when layout changes (drawer toggle, window resize, orientation change)
+  const handleResize = () => map && map.invalidateSize();
+  window.addEventListener('resize', handleResize);
+  window.addEventListener('orientationchange', () => setTimeout(handleResize, 100));
+  // Drawer toggle in admin layout: the sidebar-toggle click changes layout width
+  document.addEventListener('click', (e) => {
+    if (e.target.closest('.sidebar-toggle')) setTimeout(handleResize, 350); // after CSS transition
+  });
+
   // Store focus callback for vessel list clicks
   focusBoatCallback = onMapClick || ((lat, lng) => {
     if (map) map.setView([lat, lng], 14);
@@ -40,6 +49,7 @@ export function initDashboardMap({ mapElementId = "vesselMap", onMapClick } = {}
     map,
     refresh: refreshMap,
     focusBoat: focusBoatCallback,
+    invalidateSize: handleResize,
   };
 }
 
@@ -77,10 +87,11 @@ export async function refreshMap({ listContainer } = {}) {
       const marker = L.marker([markerLat, markerLng], {
         icon: L.divIcon({
           className: "terminal-marker",
-          html: '<div style="display:flex;align-items:center;justify-content:center;width:32px;height:32px;background:#0d1b2a;color:#ffffff;border:2px solid #0077b6;border-radius:50%;box-shadow:0 2px 5px rgba(0,0,0,0.3);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg></div>',
-          iconSize: [32, 32],
-          iconAnchor: [16, 16],
-          popupAnchor: [0, -16],
+          // 44px transparent hit area around the unchanged 32px visual.
+          html: '<div style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;"><div style="display:flex;align-items:center;justify-content:center;width:32px;height:32px;background:#0d1b2a;color:#ffffff;border:2px solid #0077b6;border-radius:50%;box-shadow:0 2px 5px rgba(0,0,0,0.3);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2"><path d="M3 21h18"/><path d="M5 21V7l7-4 7 4v14"/><path d="M9 21v-6h6v6"/></svg></div></div>',
+          iconSize: [44, 44],
+          iconAnchor: [22, 22],
+          popupAnchor: [0, -22],
         }),
       })
         .addTo(map)
@@ -115,10 +126,11 @@ export async function refreshMap({ listContainer } = {}) {
       const marker = L.marker([lastLog.lat, lastLog.lng], {
         icon: L.divIcon({
           className: "boat-marker",
-          html: '<div style="display:flex;align-items:center;justify-content:center;width:32px;height:32px;background:#2a9d8f;color:#ffffff;border:2px solid #ffffff;border-radius:50%;box-shadow:0 2px 5px rgba(0,0,0,0.3);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.3.6 4.5 1.62 6"/><path d="M12 10V4l3 2-3 2"/></svg></div>',
-          iconSize: [32, 32],
-          iconAnchor: [16, 16],
-          popupAnchor: [0, -16],
+          // 44px transparent hit area around the unchanged 32px visual.
+          html: '<div style="display:flex;align-items:center;justify-content:center;width:44px;height:44px;"><div style="display:flex;align-items:center;justify-content:center;width:32px;height:32px;background:#2a9d8f;color:#ffffff;border:2px solid #ffffff;border-radius:50%;box-shadow:0 2px 5px rgba(0,0,0,0.3);"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.3.6 4.5 1.62 6"/><path d="M12 10V4l3 2-3 2"/></svg></div></div>',
+          iconSize: [44, 44],
+          iconAnchor: [22, 22],
+          popupAnchor: [0, -22],
         }),
       })
         .addTo(map)

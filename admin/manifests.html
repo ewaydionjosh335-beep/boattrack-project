@@ -2,12 +2,166 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Passenger Manifests - BoatTrack Admin</title>
     <link rel="stylesheet" href="/css/tokens.css" />
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/components.css" />
     <link rel="stylesheet" href="/css/layout.css" />
+    <style>
+      /* Page-scoped mobile fixes (manifests only). Desktop untouched. */
+      @media (max-width: 600px) {
+        /* Both tables -> cards. */
+        #manifestTableBody,
+        #manifestTableBody tr,
+        #manifestTableBody td,
+        #cargoTableBody,
+        #cargoTableBody tr,
+        #cargoTableBody td,
+        table thead {
+          display: block;
+        }
+        table thead {
+          display: none;
+        }
+        #manifestTableBody tr,
+        #cargoTableBody tr {
+          border: 1px solid var(--border);
+          border-radius: var(--radius-md);
+          margin-bottom: 1rem;
+          overflow: hidden;
+          background: var(--bg-card);
+        }
+        #manifestTableBody td,
+        #cargoTableBody td {
+          border: none;
+          border-bottom: 1px solid var(--border);
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 0.75rem 1rem;
+          font-size: 0.95rem;
+        }
+        #manifestTableBody td:last-child,
+        #cargoTableBody td:last-child {
+          border-bottom: none;
+        }
+        #manifestTableBody td::before,
+        #cargoTableBody td::before {
+          content: attr(data-label);
+          font-weight: 600;
+          color: var(--text-muted);
+          width: 42%;
+        }
+      }
+
+      @media (pointer: coarse) {
+        /* 44px touch targets (Print / Export buttons) */
+        .btn {
+          min-height: 44px;
+          min-width: 44px;
+        }
+      }
+
+      /* Custom dropdown - fully contained, no native overflow */
+      .custom-select {
+        position: relative;
+        width: 100%;
+        max-width: 100%;
+      }
+      .custom-select-trigger {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        width: 100%;
+        text-align: left;
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 0.5rem 0.75rem;
+        font-size: 0.9rem;
+        color: var(--text-main);
+        cursor: pointer;
+      }
+      .custom-select-trigger:focus-visible {
+        outline: 2px solid var(--teal);
+        outline-offset: 2px;
+      }
+      .custom-select-trigger[aria-expanded="true"] {
+        border-color: var(--teal);
+        box-shadow: 0 0 0 2px rgba(0, 119, 182, 0.2);
+      }
+      .custom-select-placeholder {
+        color: var(--text-muted);
+      }
+      .custom-select-arrow {
+        flex-shrink: 0;
+        margin-left: 0.5rem;
+        color: var(--text-muted);
+        transition: transform 0.2s;
+      }
+      .custom-select-trigger[aria-expanded="true"] .custom-select-arrow {
+        transform: rotate(180deg);
+      }
+      .custom-select-options {
+        position: absolute;
+        top: calc(100% + 2px);
+        left: 0;
+        right: 0;
+        max-height: 300px;
+        overflow-y: auto;
+        background: #fff;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        box-shadow: var(--shadow-lg);
+        z-index: 100;
+        display: none;
+      }
+      .custom-select-options[hidden] {
+        display: none;
+      }
+      .custom-select-options:not([hidden]) {
+        display: block;
+      }
+      .custom-select-optgroup {
+        padding: 0.375rem 0.75rem;
+        font-weight: 600;
+        font-size: 0.8rem;
+        color: var(--primary);
+        background: var(--bg-main);
+        border-bottom: 1px solid var(--border);
+        position: sticky;
+        top: 0;
+        z-index: 1;
+      }
+      .custom-select-option {
+        display: block;
+        width: 100%;
+        padding: 0.5rem 0.75rem;
+        background: none;
+        border: none;
+        text-align: left;
+        font-size: 0.9rem;
+        color: var(--text-main);
+        cursor: pointer;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+      .custom-select-option:hover,
+      .custom-select-option:focus {
+        background: var(--bg-main);
+      }
+      .custom-select-option[aria-selected="true"] {
+        background: rgba(0, 119, 182, 0.1);
+        color: var(--teal);
+        font-weight: 500;
+      }
+      @media (pointer: coarse) {
+        .custom-select-trigger { min-height: 44px; }
+        .custom-select-option { min-height: 44px; }
+      }
+    </style>
   </head>
   <body class="admin-layout">
     <!-- SIDEBAR -->
@@ -31,9 +185,18 @@
         <div class="card filter-card">
           <div class="form-group mb-0">
             <label class="form-label" for="tripSelect">Select Trip</label>
-            <select id="tripSelect" class="form-control">
-              <option value="">-- Select Trip --</option>
-            </select>
+            <!-- Custom dropdown (fully styleable, no native overflow issues) -->
+            <div class="custom-select" id="tripSelectWrapper">
+              <button type="button" class="custom-select-trigger form-control" id="tripSelectTrigger" aria-haspopup="listbox" aria-expanded="false">
+                <span class="custom-select-placeholder">-- Select Trip --</span>
+                <svg class="custom-select-arrow" aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6"/></svg>
+              </button>
+              <div class="custom-select-options" id="tripSelectOptions" role="listbox" aria-label="Select a trip" hidden>
+                <!-- Populated by JS -->
+              </div>
+              <!-- Hidden native select for form submission compatibility (not used) -->
+              <select id="tripSelect" class="hidden" aria-hidden="true"><option value="">-- Select Trip --</option></select>
+            </div>
           </div>
         </div>
 
@@ -146,24 +309,115 @@
         allPassengers = await api.passengers.list();
         allBookings = await api.bookings.list();
 
-        const tripSelect = document.getElementById("tripSelect");
-        tripSelect.innerHTML =
-          '<option value="">-- Select Trip --</option>' +
-          allTrips.map((trip) => {
-              const boat = allBoats.find((b) => b.id === trip.boat_id) || {
-                name: "Boat",
-              };
-              const route = allRoutes.find((r) => r.id === trip.route_id) || {};
-              const dest = allTerminals.find(
-                (t) => t.id === route.destination_terminal_id,
-              ) || { name: "Dest" };
-              const time = formatDisplayDateTime(trip.departure_time, {
-                dateStyle: "short",
-                timeStyle: "short",
-              });
-              return `<option value="${trip.id}">${ui.escapeHtml(boat.name)} → ${ui.escapeHtml(dest.name)} (${time}) [${ui.escapeHtml(trip.trip_status)}]</option>`;
-            })
-            .join("");
+        // Sort trips: upcoming (Scheduled/Held) by departure_time asc, then past by departure_time desc
+        const now = new Date();
+        const tripsWithSortKey = allTrips.map((trip) => {
+          const dep = new Date(trip.departure_time);
+          const isUpcoming = dep >= now && (trip.trip_status === "Scheduled" || trip.trip_status === "Held");
+          const sortKey = isUpcoming ? dep.getTime() : -dep.getTime();
+          return { ...trip, __dep: dep, __isUpcoming: isUpcoming, __sortKey: sortKey };
+        });
+        tripsWithSortKey.sort((a, b) => {
+          if (a.__isUpcoming !== b.__isUpcoming) return a.__isUpcoming ? -1 : 1;
+          return a.__sortKey - b.__sortKey;
+        });
+
+        // Compute effective status: if departure passed and still Scheduled/Held, mark as Departed
+        const tripsWithEffectiveStatus = tripsWithSortKey.map((trip) => {
+          let effectiveStatus = trip.trip_status;
+          if (trip.__dep < now && (trip.trip_status === "Scheduled" || trip.trip_status === "Held")) {
+            effectiveStatus = "Departed";
+          }
+          return { ...trip, effectiveStatus };
+        });
+
+        // Group by date for optgroup
+        const groups = new Map();
+        for (const trip of tripsWithEffectiveStatus) {
+          const dateKey = trip.__dep.toLocaleDateString("en-PH", { timeZone: "Asia/Manila", month: "short", day: "numeric", year: "numeric" });
+          if (!groups.has(dateKey)) groups.set(dateKey, []);
+          groups.get(dateKey).push(trip);
+        }
+
+        // Build custom dropdown options
+        const optionsContainer = document.getElementById("tripSelectOptions");
+        const trigger = document.getElementById("tripSelectTrigger");
+        const placeholder = trigger.querySelector(".custom-select-placeholder");
+        let optionsHtml = "";
+        for (const [dateKey, trips] of groups) {
+          optionsHtml += `<div class="custom-select-optgroup">${ui.escapeHtml(dateKey)}</div>`;
+          for (const trip of trips) {
+            const boat = allBoats.find((b) => b.id === trip.boat_id) || { name: "Boat" };
+            const route = allRoutes.find((r) => r.id === trip.route_id) || {};
+            const dest = allTerminals.find((t) => t.id === route.destination_terminal_id) || { name: "Dest" };
+            const time = formatDisplayDateTime(trip.departure_time, {
+              timeZone: "Asia/Manila",
+              hour: "2-digit",
+              minute: "2-digit",
+              hour12: true,
+            });
+            const label = `${time} · ${ui.escapeHtml(boat.name)} → ${ui.escapeHtml(dest.name)} [${ui.escapeHtml(trip.effectiveStatus)}]`;
+            optionsHtml += `<button type="button" class="custom-select-option" role="option" data-value="${trip.id}" aria-selected="false">${label}</button>`;
+          }
+        }
+        optionsContainer.innerHTML = optionsHtml;
+
+        // Custom dropdown interactions
+        let isOpen = false;
+        const closeDropdown = () => {
+          isOpen = false;
+          trigger.setAttribute("aria-expanded", "false");
+          optionsContainer.setAttribute("hidden", "");
+        };
+        const openDropdown = () => {
+          isOpen = true;
+          trigger.setAttribute("aria-expanded", "true");
+          optionsContainer.removeAttribute("hidden");
+        };
+        const toggleDropdown = () => (isOpen ? closeDropdown() : openDropdown());
+
+        trigger.onclick = toggleDropdown;
+
+        // Option selection
+        optionsContainer.querySelectorAll(".custom-select-option").forEach((btn) => {
+          btn.onclick = async () => {
+            const value = btn.dataset.value;
+            trigger.dataset.value = value;
+            placeholder.textContent = btn.textContent;
+            placeholder.classList.remove("custom-select-placeholder");
+            closeDropdown();
+
+            // Trigger the same logic as the old select onchange
+            const tripId = value;
+            if (!tripId) {
+              document.getElementById("manifestContentArea").classList.add("hidden");
+              document.getElementById("noTripSelectedState").classList.remove("hidden");
+              return;
+            }
+            currentTrip = allTrips.find((t) => t.id === tripId);
+            currentBoat = allBoats.find((b) => b.id === currentTrip.boat_id);
+            currentManifests = await api.manifests.listByTrip(tripId);
+            renderManifestDetails();
+          };
+        });
+
+        // Close on outside click
+        document.addEventListener("click", (e) => {
+          if (isOpen && !trigger.contains(e.target) && !optionsContainer.contains(e.target)) {
+            closeDropdown();
+          }
+        });
+
+        // Close on Escape
+        document.addEventListener("keydown", (e) => {
+          if (isOpen && e.key === "Escape") closeDropdown();
+        });
+
+        // Keep native select in sync (for any legacy code)
+        const nativeSelect = document.getElementById("tripSelect");
+        nativeSelect.innerHTML = '<option value="">-- Select Trip --</option>' +
+          Array.from(optionsContainer.querySelectorAll(".custom-select-option"))
+            .map(btn => `<option value="${btn.dataset.value}">${btn.textContent}</option>`).join("");
 
         await refreshSosBadge();
       }
@@ -211,12 +465,12 @@
 
               return `
             <tr>
-              <td><strong>${ui.escapeHtml(m.ticket_no)}</strong></td>
-              <td>${ui.escapeHtml(psg.full_name)}</td>
-              <td>${ui.escapeHtml(psg.weight_kg || 65)} kg</td>
-              <td>${ui.escapeHtml(m.baggage_weight_kg || 0)} kg</td>
-              <td><span class="badge badge-neutral">${ui.escapeHtml(m.discount_type)}</span></td>
-              <td>₱${Number(m.fare || 0).toFixed(2)}</td>
+              <td data-label="Ticket No."><strong>${ui.escapeHtml(m.ticket_no)}</strong></td>
+              <td data-label="Passenger Name">${ui.escapeHtml(psg.full_name)}</td>
+              <td data-label="Body Weight (kg)">${ui.escapeHtml(psg.weight_kg || 65)} kg</td>
+              <td data-label="Baggage (kg)">${ui.escapeHtml(m.baggage_weight_kg || 0)} kg</td>
+              <td data-label="Discount Type"><span class="badge badge-neutral">${ui.escapeHtml(m.discount_type)}</span></td>
+              <td data-label="Fare (₱)">₱${Number(m.fare || 0).toFixed(2)}</td>
             </tr>
           `;
             })
@@ -236,11 +490,11 @@
                 ) || { full_name: "Unknown" };
                 return `
             <tr>
-              <td><strong>${ui.escapeHtml(b.id)}</strong></td>
-              <td>${ui.escapeHtml(shipper.full_name)}</td>
-              <td>${ui.escapeHtml(b.cargo_weight_kg || 0)} kg</td>
-              <td>${ui.escapeHtml(b.notes || "-")}</td>
-              <td>₱${Number(b.amount_due || 0).toFixed(2)}</td>
+              <td data-label="Booking Ref"><strong>${ui.escapeHtml(b.id)}</strong></td>
+              <td data-label="Shipper">${ui.escapeHtml(shipper.full_name)}</td>
+              <td data-label="Cargo Weight (kg)">${ui.escapeHtml(b.cargo_weight_kg || 0)} kg</td>
+              <td data-label="Notes">${ui.escapeHtml(b.notes || "-")}</td>
+              <td data-label="Fare (₱)">₱${Number(b.amount_due || 0).toFixed(2)}</td>
             </tr>
           `;
               })

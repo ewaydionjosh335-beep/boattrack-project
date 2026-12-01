@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Payment Records - BoatTrack Port Manager</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
@@ -16,6 +16,29 @@
     .filter-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
     @media (max-width: 1200px) { .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 640px) { .filter-grid { grid-template-columns: 1fr; } }
+
+    /* Payments responsive fixes */
+    @media (max-width: 992px) {
+      .admin-header { flex-wrap: wrap; gap: 0.5rem; }
+      .admin-header h2 { flex-basis: 100%; }
+      #exportCsvBtn { width: 100%; justify-content: center; }
+    }
+
+    @media (max-width: 640px) {
+      .stats-grid { grid-template-columns: repeat(2, 1fr); }
+      .detail-row { flex-direction: column; align-items: flex-start; gap: 0.25rem; }
+      .detail-row .detail-label { white-space: normal; }
+    }
+
+    @media (max-width: 480px) {
+      .admin-header { padding: 0.75rem 1rem; }
+      .admin-content { padding: 1rem; }
+      .card { padding: 1rem; }
+      .stats-grid { grid-template-columns: 1fr; }
+      .stat-card .val { font-size: 1.25rem; }
+      th, td { padding: 0.5rem 0.75rem; font-size: 0.85rem; }
+      .filter-grid > div { margin-bottom: 0; }
+    }
   </style>
 </head>
 <body class="admin-layout">

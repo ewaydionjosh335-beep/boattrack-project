@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Private Booking Review - BoatTrack Receptionist</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
@@ -12,12 +12,13 @@
     .drawer {
       display: none;
       position: fixed;
-      top: 0; right: 0; width: 450px; height: 100%;
+      top: 0; right: 0; width: 450px; max-width: 100vw; height: 100dvh;
       background: white;
       box-shadow: var(--shadow-lg);
       z-index: 2000;
-      padding: 2rem;
+      padding: 1.5rem;
       overflow-y: auto;
+      padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
     }
     .drawer-overlay {
       display: none;
@@ -25,6 +26,21 @@
       top: 0; left: 0; width: 100%; height: 100%;
       background: rgba(0,0,0,0.4);
       z-index: 1999;
+    }
+
+    @media (max-width: 480px) {
+      .drawer {
+        width: 100vw;
+        padding: 1rem;
+        padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+      }
+      .drawer h3 { font-size: 1rem; }
+      /* Filter grid stacks on mobile */
+      .card[style*="grid-template-columns"] { display: grid; grid-template-columns: 1fr !important; }
+      .table-actions .btn { width: 100%; justify-content: center; }
+    }
+    @media (max-height: 480px) and (orientation: landscape) {
+      .drawer { padding: 1rem; }
     }
   </style>
 </head>
@@ -42,7 +58,7 @@
     <div class="admin-content">
       <!-- FILTERS -->
       <div class="card" style="margin-bottom: 1.5rem;">
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem;">
           <div class="form-group" style="margin-bottom: 0;">
             <label class="form-label">Status Filter</label>
             <select id="statusFilter" class="form-control">
@@ -74,7 +90,6 @@
           <table>
             <thead>
               <tr>
-                <th>Booking ID</th>
                 <th>Passenger / User</th>
                 <th>Type</th>
                 <th>Trip & Vessel</th>
@@ -84,7 +99,7 @@
               </tr>
             </thead>
             <tbody id="bookingsBody">
-              <tr><td colspan="7" class="table-message">Loading bookings...</td></tr>
+              <tr><td colspan="6" class="table-message">Loading bookings...</td></tr>
             </tbody>
           </table>
         </div>
@@ -139,7 +154,7 @@
 
       const tbody = document.getElementById('bookingsBody');
       if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="table-message">No booking requests found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="table-message">No booking requests found.</td></tr>';
         return;
       }
 
@@ -157,7 +172,6 @@
 
         return `
           <tr>
-            <td><code>${b.id}</code></td>
             <td><strong>${passenger.full_name}</strong></td>
             <td>${b.booking_type}</td>
             <td>${boat.name}<br><small style="color: var(--text-muted);">${timeStr}</small></td>

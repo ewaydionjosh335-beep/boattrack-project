@@ -2,12 +2,60 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>SOS Alerts - BoatTrack Admin</title>
     <link rel="stylesheet" href="/css/tokens.css" />
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/components.css" />
     <link rel="stylesheet" href="/css/layout.css" />
+    <style>
+      /* Page-scoped mobile fixes (sos-alerts only). Desktop untouched. */
+      @media (max-width: 600px) {
+        /* Table -> cards: message text wraps readably instead of squashing 6 columns. */
+        #alertsTableBody,
+        #alertsTableBody tr,
+        #alertsTableBody td,
+        table thead {
+          display: block;
+        }
+        table thead {
+          display: none;
+        }
+        #alertsTableBody tr {
+          border: 1px solid var(--border);
+          border-radius: var(--radius-md);
+          margin-bottom: 1rem;
+          overflow: hidden;
+          background: var(--bg-card);
+        }
+        #alertsTableBody td {
+          border: none;
+          border-bottom: 1px solid var(--border);
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 0.75rem 1rem;
+          font-size: 0.95rem;
+        }
+        #alertsTableBody td:last-child {
+          border-bottom: none;
+        }
+        #alertsTableBody td::before {
+          content: attr(data-label);
+          font-weight: 600;
+          color: var(--text-muted);
+          width: 42%;
+        }
+      }
+
+      @media (pointer: coarse) {
+        /* 44px touch targets (Refresh Alerts + Acknowledge buttons) */
+        .btn {
+          min-height: 44px;
+          min-width: 44px;
+        }
+      }
+    </style>
   </head>
   <body class="admin-layout">
     <!-- SIDEBAR -->
@@ -115,12 +163,12 @@
 
               return `
             <tr class="${rowClass}">
-              <td><strong>${ui.escapeHtml(boat.name)}</strong></td>
-              <td><strong>${ui.escapeHtml(sender.full_name)}</strong><br><span class="badge badge-neutral text-xs">${ui.escapeHtml(role)}</span></td>
-              <td><span class="alert-message ${isOpen ? "open" : ""}">${ui.escapeHtml(a.message)}</span></td>
-              <td><span class="badge badge-${ui.escapeHtml(a.status.toLowerCase())}">${ui.escapeHtml(a.status)}</span>${ackInfo}</td>
-              <td>${time}</td>
-              <td>
+              <td data-label="Vessel / Trip"><strong>${ui.escapeHtml(boat.name)}</strong></td>
+              <td data-label="Sender & Role"><strong>${ui.escapeHtml(sender.full_name)}</strong><br><span class="badge badge-neutral text-xs">${ui.escapeHtml(role)}</span></td>
+              <td data-label="Message"><span class="alert-message ${isOpen ? "open" : ""}">${ui.escapeHtml(a.message)}</span></td>
+              <td data-label="Status"><span class="badge badge-${ui.escapeHtml(a.status.toLowerCase())}">${ui.escapeHtml(a.status)}</span>${ackInfo}</td>
+              <td data-label="Time Sent">${time}</td>
+              <td data-label="Actions">
                 ${isOpen ? `<button class="btn btn-primary btn-sm" data-action="acknowledge" data-id="${a.id}">Acknowledge</button>` : `<span class="text-sm text-muted">Acknowledged</span>`}
               </td>
             </tr>

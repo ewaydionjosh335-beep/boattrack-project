@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Crew List - BoatTrack Owner</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
@@ -70,7 +70,7 @@
                 return `
                 <tr>
                     <td><strong>${ui.escapeHtml(c.full_name)}</strong></td>
-                    <td><input type="text" value="${ui.escapeHtml(contact)}" class="form-control" style="max-width: 200px;" aria-label="Contact for ${ui.escapeHtml(c.full_name)}" data-contact-id="${c.id}" data-original="${ui.escapeHtml(contact)}"></td>
+                    <td><input type="text" value="${ui.escapeHtml(contact)}" class="form-control" style="max-width: 100%; width: 100%;" aria-label="Contact for ${ui.escapeHtml(c.full_name)}" data-contact-id="${c.id}" data-original="${ui.escapeHtml(contact)}"></td>
                     <td>${ui.escapeHtml(myBoats.find(b => b.id === c.boat_id)?.name || 'N/A')}</td>
                     <td><span class="badge ${c.status === 'Active' ? 'badge-active' : 'badge-suspended'}">${ui.escapeHtml(c.status)}</span></td>
                     <td>

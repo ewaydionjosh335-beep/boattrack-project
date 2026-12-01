@@ -2,12 +2,31 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Weather Monitoring - BoatTrack</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
+<style>
+    /* Weather responsive fixes */
+    @media (max-width: 640px) {
+      #weatherGrid { grid-template-columns: 1fr; }
+      .admin-header { padding: 0.75rem 1rem; }
+      .admin-content { padding: 1rem; }
+      #refreshAllBtn { width: 100%; justify-content: center; }
+    }
+
+    @media (max-width: 480px) {
+      .card { padding: 1rem; }
+      .weather-card-header { min-height: auto; }
+      .weather-card-title { font-size: 1rem; }
+    }
+
+    @media (max-height: 480px) and (orientation: landscape) {
+      .card { padding: 0.75rem; }
+    }
+  </style>
 </head>
 <body class="admin-layout">
 

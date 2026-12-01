@@ -2,12 +2,60 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Approved Bookings - BoatTrack Admin</title>
     <link rel="stylesheet" href="/css/tokens.css" />
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/components.css" />
     <link rel="stylesheet" href="/css/layout.css" />
+    <style>
+      /* Page-scoped mobile fixes (bookings only). Desktop untouched. */
+      @media (max-width: 600px) {
+        /* Table -> cards: a 6-column table is unreadable at 320px. */
+        #bookingsTableBody,
+        #bookingsTableBody tr,
+        #bookingsTableBody td,
+        table thead {
+          display: block;
+        }
+        table thead {
+          display: none;
+        }
+        #bookingsTableBody tr {
+          border: 1px solid var(--border);
+          border-radius: var(--radius-md);
+          margin-bottom: 1rem;
+          overflow: hidden;
+          background: var(--bg-card);
+        }
+        #bookingsTableBody td {
+          border: none;
+          border-bottom: 1px solid var(--border);
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 0.75rem 1rem;
+          font-size: 0.95rem;
+        }
+        #bookingsTableBody td:last-child {
+          border-bottom: none;
+        }
+        #bookingsTableBody td::before {
+          content: attr(data-label);
+          font-weight: 600;
+          color: var(--text-muted);
+          width: 42%;
+        }
+      }
+
+      @media (pointer: coarse) {
+        /* 44px touch targets (Export CSV button) */
+        .btn {
+          min-height: 44px;
+          min-width: 44px;
+        }
+      }
+    </style>
   </head>
   <body class="admin-layout">
     <!-- SIDEBAR -->
@@ -192,22 +240,22 @@
 
               return `
             <tr>
-              <td><strong>${ui.escapeHtml(psg.full_name)}</strong><br><small class="text-muted text-xs">${ui.escapeHtml(b.id)}</small></td>
-              <td><span class="badge badge-neutral">${ui.escapeHtml(b.booking_type)}</span></td>
-              <td>${b.booking_type === "Passenger" ? `${ui.escapeHtml(b.passenger_count)} pax` : `${ui.escapeHtml(b.cargo_weight_kg)} kg`}</td>
-              <td>
+              <td data-label="Passenger"><strong>${ui.escapeHtml(psg.full_name)}</strong><br><small class="text-muted text-xs">${ui.escapeHtml(b.id)}</small></td>
+              <td data-label="Type"><span class="badge badge-neutral">${ui.escapeHtml(b.booking_type)}</span></td>
+              <td data-label="Pax Count / Cargo Wt">${b.booking_type === "Passenger" ? `${ui.escapeHtml(b.passenger_count)} pax` : `${ui.escapeHtml(b.cargo_weight_kg)} kg`}</td>
+              <td data-label="E-Ticket / Ref">
                 <div class="ticket-info">
                   <div class="ticket-no">E-Ticket: <strong>${ui.escapeHtml(etk.ticket_no)}</strong></div>
                   <div class="ticket-ref">Ref: ${ui.escapeHtml(gcashRef)}</div>
                 </div>
               </td>
-              <td>
+              <td data-label="Status">
                 <div class="badge-group">
                   <span class="badge badge-active">Approved</span>
                   <span class="badge ${payStatus === "Paid" ? "badge-active" : "badge-pending"}">Pay: ${ui.escapeHtml(payStatus)}</span>
                 </div>
               </td>
-              <td>${formatDisplayDate(b.created_at)}</td>
+              <td data-label="Created At">${formatDisplayDate(b.created_at)}</td>
             </tr>
           `;
             })

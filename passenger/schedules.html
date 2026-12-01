@@ -2,24 +2,24 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Trip Schedules - BoatTrack Passenger</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .admin-layout { display: flex; min-height: 100vh; }
+    .admin-layout { display: flex; min-height: 100dvh; }
   </style>
 </head>
-<body class="admin-layout">
+<body class="admin-layout passenger-portal">
 
   <!-- Sidebar -->
   <aside class="admin-sidebar">
     <div class="sidebar-header">
       <span class="sidebar-brand">
         <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
-        <span class="sidebar-brand-text">Passenger Portal</span>
+        <span class="sidebar-brand-text">Passenger</span>
       </span>
     </div>
     <nav class="sidebar-menu" aria-label="Passenger">
@@ -34,15 +34,19 @@
       <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
     </nav>
   </aside>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
 
   <!-- Main Content Area -->
   <div class="admin-main">
     <header class="admin-header">
+      <button class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
+      </button>
       <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">Trip Schedules</h2>
     </header>
 
     <div class="admin-content">
-      <div class="card" style="margin-bottom: 1.5rem; display: flex; gap: 1rem; align-items: flex-end;">
+      <div class="card" style="margin-bottom: 1.5rem; display: flex; gap: 1rem; flex-wrap: wrap; align-items: flex-end;">
         <div class="form-group" style="flex: 1;">
           <label class="form-label">Date</label>
           <input type="date" id="dateFilter" class="form-control">
@@ -61,7 +65,7 @@
         </div>
       </div>
 
-      <div class="table-container">
+      <div class="table-container table-scroll table-cards">
         <table>
           <thead>
             <tr>
@@ -132,13 +136,13 @@
 
         return `
           <tr>
-            <td>${boat ? boat.name : 'Vessel'} (${boat ? boat.boat_type : 'N/A'})</td>
-            <td>${orig ? orig.name : 'Origin'} → ${dest ? dest.name : 'Dest'}</td>
-            <td>${new Date(t.departure_time).toLocaleString()}</td>
-            <td>₱${route ? parseFloat(route.fare).toFixed(2) : '100.00'}</td>
-            <td>${seatsRemaining > 0 ? seatsRemaining : 'Full'}</td>
-            <td><span class="badge badge-${t.trip_status.toLowerCase()}">${t.trip_status}</span></td>
-            <td>${bookBtn}</td>
+            <td data-label="Vessel">${boat ? boat.name : 'Vessel'} (${boat ? boat.boat_type : 'N/A'})</td>
+            <td data-label="Route">${orig ? orig.name : 'Origin'} → ${dest ? dest.name : 'Dest'}</td>
+            <td data-label="Departure">${new Date(t.departure_time).toLocaleString()}</td>
+            <td data-label="Fare">₱${route ? parseFloat(route.fare).toFixed(2) : '100.00'}</td>
+            <td data-label="Seats">${seatsRemaining > 0 ? seatsRemaining : 'Full'}</td>
+            <td data-label="Status"><span class="badge badge-${t.trip_status.toLowerCase()}">${t.trip_status}</span></td>
+            <td class="cell-action">${bookBtn}</td>
           </tr>
         `;
       }).join('');
@@ -155,6 +159,33 @@
       await api.auth.logout();
       window.location.href = '/login.html';
     };
+// Sidebar drawer (phones/tablets < 992px)
+(function setupDrawer() {
+  const sidebar = document.querySelector('.admin-sidebar');
+  const toggle = document.getElementById('sidebarToggle');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (!sidebar || !toggle || !backdrop) return;
+  const links = document.querySelectorAll('.sidebar-menu a, .sidebar-menu button');
+  function openDrawer() {
+    sidebar.classList.add('open');
+    backdrop.classList.add('open');
+    document.body.classList.add('sidebar-open');
+    toggle.setAttribute('aria-expanded', 'true');
+  }
+  function closeDrawer() {
+    sidebar.classList.remove('open');
+    backdrop.classList.remove('open');
+    document.body.classList.remove('sidebar-open');
+    toggle.setAttribute('aria-expanded', 'false');
+  }
+  toggle.addEventListener('click', () => (sidebar.classList.contains('open') ? closeDrawer() : openDrawer()));
+  backdrop.addEventListener('click', closeDrawer);
+  links.forEach((link) => link.addEventListener('click', closeDrawer));
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 992) closeDrawer();
+  });
+})();
+
   </script>
 </body>
 </html>

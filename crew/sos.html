@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Emergency SOS - BoatTrack Crew</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
@@ -16,9 +16,24 @@
       box-shadow: 0 10px 25px rgba(231, 111, 81, 0.4); display: flex; flex-direction: column;
       align-items: center; justify-content: center; gap: 0.5rem; margin: 2rem auto;
       transition: transform 0.2s, background 0.2s; position: relative; user-select: none;
+      min-height: 44px; min-width: 44px; /* Ensure minimum tap target */
     }
     .sos-btn:hover { transform: scale(1.05); }
     .sos-btn:active { transform: scale(0.95); }
+    @media (max-width: 480px) {
+      .sos-btn {
+        width: min(180px, 85vw);
+        height: min(180px, 85vw);
+        font-size: 1.25rem;
+      }
+    }
+    @media (max-width: 360px) {
+      .sos-btn {
+        width: min(160px, 80vw);
+        height: min(160px, 80vw);
+        font-size: 1.1rem;
+      }
+    }
   </style>
 </head>
 <body class="admin-layout">
@@ -44,8 +59,10 @@
   <!-- Main Content Area -->
   <div class="admin-main">
     <header class="admin-header">
+      <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="sidebar">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/></svg>
+      </button>
       <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--danger);">Emergency SOS Distress Alert</h2>
-      <span id="userName" style="font-weight: 600; font-size: 0.9rem;"></span>
     </header>
 
     <div class="admin-content">
@@ -57,7 +74,7 @@
             <h3 style="margin-bottom: 0.5rem;">Vessel Distress Reporting</h3>
             <p id="sosStatusDesc" style="color: var(--text-muted); font-size: 0.95rem; margin-bottom: 1.5rem;">Checking vessel trip status...</p>
 
-            <div id="sosTriggerArea" style="display: none;">
+            <div id="sosTriggerArea" style="display: none; padding-bottom: calc(1rem + env(safe-area-inset-bottom));">
               <div id="activeTripInfo" style="background: #f8fafc; padding: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border); margin-bottom: 1.5rem; text-align: left; font-size: 0.9rem;">
                 Loading active trip...
               </div>
@@ -67,7 +84,7 @@
               </div>
 
               <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.5rem;">Press and hold for 1.5 seconds OR click confirm to trigger distress alert.</p>
-              <button id="sosButton" class="sos-btn">
+              <button id="sosButton" class="sos-btn" style="min-height: 44px; min-width: 44px;">
                 <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
                 HOLD SOS
               </button>
@@ -99,8 +116,11 @@
     </div>
   </div>
 
-<!-- Bottom tab bar removed -->
-  <nav class="bottom-tab-bar">
+  <!-- Sidebar backdrop for mobile drawer -->
+  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+
+  <!-- Mobile bottom tab bar -->
+  <nav class="bottom-tab-bar" aria-label="Crew portal navigation">
     <a href="/crew/dashboard.html">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
       Dashboard
@@ -133,12 +153,6 @@
     const session = await auth.requireAuth(['crew']);
     if (!session) throw new Error('Unauthorized');
     auth.watchCrewStatus();
-
-    const users = await api.users.list();
-    const user = users.find(u => u.id === session.user_id);
-    if (user) {
-      document.getElementById('userName').textContent = user.full_name;
-    }
 
     let crewMember = null;
     let boats = [];
@@ -319,6 +333,39 @@
 
     init();
     ui.setupSync(init);
+
+    // Sidebar drawer toggle (mobile)
+    const sidebar = document.querySelector('.admin-sidebar');
+    const sidebarToggle = document.getElementById('sidebarToggle');
+    const sidebarBackdrop = document.getElementById('sidebarBackdrop');
+    
+    function openSidebar() {
+      sidebar.classList.add('open');
+      sidebarBackdrop.classList.add('open');
+      sidebarToggle.setAttribute('aria-expanded', 'true');
+      document.body.classList.add('sidebar-open');
+    }
+    
+    function closeSidebar() {
+      sidebar.classList.remove('open');
+      sidebarBackdrop.classList.remove('open');
+      sidebarToggle.setAttribute('aria-expanded', 'false');
+      document.body.classList.remove('sidebar-open');
+    }
+    
+    sidebarToggle?.addEventListener('click', () => {
+      if (sidebar.classList.contains('open')) closeSidebar();
+      else openSidebar();
+    });
+    
+    sidebarBackdrop?.addEventListener('click', closeSidebar);
+    
+    // Close sidebar on navigation link click (mobile)
+    sidebar?.querySelectorAll('.sidebar-menu a').forEach(link => {
+      link.addEventListener('click', () => {
+        if (window.innerWidth <= 992) closeSidebar();
+      });
+    });
 
     document.getElementById('logoutBtn').onclick = async (e) => {
       e.preventDefault();

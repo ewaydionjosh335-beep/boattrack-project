@@ -2,14 +2,14 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Boat Operator Dashboard - BoatTrack</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
     .stat-card { background: white; padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
     .stat-card h4 { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0.5rem; }
     .stat-card .val { font-size: 1.75rem; font-weight: 700; color: var(--primary); }
@@ -23,8 +23,7 @@
     <header class="admin-header">
       <h2>Operator Dashboard</h2>
       <div>
-        <span id="operatorName" style="font-weight: 600;"></span>
-        <span id="clusterLabel" class="badge" style="margin-left: 0.5rem; display: none;"></span>
+        <span id="clusterLabel" class="badge" style="display: none;"></span>
       </div>
     </header>
 
@@ -49,7 +48,6 @@
     if (!session) throw new Error('Unauthorized');
 
     await OperatorSidebar.mount({ activePage: 'dashboard' });
-    document.getElementById('operatorName').textContent = session.full_name;
 
     async function loadDashboard() {
       try {

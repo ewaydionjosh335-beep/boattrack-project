@@ -2,12 +2,27 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Port Manager Profile - BoatTrack</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
+<style>
+    /* Profile responsive fixes */
+    @media (max-width: 640px) {
+      .admin-content > div { grid-template-columns: 1fr; }
+      .password-field .form-control { padding-right: 3rem; }
+    }
+
+    @media (max-width: 480px) {
+      .admin-header { padding: 0.75rem 1rem; }
+      .admin-content { padding: 1rem; }
+      .card { padding: 1rem; }
+      .form-group { margin-bottom: 1rem; }
+      .btn { width: 100%; justify-content: center; }
+    }
+  </style>
 </head>
 <body class="admin-layout">
 

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>E-Ticket - BoatTrack Passenger</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
@@ -11,10 +11,11 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <style>
-    .admin-layout { display: flex; min-height: 100vh; }
+    .admin-layout { display: flex; min-height: 100dvh; }
     .receipt-card {
       background: white;
       width: 80mm;
+      max-width: 100%;
       padding: 6mm;
       font-family: monospace;
       font-size: 12px;
@@ -43,8 +44,7 @@
     }
 
     @media (max-width: 992px) {
-      .admin-sidebar { display: none !important; }
-      .admin-main { margin-left: 0 !important; padding-bottom: 70px !important; }
+      .admin-main { margin-left: 0 !important; }
     }
   </style>
 </head>
@@ -55,7 +55,7 @@
     <div class="sidebar-header">
       <span class="sidebar-brand">
         <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
-        <span class="sidebar-brand-text">Passenger Portal</span>
+        <span class="sidebar-brand-text">Passenger</span>
       </span>
     </div>
     <nav class="sidebar-menu" aria-label="Passenger">
@@ -63,30 +63,27 @@
       <a href="/passenger/schedules.html" data-page="schedules"><svg aria-hidden="true"><use href="/assets/icons.svg#i-routes"></use></svg> Schedules</a>
       <a href="/passenger/my-bookings.html" data-page="my-bookings" class="active" aria-current="page"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Bookings</a>
       <a href="/passenger/my-trips.html" data-page="my-trips"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Trips</a>
+      <a href="/passenger/notifications.html" data-page="notifications"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> Notifications</a>
       <a href="/passenger/my-qr.html" data-page="my-qr"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> My QR</a>
       <a href="/passenger/sos.html" data-page="sos"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> SOS Emergency</a>
       <a href="/passenger/profile.html" data-page="profile"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> Profile</a>
       <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
     </nav>
   </aside>
+  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
 
   <!-- Main Content Area -->
   <div class="admin-main">
     <header class="admin-header">
-      <a href="/passenger/profile.html" style="display: flex; align-items: center; gap: 0.875rem; padding: 1.25rem 1.5rem; color: #adb5bd; text-decoration: none; font-weight: 500; font-size: 1.05rem;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Profile</a>
-      <a href="#" id="logoutBtn" style="display: flex; align-items: center; gap: 0.875rem; padding: 1.25rem 1.5rem; color: var(--danger); text-decoration: none; font-weight: 500;"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg> Logout</a>
-    </div>
-  </aside>
-
-  <!-- Main Content Area -->
-  <div class="portal-main">
-    <header class="portal-header no-print">
+      <button class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false" style="flex-shrink: 0;">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
+      </button>
       <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">Official E-Ticket</h2>
     </header>
 
     <div class="admin-content">
       <!-- Action buttons -->
-      <div class="no-print" style="margin-bottom: 1rem; display: flex; gap: 0.75rem;">
+      <div class="no-print" style="margin-bottom: 1rem; display: flex; gap: 0.75rem; flex-wrap: wrap;">
         <button type="button" onclick="window.print()" class="btn btn-primary btn-sm" aria-label="Print e-ticket">Print Ticket</button>
         <button type="button" id="downloadPngBtn" class="btn btn-outline btn-sm" aria-label="Download e-ticket as PNG">Download PNG</button>
         <a href="/passenger/my-bookings.html" class="btn btn-outline btn-sm">Back to Bookings</a>
@@ -122,6 +119,7 @@
     const passenger = await api.passengers.getByUserId(session.user_id);
     const urlParams = new URLSearchParams(window.location.search);
     const bookingId = urlParams.get('booking_id');
+    let eticket = null;
 
     async function loadETicket() {
       if (!bookingId) {
@@ -255,6 +253,33 @@
       await api.auth.logout();
       window.location.href = '/login.html';
     };
+// Sidebar drawer (phones/tablets < 992px)
+(function setupDrawer() {
+  const sidebar = document.querySelector('.admin-sidebar');
+  const toggle = document.getElementById('sidebarToggle');
+  const backdrop = document.getElementById('sidebarBackdrop');
+  if (!sidebar || !toggle || !backdrop) return;
+  const links = document.querySelectorAll('.sidebar-menu a, .sidebar-menu button');
+  function openDrawer() {
+    sidebar.classList.add('open');
+    backdrop.classList.add('open');
+    document.body.classList.add('sidebar-open');
+    toggle.setAttribute('aria-expanded', 'true');
+  }
+  function closeDrawer() {
+    sidebar.classList.remove('open');
+    backdrop.classList.remove('open');
+    document.body.classList.remove('sidebar-open');
+    toggle.setAttribute('aria-expanded', 'false');
+  }
+  toggle.addEventListener('click', () => (sidebar.classList.contains('open') ? closeDrawer() : openDrawer()));
+  backdrop.addEventListener('click', closeDrawer);
+  links.forEach((link) => link.addEventListener('click', closeDrawer));
+  window.addEventListener('resize', () => {
+    if (window.innerWidth > 992) closeDrawer();
+  });
+})();
+
   </script>
 </body>
 </html>

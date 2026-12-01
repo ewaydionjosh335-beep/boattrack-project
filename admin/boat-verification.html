@@ -2,12 +2,80 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Boat Verification - BoatTrack Admin</title>
     <link rel="stylesheet" href="/css/tokens.css" />
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/components.css" />
     <link rel="stylesheet" href="/css/layout.css" />
+    <style>
+      /* Page-scoped mobile fixes (boat-verification only). Desktop untouched. */
+      @media (max-width: 600px) {
+        /* Table -> cards: a 7-column table is unreadable at 320px. */
+        #boatsTableBody,
+        #boatsTableBody tr,
+        #boatsTableBody td,
+        table thead {
+          display: block;
+        }
+        table thead {
+          display: none;
+        }
+        #boatsTableBody tr {
+          border: 1px solid var(--border);
+          border-radius: var(--radius-md);
+          margin-bottom: 1rem;
+          overflow: hidden;
+          background: var(--bg-card);
+        }
+        #boatsTableBody td {
+          border: none;
+          border-bottom: 1px solid var(--border);
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 0.75rem 1rem;
+          font-size: 0.95rem;
+        }
+        #boatsTableBody td:last-child {
+          border-bottom: none;
+        }
+        #boatsTableBody td::before {
+          content: attr(data-label);
+          font-weight: 600;
+          color: var(--text-muted);
+          width: 42%;
+        }
+      }
+
+      @media (pointer: coarse) {
+        /* 44px touch targets */
+        .modal-close {
+          width: 44px;
+          height: 44px;
+          line-height: 44px;
+          font-size: 1.5rem;
+        }
+        .btn {
+          min-height: 44px;
+          min-width: 44px;
+        }
+      }
+
+      /* Full-width modal with safe-area padding on phones */
+      @media (max-width: 600px) {
+        .modal {
+          width: 100%;
+          max-width: none;
+          margin-left: max(1rem, env(safe-area-inset-left));
+          margin-right: max(1rem, env(safe-area-inset-right));
+        }
+        .modal-body {
+          padding-left: max(1.25rem, env(safe-area-inset-left));
+          padding-right: max(1.25rem, env(safe-area-inset-right));
+        }
+      }
+    </style>
   </head>
   <body class="admin-layout">
     <!-- SIDEBAR -->
@@ -203,16 +271,16 @@
               const operator = allUsers.find((u) => u.id === b.operator_id);
               return `
             <tr>
-              <td>
+              <td data-label="Boat Name">
                 <strong>${ui.escapeHtml(b.name)}</strong><br>
                 <span style="font-size: 0.8rem; color: var(--text-muted);">Owner: ${ui.escapeHtml(owner ? owner.full_name : "N/A")}</span>
               </td>
-              <td><span class="badge badge-neutral">${ui.escapeHtml(b.boat_type)}</span> (${ui.escapeHtml(b.registration_type || "Unregistered")})</td>
-              <td>${ui.escapeHtml(b.passenger_capacity)} pax / ${ui.escapeHtml(b.cargo_capacity)} kg</td>
-              <td><strong>${ui.escapeHtml(b.max_load_kg)} kg</strong></td>
-              <td><span class="badge ${REG_STATUS_BADGE[b.registration_status] || "badge-neutral"}">${ui.escapeHtml(b.registration_status)}</span></td>
-              <td>${ui.escapeHtml(b.remarks || "None")}</td>
-              <td>
+              <td data-label="Type"><span class="badge badge-neutral">${ui.escapeHtml(b.boat_type)}</span> (${ui.escapeHtml(b.registration_type || "Unregistered")})</td>
+              <td data-label="Capacity (Pax / Cargo)">${ui.escapeHtml(b.passenger_capacity)} pax / ${ui.escapeHtml(b.cargo_capacity)} kg</td>
+              <td data-label="Max Load (kg)"><strong>${ui.escapeHtml(b.max_load_kg)} kg</strong></td>
+              <td data-label="Registration Status"><span class="badge ${REG_STATUS_BADGE[b.registration_status] || "badge-neutral"}">${ui.escapeHtml(b.registration_status)}</span></td>
+              <td data-label="Remarks">${ui.escapeHtml(b.remarks || "None")}</td>
+              <td data-label="Actions">
                 <div class="table-actions">
                   ${b.registration_status !== "Verified" ? `<button class="btn btn-primary btn-sm" data-action="verify" data-id="${b.id}">Review / Verify</button>` : ""}
                   ${b.registration_status === "Verified" ? `<button class="btn ${b.boat_status === "Active" ? "btn-danger" : "btn-outline"} btn-sm" data-action="toggle-status" data-id="${b.id}" data-status="${b.boat_status}">${b.boat_status === "Active" ? "Suspend Boat" : "Activate Boat"}</button>` : ""}

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Boat Owner Dashboard - BoatTrack</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
@@ -16,7 +16,6 @@
   <div class="admin-main">
     <header class="admin-header">
       <h2>Owner Dashboard</h2>
-      <span id="ownerName" style="font-weight: 600;"></span>
     </header>
 
     <div class="admin-content">
@@ -55,7 +54,6 @@
 
     const session = await auth.requireAuth(['boat_owner']);
     if (!session) throw new Error('Unauthorized');
-    document.getElementById('ownerName').textContent = session.full_name;
 
     await OwnerSidebar.mount({ activePage: 'dashboard' });
 

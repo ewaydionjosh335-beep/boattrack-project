@@ -99,6 +99,9 @@
 .admin-layout {
   display: flex;
   min-height: 100vh;
+  /* Dynamic viewport height: accounts for collapsing mobile browser UI.
+     Browsers without dvh keep the 100vh line above. */
+  min-height: 100dvh;
 }
 
 .admin-sidebar {
@@ -122,7 +125,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  white-space: nowrap;
+  gap: 0.5rem;
 }
 
 /* Icon beside the sidebar title, scaled to match the larger title text.
@@ -151,6 +154,10 @@
 .sidebar-menu {
   padding: 1rem 0;
   overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
 }
 
 .sidebar-menu a,
@@ -164,7 +171,6 @@
   font-family: inherit;
   font-weight: 500;
   font-size: 1.05rem;
-  white-space: nowrap;
   transition: background 0.2s, color 0.2s;
 }
 
@@ -193,6 +199,11 @@
 .sidebar-menu .sidebar-logout,
 .sidebar-menu .sidebar-logout:hover {
   color: var(--danger);
+  margin-top: auto;
+  position: sticky;
+  bottom: 0;
+  background: var(--bg-sidebar);
+  border-top: 1px solid var(--border-dark);
 }
 
 .sidebar-menu .badge {
@@ -205,14 +216,14 @@
   display: none;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 44px;
+  height: 44px;
   padding: 0;
   margin-right: 0.75rem;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: white;
-  color: var(--text);
+  color: var(--text-main);
   cursor: pointer;
 }
 
@@ -291,6 +302,25 @@
   }
   .sidebar-backdrop.open {
     display: block;
+  }
+  /* Phone-only relief for the fixed desktop paddings: let the header wrap and
+     keep content clear of notches / home bars. env() = 0 on flat screens. */
+  .admin-header {
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    padding: 0.75rem max(1rem, env(safe-area-inset-right)) 0.75rem max(1rem, env(safe-area-inset-left));
+  }
+  .admin-content {
+    padding: 1rem;
+    padding-left: max(1rem, env(safe-area-inset-left));
+    padding-right: max(1rem, env(safe-area-inset-right));
+  }
+  /* Lock body scroll when sidebar drawer is open (mobile only) */
+  body.sidebar-open {
+    overflow: hidden;
+    position: fixed;
+    width: 100%;
+    height: 100%;
   }
 }
 

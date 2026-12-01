@@ -2,12 +2,80 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>Crew Verification - BoatTrack Admin</title>
     <link rel="stylesheet" href="/css/tokens.css" />
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/components.css" />
     <link rel="stylesheet" href="/css/layout.css" />
+    <style>
+      /* Page-scoped mobile fixes (crew-verification only). Desktop untouched. */
+      @media (max-width: 600px) {
+        /* Table -> cards: a 6-column table is unreadable at 320px. */
+        #crewAppTableBody,
+        #crewAppTableBody tr,
+        #crewAppTableBody td,
+        table thead {
+          display: block;
+        }
+        table thead {
+          display: none;
+        }
+        #crewAppTableBody tr {
+          border: 1px solid var(--border);
+          border-radius: var(--radius-md);
+          margin-bottom: 1rem;
+          overflow: hidden;
+          background: var(--bg-card);
+        }
+        #crewAppTableBody td {
+          border: none;
+          border-bottom: 1px solid var(--border);
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          padding: 0.75rem 1rem;
+          font-size: 0.95rem;
+        }
+        #crewAppTableBody td:last-child {
+          border-bottom: none;
+        }
+        #crewAppTableBody td::before {
+          content: attr(data-label);
+          font-weight: 600;
+          color: var(--text-muted);
+          width: 42%;
+        }
+      }
+
+      @media (pointer: coarse) {
+        /* 44px touch targets */
+        .modal-close {
+          width: 44px;
+          height: 44px;
+          line-height: 44px;
+          font-size: 1.5rem;
+        }
+        .btn {
+          min-height: 44px;
+          min-width: 44px;
+        }
+      }
+
+      /* Full-width modal with safe-area padding on phones */
+      @media (max-width: 600px) {
+        .modal {
+          width: 100%;
+          max-width: none;
+          margin-left: max(1rem, env(safe-area-inset-left));
+          margin-right: max(1rem, env(safe-area-inset-right));
+        }
+        .modal-body {
+          padding-left: max(1.25rem, env(safe-area-inset-left));
+          padding-right: max(1.25rem, env(safe-area-inset-right));
+        }
+      }
+    </style>
   </head>
   <body class="admin-layout">
     <!-- SIDEBAR -->
@@ -259,12 +327,12 @@
               const canReset = a.stage === "Rejected";
               return `
             <tr>
-              <td><strong>${ui.escapeHtml(a.full_name)}</strong></td>
-              <td>${ui.escapeHtml(a.contact || "N/A")}</td>
-              <td>${ui.escapeHtml(boat.name)}</td>
-              <td><span class="badge ${STAGE_BADGE[a.stage] || "badge-pending"}">${ui.escapeHtml(a.stage)}</span></td>
-              <td>${formatDisplayDate(a.created_at)}</td>
-              <td>
+              <td data-label="Applicant Name"><strong>${ui.escapeHtml(a.full_name)}</strong></td>
+              <td data-label="Contact">${ui.escapeHtml(a.contact || "N/A")}</td>
+              <td data-label="Boat">${ui.escapeHtml(boat.name)}</td>
+              <td data-label="Stage"><span class="badge ${STAGE_BADGE[a.stage] || "badge-pending"}">${ui.escapeHtml(a.stage)}</span></td>
+              <td data-label="Submitted Date">${formatDisplayDate(a.created_at)}</td>
+              <td data-label="Actions">
                 <div class="table-actions">
                   ${
                     canVerify
