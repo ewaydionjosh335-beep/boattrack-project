@@ -67,6 +67,7 @@ export const OwnerSidebar = {
 
     const toggle = document.createElement("button");
     toggle.type = "button";
+    toggle.id = "sidebarToggle";
     toggle.className = "sidebar-toggle";
     toggle.setAttribute("aria-label", "Open navigation menu");
     toggle.setAttribute("aria-expanded", "false");
@@ -74,6 +75,7 @@ export const OwnerSidebar = {
     header.prepend(toggle);
 
     const backdrop = document.createElement("div");
+    backdrop.id = "sidebarBackdrop";
     backdrop.className = "sidebar-backdrop";
     document.body.appendChild(backdrop);
 

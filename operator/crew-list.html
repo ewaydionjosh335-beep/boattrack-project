@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
 </head>
-<body class="admin-layout">
+<body class="admin-layout operator-portal crew-compact">
 
   <aside id="sidebarContainer"></aside>
 
@@ -19,7 +19,7 @@
     </header>
 
     <div class="admin-content">
-      <div class="table-container">
+      <div class="table-container table-scroll table-cards">
         <table>
           <thead>
             <tr>
@@ -71,14 +71,14 @@
           const boatName = myBoats.find(b => b.id === c.boat_id)?.name || 'N/A';
           return `
             <tr>
-              <td><strong>${ui.escapeHtml(c.full_name)}</strong></td>
-              <td>
-                <input type="text" value="${ui.escapeHtml(contact)}" class="form-control" style="max-width: 200px;" 
+              <td data-label="Name"><strong>${ui.escapeHtml(c.full_name)}</strong></td>
+              <td data-label="Contact" class="cell-field">
+                <input type="text" value="${ui.escapeHtml(contact)}" class="form-control" style="max-width: 100%; width: 100%;" 
                   aria-label="Contact for ${ui.escapeHtml(c.full_name)}" data-contact-id="${c.id}" data-original="${ui.escapeHtml(contact)}">
               </td>
-              <td>${ui.escapeHtml(boatName)}</td>
-              <td><span class="badge ${c.status === 'Active' ? 'badge-active' : 'badge-suspended'}">${ui.escapeHtml(c.status)}</span></td>
-              <td>
+              <td data-label="Boat">${ui.escapeHtml(boatName)}</td>
+              <td data-label="Status"><span class="badge ${c.status === 'Active' ? 'badge-active' : 'badge-suspended'}">${ui.escapeHtml(c.status)}</span></td>
+              <td class="cell-action">
                 <div class="table-actions">
                   <button type="button" class="btn btn-sm btn-outline" data-toggle-id="${c.id}" data-current-status="${c.status}">
                     Set ${c.status === 'Active' ? 'Inactive' : 'Active'}

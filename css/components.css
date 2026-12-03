@@ -1194,8 +1194,379 @@ input[type="password"]::-webkit-credentials-auto-fill-button {
   }
   .passenger-portal .dash-stats .card {
     padding: 0.875rem;
+    /* Numbers sit at the card bottom so the row stays aligned even when one
+       label wraps to two lines ("AWAITING PAYMENT"). */
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
   }
   .passenger-portal .dash-stats .stat-value {
+    font-size: 1.6rem;
+  }
+}
+
+/* Passenger trip filters (My Trips): From/To date fields share one row on
+   phones. Their 140px min-widths otherwise add up to 296px and force each
+   field onto its own full-width row on ~360px screens. */
+.passenger-portal .trip-date-range {
+  display: contents;
+}
+@media (max-width: 640px) {
+  .passenger-portal .trip-date-range {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    flex: 1 1 100%;
+  }
+  .passenger-portal .trip-date-range .form-group {
+    min-width: 0 !important; /* beats the inline min-width that forces the wrap */
+  }
+}
+
+/* Crew mobile card tables: mirrors the passenger card layout below 640px.
+   Crew tables carry the same table-scroll/table-cards classes and
+   td[data-label] attributes, gated on .crew-portal so other portals are untouched. */
+@media (max-width: 640px) {
+  .crew-portal .table-container.table-cards {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+  .crew-portal .table-container.table-cards table {
+    min-width: 0;
+  }
+  .crew-portal .table-cards thead {
+    display: none;
+  }
+  .crew-portal .table-cards tbody,
+  .crew-portal .table-cards tr,
+  .crew-portal .table-cards td {
+    display: block;
+  }
+  .crew-portal .table-cards tr {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    padding: 0.25rem 1rem;
+    margin-bottom: 0.75rem;
+  }
+  .crew-portal .table-cards tr:last-child {
+    margin-bottom: 0;
+  }
+  .crew-portal .table-container.table-cards th,
+  .crew-portal .table-container.table-cards td {
+    white-space: normal;
+  }
+  .crew-portal .table-container.table-cards td:last-child,
+  .crew-portal .table-container.table-cards th:last-child {
+    /* Undo the .table-scroll pinned last column inside card layout. */
+    position: static;
+    box-shadow: none;
+    background: transparent;
+  }
+  .crew-portal .table-cards td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px dashed var(--border);
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .crew-portal .table-cards td:last-child {
+    border-bottom: 0;
+  }
+  .crew-portal .table-cards td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    text-align: left;
+  }
+  .crew-portal .table-cards td.cell-action {
+    display: block;
+    padding-top: 0.75rem;
+  }
+  .crew-portal .table-cards td.cell-action .btn {
+    display: flex;
+    width: 100%;
+  }
+  .crew-portal .table-cards td.table-message {
+    text-align: center;
+  }
+  /* Inspection checklist cells hold selects/inputs: stack the label above a
+     full-width control so Pass/Fail and notes stay comfortable to tap. */
+  .crew-portal .table-cards td.cell-field {
+    display: block;
+    text-align: left;
+  }
+  .crew-portal .table-cards td.cell-field::before {
+    display: block;
+    margin-bottom: 0.375rem;
+  }
+  /* The item name already labels the row, so the "CHECKLIST ITEM" prefix only
+     repeated it and pushed the name to the right edge. Left-align it instead. */
+  .crew-portal .table-cards td[data-label="Checklist Item"] {
+    display: block;
+    text-align: left;
+  }
+  .crew-portal .table-cards td[data-label="Checklist Item"]::before {
+    display: none;
+  }
+}
+
+/* Owner mobile card tables: mirrors the passenger/crew card layout below
+   640px, gated on .owner-portal so other portals are untouched. */
+@media (max-width: 640px) {
+  .owner-portal .table-container.table-cards {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+  .owner-portal .table-container.table-cards table {
+    min-width: 0;
+  }
+  .owner-portal .table-cards thead {
+    display: none;
+  }
+  .owner-portal .table-cards tbody,
+  .owner-portal .table-cards tr,
+  .owner-portal .table-cards td {
+    display: block;
+  }
+  .owner-portal .table-cards tr {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    padding: 0.25rem 1rem;
+    margin-bottom: 0.75rem;
+  }
+  .owner-portal .table-cards tr:last-child {
+    margin-bottom: 0;
+  }
+  .owner-portal .table-container.table-cards th,
+  .owner-portal .table-container.table-cards td {
+    white-space: normal;
+  }
+  .owner-portal .table-container.table-cards td:last-child,
+  .owner-portal .table-container.table-cards th:last-child {
+    /* Undo the .table-scroll pinned last column inside card layout. */
+    position: static;
+    box-shadow: none;
+    background: transparent;
+  }
+  .owner-portal .table-cards td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px dashed var(--border);
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .owner-portal .table-cards td:last-child {
+    border-bottom: 0;
+  }
+  .owner-portal .table-cards td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    text-align: left;
+  }
+  .owner-portal .table-cards td.cell-action {
+    display: block;
+    padding-top: 0.75rem;
+  }
+  .owner-portal .table-cards td.cell-action .btn {
+    display: flex;
+    width: 100%;
+  }
+  .owner-portal .table-cards td.table-message {
+    text-align: center;
+  }
+  /* Crew List contact cells hold an input: stack the label above a
+     full-width control so it stays comfortable to tap. */
+  .owner-portal .table-cards td.cell-field {
+    display: block;
+    text-align: left;
+  }
+  .owner-portal .table-cards td.cell-field::before {
+    display: block;
+    margin-bottom: 0.375rem;
+  }
+}
+
+/* Owner dashboard stat tiles: compact two-up on phones (mirrors passenger). */
+@media (max-width: 640px) {
+  .owner-portal .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+  }
+  .owner-portal .stat-card {
+    padding: 0.875rem;
+  }
+  .owner-portal .stat-card h4 {
+    font-size: 0.82rem;
+  }
+  .owner-portal .stat-card .val {
+    font-size: 1.6rem;
+  }
+}
+
+/* The boat quick-view modal keeps its 640px desktop width, but the inline
+   max-width it used before outranked the shared phone rule and ran edge to
+   edge on small screens. Desktop width lives here so phones can shrink it. */
+.owner-portal #viewBoatModal .modal {
+  max-width: 640px;
+}
+@media (max-width: 640px) {
+  .owner-portal #viewBoatModal .modal {
+    max-width: calc(100vw - 2rem);
+  }
+}
+
+/* Operator mobile card tables: mirrors the passenger/crew/owner card layout
+   below 640px, gated on .operator-portal so other portals are untouched. */
+@media (max-width: 640px) {
+  .operator-portal .table-container.table-cards {
+    background: transparent;
+    border: 0;
+    border-radius: 0;
+    overflow: visible;
+  }
+  .operator-portal .table-container.table-cards table {
+    min-width: 0;
+  }
+  .operator-portal .table-cards thead {
+    display: none;
+  }
+  .operator-portal .table-cards tbody,
+  .operator-portal .table-cards tr,
+  .operator-portal .table-cards td {
+    display: block;
+  }
+  .operator-portal .table-cards tr {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    box-shadow: var(--shadow-sm);
+    padding: 0.25rem 1rem;
+    margin-bottom: 0.75rem;
+  }
+  .operator-portal .table-cards tr:last-child {
+    margin-bottom: 0;
+  }
+  .operator-portal .table-container.table-cards th,
+  .operator-portal .table-container.table-cards td {
+    white-space: normal;
+  }
+  .operator-portal .table-container.table-cards td:last-child,
+  .operator-portal .table-container.table-cards th:last-child {
+    /* Undo the .table-scroll pinned last column inside card layout. */
+    position: static;
+    box-shadow: none;
+    background: transparent;
+  }
+  .operator-portal .table-cards td {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 1rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px dashed var(--border);
+    text-align: right;
+    overflow-wrap: anywhere;
+  }
+  .operator-portal .table-cards td:last-child {
+    border-bottom: 0;
+  }
+  .operator-portal .table-cards td[data-label]::before {
+    content: attr(data-label);
+    flex-shrink: 0;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    color: var(--text-muted);
+    text-align: left;
+  }
+  .operator-portal .table-cards td.cell-action {
+    display: block;
+    padding-top: 0.75rem;
+  }
+  /* Rows with no action button render an empty cell: don't leave a blank strip. */
+  .operator-portal .table-cards td.cell-action:empty {
+    display: none;
+  }
+  .operator-portal .table-cards td.cell-action .btn {
+    display: flex;
+    width: 100%;
+  }
+  .operator-portal .table-cards td.table-message {
+    text-align: center;
+  }
+  /* Contact / attendance-time cells hold an input: stack the label above a
+     full-width control so it stays comfortable to tap. */
+  .operator-portal .table-cards td.cell-field {
+    display: block;
+    text-align: left;
+  }
+  .operator-portal .table-cards td.cell-field::before {
+    display: block;
+    margin-bottom: 0.375rem;
+  }
+}
+
+/* Crew list / attendance cards: the phone base size (16px) made these rows
+   feel oversized, so tighten the type and padding on those two pages only. */
+@media (max-width: 640px) {
+  .operator-portal.crew-compact .table-cards tr {
+    padding: 0.125rem 0.875rem;
+    margin-bottom: 0.5rem;
+  }
+  .operator-portal.crew-compact .table-cards td {
+    font-size: 0.875rem;
+    padding: 0.375rem 0;
+  }
+  .operator-portal.crew-compact .table-cards td[data-label]::before {
+    font-size: 0.7rem;
+  }
+  .operator-portal.crew-compact .table-cards td.cell-field {
+    padding-bottom: 0.5rem;
+  }
+  .operator-portal.crew-compact .table-cards td.cell-action {
+    padding-top: 0.5rem;
+  }
+}
+
+/* Operator dashboard stat tiles: compact two-up on phones (mirrors passenger). */
+@media (max-width: 640px) {
+  .operator-portal .stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin-bottom: 1.5rem;
+  }
+  .operator-portal .stat-card {
+    padding: 0.875rem;
+  }
+  .operator-portal .stat-card h4 {
+    font-size: 0.82rem;
+  }
+  .operator-portal .stat-card .val {
     font-size: 1.6rem;
   }
 }
@@ -1334,12 +1705,16 @@ tr:last-child td {
   padding-bottom: calc(1.25rem + env(safe-area-inset-bottom));
 }
 
+/* Round close buttons are touch targets on tablets too, not just phones. */
+@media (max-width: 992px) {
+  .modal-close { width: 44px; height: 44px; font-size: 1.5rem; }
+}
+
 /* Shared responsive modal fixes - applies to all pages */
 @media (max-width: 640px) {
   .modal { max-width: calc(100vw - 2rem); margin: 0 1rem; }
   .modal-body { max-height: 60dvh; }
   .modal-footer { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); flex-wrap: wrap; }
-  .modal-close { width: 44px; height: 44px; font-size: 1.5rem; }
   .btn-sm { padding: 0.375rem 0.75rem; font-size: 0.85rem; min-height: 44px; }
   .btn { min-height: 44px; }
 }
@@ -1387,6 +1762,14 @@ tr:last-child td {
 
 @media (min-width: 993px) {
   .bottom-tab-bar { display: none; }
+}
+
+/* Crew pages navigate through the sidebar drawer only, so drop the 70px
+   bottom reserve the shared rule adds for the bottom tab bar. */
+@media (max-width: 992px) {
+  .crew-portal .admin-content {
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
 }
 
 @media (max-width: 480px) {

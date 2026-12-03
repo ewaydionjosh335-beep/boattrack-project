@@ -14,6 +14,22 @@ body {
   font-size: 14px;
 }
 
+/* App-like shell: a long press or drag on labels/buttons shouldn't highlight
+   text. Form controls (and anything marked .selectable) stay copyable. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+input,
+textarea,
+select,
+.selectable {
+  -webkit-user-select: text;
+  user-select: text;
+  -webkit-touch-callout: default;
+}
+
 /* Phones/tablets: 16px keeps form controls at iOS's no-zoom threshold. */
 @media (max-width: 992px) {
   body {

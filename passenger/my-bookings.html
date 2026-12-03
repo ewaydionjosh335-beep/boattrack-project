@@ -43,6 +43,7 @@
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
       </button>
       <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">My Bookings</h2>
+      <button type="button" id="addBookBtn" class="btn btn-primary">Add Book</button>
     </header>
 
     <div class="admin-content">
@@ -62,6 +63,82 @@
             <tr><td colspan="6" class="table-message">Loading bookings...</td></tr>
           </tbody>
         </table>
+      </div>
+    </div>
+
+    <!-- ADD BOOKING MODAL -->
+    <div id="addBookModal" class="modal-backdrop">
+      <div class="modal">
+        <div class="modal-header">
+          <h3>Add Booking</h3>
+          <button type="button" class="modal-close" id="closeAddBookBtn" aria-label="Close">&times;</button>
+        </div>
+        <form id="addBookForm">
+          <div class="modal-body">
+            <div class="form-group">
+              <label class="form-label" for="bookTripSelect">Trip</label>
+              <select id="bookTripSelect" class="form-control" required></select>
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="bookType">Booking Type</label>
+              <select id="bookType" class="form-control">
+                <option value="Passenger">Passenger</option>
+                <option value="Cargo">Cargo</option>
+              </select>
+            </div>
+
+            <div id="bookPassengerFields">
+              <div class="form-group">
+                <label class="form-label" for="bookPassCount">Number of Passengers</label>
+                <input type="number" id="bookPassCount" class="form-control" value="1" min="1">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="bookDiscount">Passenger Type</label>
+                <select id="bookDiscount" class="form-control">
+                  <option value="Adult" selected>Adult (Regular Fare)</option>
+                  <option value="Senior">Senior Citizen</option>
+                  <option value="PWD">PWD</option>
+                  <option value="Student">Student</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="bookCargoFields" style="display: none;">
+              <div class="form-group">
+                <label class="form-label" for="bookCargoWeight">Cargo Weight (kg)</label>
+                <input type="number" id="bookCargoWeight" class="form-control" min="0" value="0">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="bookCargoArea">Area (m&sup2;)</label>
+                <input type="number" id="bookCargoArea" class="form-control" min="0" value="0">
+              </div>
+              <div class="form-group">
+                <label class="form-label" for="bookCargoCrowding">Crowding</label>
+                <select id="bookCargoCrowding" class="form-control">
+                  <option value="Low">Low</option>
+                  <option value="Medium">Medium</option>
+                  <option value="High">High</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-group">
+              <label class="form-label" for="bookNotes">Notes (optional)</label>
+              <textarea id="bookNotes" class="form-control" rows="2"></textarea>
+            </div>
+
+            <div style="background: var(--bg-main); padding: 1rem; border-radius: var(--radius-sm); margin-bottom: 1rem;">
+              <strong>Estimated Amount Due: ₱<span id="bookAmountDue">0.00</span></strong>
+              <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.5rem;">Your booking is sent to the receptionist for approval. Discounted fares require a valid Senior/PWD/Student ID at boarding.</p>
+            </div>
+
+            <div id="bookFormError" class="error-text" role="alert"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" id="cancelAddBookBtn">Cancel</button>
+            <button type="submit" class="btn btn-primary">Submit Booking</button>
+          </div>
+        </form>
       </div>
     </div>
   </div>
@@ -129,6 +206,120 @@
         `;
       }).join('');
     }
+
+    // --- Add Book modal: passenger submits, receptionist reviews ---
+    const addBookDialog = ui.modal(document.getElementById('addBookModal'));
+    const addBookForm = document.getElementById('addBookForm');
+    const bookTripSelect = document.getElementById('bookTripSelect');
+    const bookType = document.getElementById('bookType');
+    const bookPassCount = document.getElementById('bookPassCount');
+    const bookDiscount = document.getElementById('bookDiscount');
+    const bookCargoWeight = document.getElementById('bookCargoWeight');
+    const bookCargoArea = document.getElementById('bookCargoArea');
+    const bookCargoCrowding = document.getElementById('bookCargoCrowding');
+    const bookNotes = document.getElementById('bookNotes');
+    const bookFormError = document.getElementById('bookFormError');
+
+    function syncBookingFields() {
+      const isCargo = bookType.value === 'Cargo';
+      document.getElementById('bookPassengerFields').style.display = isCargo ? 'none' : 'block';
+      document.getElementById('bookCargoFields').style.display = isCargo ? 'block' : 'none';
+      updateBookAmount();
+    }
+
+    function updateBookAmount() {
+      document.getElementById('bookAmountDue').textContent = api.bookings.calculateAmountDue(
+        bookTripSelect.value, bookType.value, bookPassCount.value,
+        bookCargoWeight.value, bookDiscount.value
+      ).toFixed(2);
+    }
+
+    async function openAddBook() {
+      const [trips, boats, routes, terminals] = await Promise.all([
+        api.trips.list(), api.boats.list(), api.routes.list(), api.terminals.list()
+      ]);
+
+      bookTripSelect.innerHTML = '<option value="">Select a trip</option>';
+      // Every upcoming trip of every boat is offered, whatever its status or
+      // remaining seats — the receptionist approves or rejects it on review.
+      const bookableTrips = trips.filter(t =>
+        t.trip_status !== 'Departed' &&
+        t.trip_status !== 'Arrived' &&
+        new Date(t.departure_time) > new Date()
+      );
+
+      // Every registered boat is listed; boats with nothing upcoming stay visible
+      // but disabled so the list reads as the full fleet.
+      boats.forEach(boat => {
+        const boatTrips = bookableTrips
+          .filter(t => t.boat_id === boat.id)
+          .sort((a, b) => new Date(a.departure_time) - new Date(b.departure_time));
+
+        if (boatTrips.length === 0) {
+          const option = document.createElement('option');
+          option.disabled = true;
+          option.textContent = `${boat.name} — No available schedule`;
+          bookTripSelect.appendChild(option);
+          return;
+        }
+
+        boatTrips.forEach(t => {
+          const route = routes.find(r => r.id === t.route_id);
+          const orig = route ? terminals.find(term => term.id === route.origin_terminal_id) : null;
+          const dest = route ? terminals.find(term => term.id === route.destination_terminal_id) : null;
+          const option = document.createElement('option');
+          option.value = t.id;
+          option.textContent = `${boat.name} - ${orig ? orig.name : 'Origin'} to ${dest ? dest.name : 'Dest'} (${new Date(t.departure_time).toLocaleString()})`;
+          bookTripSelect.appendChild(option);
+        });
+      });
+
+      addBookForm.reset();
+      // reset() restores default values but not the inline field visibility.
+      syncBookingFields();
+      bookFormError.textContent = '';
+      addBookDialog.open();
+    }
+
+    document.getElementById('addBookBtn').onclick = () => openAddBook().catch(err => ui.showToast(err.message, 'danger'));
+    document.getElementById('closeAddBookBtn').onclick = () => addBookDialog.close();
+    document.getElementById('cancelAddBookBtn').onclick = () => addBookDialog.close();
+    bookType.onchange = syncBookingFields;
+    bookTripSelect.onchange = updateBookAmount;
+    bookPassCount.oninput = updateBookAmount;
+    bookCargoWeight.oninput = updateBookAmount;
+    bookDiscount.onchange = updateBookAmount;
+
+    addBookForm.onsubmit = async (e) => {
+      e.preventDefault();
+      bookFormError.textContent = '';
+      if (!bookTripSelect.value) {
+        bookFormError.textContent = 'Please select a trip.';
+        return;
+      }
+      const submitBtn = addBookForm.querySelector('button[type="submit"]');
+      submitBtn.disabled = true;
+      try {
+        await api.bookings.create({
+          passenger_id: passenger.id,
+          trip_id: bookTripSelect.value,
+          booking_type: bookType.value,
+          passenger_count: bookPassCount.value,
+          cargo_weight_kg: bookCargoWeight.value,
+          discount_type: bookDiscount.value,
+          cargo_area_sqm: bookCargoArea.value,
+          cargo_crowding: bookCargoCrowding.value,
+          notes: bookNotes.value
+        });
+        addBookDialog.close();
+        ui.showToast('Booking submitted. The receptionist will review it.', 'success');
+        await loadBookings();
+      } catch (err) {
+        bookFormError.textContent = err.message;
+      } finally {
+        submitBtn.disabled = false;
+      }
+    };
 
     loadBookings();
     ui.setupSync(loadBookings, 5000);

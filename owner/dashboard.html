@@ -9,13 +9,13 @@
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
 </head>
-<body class="admin-layout">
+<body class="admin-layout owner-portal">
 
   <aside id="sidebarContainer"></aside>
 
   <div class="admin-main">
     <header class="admin-header">
-      <h2>Owner Dashboard</h2>
+      <h2>Dashboard</h2>
     </header>
 
     <div class="admin-content">
@@ -28,7 +28,7 @@
 
       <div class="card">
         <h3>Rejected Boats Requiring Attention</h3>
-        <div class="table-container" style="margin-top: 1rem;">
+        <div class="table-container table-scroll table-cards" style="margin-top: 1rem;">
           <table id="rejectedBoatsTable">
             <thead>
               <tr>
@@ -96,9 +96,9 @@
           const remarks = String(boat.remarks || '').trim();
           return `
           <tr>
-            <td><strong>${ui.escapeHtml(boat.name)}</strong></td>
-            <td>${remarks ? ui.escapeHtml(remarks) : '<span class="table-message">No remarks provided.</span>'}</td>
-            <td><a href="/owner/boat-details.html?id=${encodeURIComponent(boat.id)}" class="btn btn-sm btn-primary">Edit &amp; Resubmit</a></td>
+            <td data-label="Boat Name"><strong>${ui.escapeHtml(boat.name)}</strong></td>
+            <td data-label="Remarks">${remarks ? ui.escapeHtml(remarks) : '<span class="table-message">No remarks provided.</span>'}</td>
+            <td class="cell-action"><a href="/owner/boat-details.html?id=${encodeURIComponent(boat.id)}" class="btn btn-sm btn-primary">Edit &amp; Resubmit</a></td>
           </tr>
         `;
         }).join('');

@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
 </head>
-<body class="admin-layout">
+<body class="admin-layout owner-portal">
 
   <aside id="sidebarContainer"></aside>
 
@@ -42,7 +42,7 @@
           }
         </style>
       </div>
-      <div class="table-container">
+      <div class="table-container table-scroll table-cards">
         <table id="boatsTable">
           <thead>
             <tr>
@@ -61,7 +61,7 @@
 
       <!-- VIEW DETAILS MODAL (read-only quick view, no navigation) -->
       <div id="viewBoatModal" class="modal-backdrop">
-        <div class="modal" style="max-width: 640px;">
+        <div class="modal">
           <div class="modal-header">
             <h3 id="viewBoatModalTitle">Boat Details</h3>
             <button type="button" class="modal-close" id="closeViewModalBtn" aria-label="Close">&times;</button>
@@ -140,11 +140,11 @@
 
       tbody.innerHTML = filtered.map(boat => `
         <tr>
-          <td><strong>${ui.escapeHtml(boat.name)}</strong></td>
-          <td><span class="badge badge-neutral">${ui.escapeHtml(boat.boat_type)}</span></td>
-          <td>${boat.passenger_capacity} pax / ${boat.max_load_kg} kg</td>
-          <td><span class="badge badge-${String(boat.registration_status).toLowerCase()}">${ui.escapeHtml(boat.registration_status)}</span></td>
-          <td>
+          <td data-label="Name"><strong>${ui.escapeHtml(boat.name)}</strong></td>
+          <td data-label="Type"><span class="badge badge-neutral">${ui.escapeHtml(boat.boat_type)}</span></td>
+          <td data-label="Capacity">${boat.passenger_capacity} pax / ${boat.max_load_kg} kg</td>
+          <td data-label="Status"><span class="badge badge-${String(boat.registration_status).toLowerCase()}">${ui.escapeHtml(boat.registration_status)}</span></td>
+          <td class="cell-action">
             <div class="table-actions">
               <button type="button" class="btn btn-sm btn-outline" data-view-id="${boat.id}">View Details</button>
               ${boat.registration_status === 'Rejected'

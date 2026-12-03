@@ -19,6 +19,7 @@
       display: grid;
       grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
       min-height: 100vh;
+      min-height: 100dvh;
     }
 
     /* ---------- Brand panel ---------- */
@@ -226,10 +227,16 @@
     .password-toggle:hover { color: var(--primary); }
 
     @media (max-width: 960px) {
-      .auth-shell { grid-template-columns: 1fr; }
+      .auth-shell {
+        grid-template-columns: 1fr;
+        /* Header sizes to its content; the form area takes the rest so the
+           compact brand/tagline never spread apart on tall viewports. */
+        grid-template-rows: auto 1fr;
+      }
       .auth-aside {
         position: relative;
         height: auto;
+        justify-content: flex-start;
         gap: 1.25rem;
         padding: 1.75rem 1.5rem;
       }
@@ -240,7 +247,35 @@
       .auth-main { padding: 1.25rem 1.25rem 2.5rem; }
       .auth-top { justify-content: flex-start; }
       .auth-card { padding: 1.75rem 1.5rem; }
+      .back-link { min-height: 44px; }
+      .password-toggle {
+        right: 4px;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        justify-content: center;
+      }
     }
+
+    @media (max-width: 480px) {
+      .auth-aside { padding: 1.25rem; gap: 1rem; }
+      .aside-copy h1 { font-size: 1.35rem; }
+      .auth-main { padding: 0.75rem 1rem 2rem; }
+      .auth-card-wrap { padding: 0.75rem 0; }
+      .auth-card { padding: 1.5rem 1.25rem; }
+      .auth-tabs { margin-bottom: 1.25rem; }
+      .qr-actions .btn { width: 100%; }
+    }
+
+    .qr-actions {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+    #qrcodeDisplay { max-width: 100%; }
+    #qrcodeDisplay canvas,
+    #qrcodeDisplay img { max-width: 100%; height: auto; }
   </style>
 </head>
 <body class="auth-page">
@@ -307,7 +342,7 @@
             <div class="form-group">
               <label class="form-label" for="loginPassword">Password</label>
               <div class="password-wrapper">
-                <input type="password" id="loginPassword" class="form-control" required placeholder="••••••••" style="padding-right: 40px;">
+                <input type="password" id="loginPassword" class="form-control" required placeholder="••••••••" style="padding-right: 3rem;">
                 <button type="button" class="password-toggle" id="toggleLoginPass" title="Show/Hide Password">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
@@ -342,7 +377,7 @@
             <div class="form-group">
               <label class="form-label" for="signupPassword">Password (Min 8 chars, letter &amp; number)</label>
               <div class="password-wrapper">
-                <input type="password" id="signupPassword" class="form-control" required placeholder="••••••••" style="padding-right: 40px;">
+                <input type="password" id="signupPassword" class="form-control" required placeholder="••••••••" style="padding-right: 3rem;">
                 <button type="button" class="password-toggle" id="toggleSignupPass" title="Show/Hide Password">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
@@ -351,7 +386,7 @@
             <div class="form-group">
               <label class="form-label" for="signupConfirm">Confirm Password</label>
               <div class="password-wrapper">
-                <input type="password" id="signupConfirm" class="form-control" required placeholder="••••••••" style="padding-right: 40px;">
+                <input type="password" id="signupConfirm" class="form-control" required placeholder="••••••••" style="padding-right: 3rem;">
                 <button type="button" class="password-toggle" id="toggleConfirmPass" title="Show/Hide Password">
                   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
                 </button>
@@ -366,8 +401,8 @@
             <h3 style="color: var(--success); margin-bottom: 0.5rem;">Registration Successful!</h3>
             <p style="color: var(--text-muted); margin-bottom: 1.0rem;">Here is your permanent passenger QR code for boarding and ticketing at Binangonan Port.</p>
             <div id="qrcodeDisplay" style="display: inline-block; padding: 1rem; background: white; border: 1px solid var(--border); border-radius: var(--radius-md); margin-bottom: 1rem;"></div>
-            <div>
-              <button id="downloadQrBtn" class="btn btn-primary" style="margin-right: 0.5rem;">Download QR Code</button>
+            <div class="qr-actions">
+              <button id="downloadQrBtn" class="btn btn-primary">Download QR Code</button>
               <a href="/login.html" class="btn btn-outline">Proceed to Login</a>
             </div>
           </div>

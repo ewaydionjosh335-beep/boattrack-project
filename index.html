@@ -12,12 +12,98 @@
     .hero {
       background: linear-gradient(135deg, var(--primary-dark), var(--teal));
       color: white;
-      padding: 5rem 1rem;
+      padding: clamp(2.75rem, 9vw, 5rem) 1rem;
       text-align: center;
     }
-    .hero h1 { font-size: 2.75rem; color: white; margin-bottom: 1rem; font-weight: 700; }
-    .hero p { font-size: 1.25rem; max-width: 100%; margin: 0 auto; color: #e2e8f0; white-space: nowrap; overflow-x: auto; }
+    .hero h1 {
+      font-size: clamp(1.75rem, 8vw, 2.75rem);
+      line-height: 1.15;
+      color: white;
+      margin-bottom: 1rem;
+      font-weight: 700;
+    }
+    .hero p {
+      font-size: clamp(1rem, 4.5vw, 1.25rem);
+      max-width: 100%;
+      margin: 0 auto;
+      color: #e2e8f0;
+    }
     footer { background: var(--primary-dark); color: #adb5bd; padding: 3rem 1rem; text-align: center; margin-top: 4rem; }
+
+    /* Phones: compact one-row navbar down to 341px, stacked actions below. */
+    @media (max-width: 560px) {
+      .navbar { padding: 0.75rem 0; }
+      .navbar .container { flex-wrap: wrap; row-gap: 0.6rem; }
+      .navbar .nav-links { gap: 0.5rem; }
+      .navbar .nav-links .btn {
+        padding: 0.4rem 0.75rem;
+        font-size: 0.8rem;
+        white-space: nowrap;
+      }
+      .nav-cta-prefix { display: none; }
+    }
+    @media (max-width: 340px) {
+      .navbar .nav-links { width: 100%; }
+      .navbar .nav-links .btn { flex: 1; }
+    }
+
+    /* Phones: schedule rows collapse into stacked label/value cards
+       (labels come from td[data-label]) instead of a scrolling 8-column table. */
+    @media (max-width: 640px) {
+      .table-container.schedule-cards {
+        background: transparent;
+        border: 0;
+        overflow: visible;
+      }
+      .table-container.schedule-cards table { min-width: 0; }
+      .table-container.schedule-cards thead { display: none; }
+      .table-container.schedule-cards tbody,
+      .table-container.schedule-cards tr,
+      .table-container.schedule-cards td { display: block; }
+      .table-container.schedule-cards tr {
+        background: var(--bg-card);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-md);
+        box-shadow: var(--shadow-sm);
+        padding: 0.25rem 1rem;
+        margin-bottom: 0.75rem;
+      }
+      .table-container.schedule-cards tr:last-child { margin-bottom: 0; }
+      .table-container.schedule-cards td {
+        display: flex;
+        justify-content: space-between;
+        align-items: baseline;
+        gap: 1rem;
+        padding: 0.5rem 0;
+        border-bottom: 1px dashed var(--border);
+        text-align: right;
+        white-space: normal;
+        overflow-wrap: break-word;
+      }
+      .table-container.schedule-cards td:last-child { border-bottom: 0; }
+      .table-container.schedule-cards td[data-label]::before {
+        content: attr(data-label);
+        flex-shrink: 0;
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.5px;
+        text-transform: uppercase;
+        color: var(--text-muted);
+        text-align: left;
+      }
+      .table-container.schedule-cards td.table-message {
+        display: block;
+        text-align: center;
+        border-bottom: 0;
+      }
+      /* Undo the shared .table-scroll pinned last column inside card layout. */
+      .table-container.schedule-cards td:last-child,
+      .table-container.schedule-cards th:last-child {
+        position: static;
+        box-shadow: none;
+        background: transparent;
+      }
+    }
     footer p { margin-bottom: 0.5rem; }
   </style>
 </head>
@@ -35,7 +121,7 @@
         </span>
       </a>
       <div class="nav-links">
-        <a href="/login.html?tab=signup" class="btn btn-outline">Passenger Sign Up</a>
+        <a href="/login.html?tab=signup" class="btn btn-outline"><span class="nav-cta-prefix">Passenger </span>Sign Up</a>
         <a href="/login.html" class="btn btn-primary">Login</a>
       </div>
     </div>
@@ -50,7 +136,7 @@
 
   <main class="container" style="padding-top: 2.5rem; padding-bottom: 4rem;">
     <div class="card" style="margin-bottom: 2rem;">
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.25rem;">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 1.25rem;">
         <div class="form-group" style="margin-bottom: 0;">
           <label class="form-label">Search Vessel / Destination</label>
           <input type="text" id="searchInput" class="form-control" placeholder="Search...">
@@ -64,7 +150,7 @@
       </div>
     </div>
 
-    <div class="table-container">
+    <div class="table-container table-scroll schedule-cards">
       <table>
         <thead>
           <tr>
@@ -170,14 +256,14 @@
 
         return `
           <tr>
-            <td><strong>${depTime}</strong></td>
-            <td><strong>${boat.name}</strong></td>
-            <td><span class="badge" style="background:#e2e8f0; color:#334155;">${boat.boat_type}</span></td>
-            <td>${origin ? origin.name : 'Origin'} → <strong>${dest ? dest.name : 'Dest'}</strong></td>
-            <td>${etaTime}</td>
-            <td>₱${route.fare.toFixed(2)}</td>
-            <td>${dest ? dest.coast_guard_personnel : 'PCG Personnel'}</td>
-            <td><span class="badge badge-${trip.trip_status.toLowerCase()}">${trip.trip_status}</span></td>
+            <td data-label="Time"><strong>${depTime}</strong></td>
+            <td data-label="Vessel"><strong>${boat.name}</strong></td>
+            <td data-label="Type"><span class="badge" style="background:#e2e8f0; color:#334155;">${boat.boat_type}</span></td>
+            <td data-label="Route">${origin ? origin.name : 'Origin'} → <strong>${dest ? dest.name : 'Dest'}</strong></td>
+            <td data-label="ETA">${etaTime}</td>
+            <td data-label="Fare">₱${route.fare.toFixed(2)}</td>
+            <td data-label="Coast Guard">${dest ? dest.coast_guard_personnel : 'PCG Personnel'}</td>
+            <td data-label="Status"><span class="badge badge-${trip.trip_status.toLowerCase()}">${trip.trip_status}</span></td>
           </tr>
         `;
       }).join('');

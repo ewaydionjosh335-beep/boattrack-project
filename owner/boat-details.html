@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
 </head>
-<body class="admin-layout">
+<body class="admin-layout owner-portal">
 
   <aside id="sidebarContainer"></aside>
 
@@ -31,7 +31,7 @@
           <h3 style="margin: 0;">Submitted Documents</h3>
           <button type="button" class="btn btn-sm btn-primary" id="openUploadDocBtn" style="display: none;">+ Upload Document</button>
         </div>
-        <div class="table-container" style="margin-top: 1rem;">
+        <div class="table-container table-scroll table-cards" style="margin-top: 1rem;">
           <table>
             <thead>
               <tr>
@@ -50,7 +50,7 @@
 
       <div class="card" style="margin-top: 1.5rem;">
         <h3>Assigned Crew Members</h3>
-        <div class="table-container" style="margin-top: 1rem;">
+        <div class="table-container table-scroll table-cards" style="margin-top: 1rem;">
           <table>
             <thead>
               <tr>
@@ -382,11 +382,11 @@
           const dateStr = docDate ? ui.formatDisplayDate(docDate) : 'N/A';
           return `
             <tr>
-              <td><strong>${ui.escapeHtml(d.file_name)}</strong></td>
-              <td><span class="badge badge-neutral">${ui.escapeHtml(d.doc_type || 'Other')}</span></td>
-              <td>${ui.escapeHtml(dateStr)}</td>
+              <td data-label="Document Name"><strong>${ui.escapeHtml(d.file_name)}</strong></td>
+              <td data-label="Type"><span class="badge badge-neutral">${ui.escapeHtml(d.doc_type || 'Other')}</span></td>
+              <td data-label="Submitted Date">${ui.escapeHtml(dateStr)}</td>
               ${canEditDocs ? `
-                <td>
+                <td class="cell-action">
                   <div class="table-actions">
                     <button type="button" class="btn btn-sm btn-outline" style="color: var(--danger); border-color: var(--danger);"
                       data-delete-doc-id="${d.id}" data-doc-name="${ui.escapeHtml(d.file_name)}">Delete</button>
@@ -405,10 +405,10 @@
       } else {
         crewTableBody.innerHTML = boatCrew.map(c => `
           <tr>
-            <td><strong>${ui.escapeHtml(c.full_name)}</strong></td>
-            <td>${ui.escapeHtml(c.role)}</td>
-            <td><span class="badge ${c.status === 'Active' ? 'badge-active' : 'badge-suspended'}">${ui.escapeHtml(c.status)}</span></td>
-            <td>${ui.formatDisplayDate(c.created_at)}</td>
+            <td data-label="Crew Name"><strong>${ui.escapeHtml(c.full_name)}</strong></td>
+            <td data-label="Role">${ui.escapeHtml(c.role)}</td>
+            <td data-label="Status"><span class="badge ${c.status === 'Active' ? 'badge-active' : 'badge-suspended'}">${ui.escapeHtml(c.status)}</span></td>
+            <td data-label="Assigned Date">${ui.formatDisplayDate(c.created_at)}</td>
           </tr>
         `).join('');
       }

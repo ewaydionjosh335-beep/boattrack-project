@@ -1819,7 +1819,11 @@ export const api = {
       const trips = api._get('trips') || [];
       const trip = trips.find(t => t.id === data.trip_id);
       if (!trip) throw new Error('Trip not found.');
-      if (trip.trip_status !== 'Scheduled') throw new Error('Trip is not available for booking.');
+      // Held and full trips still go to the receptionist, who approves or rejects
+      // them on review. Only a trip that has already sailed is blocked outright.
+      if (trip.trip_status === 'Departed' || trip.trip_status === 'Arrived') {
+        throw new Error('Trip is no longer available for booking.');
+      }
       if (new Date(trip.departure_time) < new Date()) throw new Error('Cannot book past trips.');
       const routes = api._get('routes') || [];
       if (!routes.some(r => r.id === trip.route_id)) {

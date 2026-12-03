@@ -220,6 +220,7 @@
   height: 44px;
   padding: 0;
   margin-right: 0.75rem;
+  flex-shrink: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
   background: white;
@@ -278,6 +279,16 @@
   top: 0;
   z-index: 100;
 }
+/* Portal header titles share one look across passenger, crew, owner and
+   operator (matches the inline style the passenger/crew pages use). */
+.passenger-portal .admin-header h2,
+.crew-portal .admin-header h2,
+.owner-portal .admin-header h2,
+.operator-portal .admin-header h2 {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: var(--primary);
+}
 .admin-content {
   padding: 2rem;
   flex: 1;
@@ -321,6 +332,23 @@
     position: fixed;
     width: 100%;
     height: 100%;
+  }
+  /* Crew, owner & operator page titles stay on one line beside the hamburger
+     instead of dropping under it: shrink with the viewport, then ellipsize as
+     a last resort. */
+  .crew-portal .admin-header,
+  .owner-portal .admin-header,
+  .operator-portal .admin-header {
+    flex-wrap: nowrap;
+  }
+  .crew-portal .admin-header h2,
+  .owner-portal .admin-header h2,
+  .operator-portal .admin-header h2 {
+    flex: 0 1 auto;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 }
 

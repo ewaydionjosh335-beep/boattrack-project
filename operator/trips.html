@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
 </head>
-<body class="admin-layout">
+<body class="admin-layout operator-portal">
 
   <aside id="sidebarContainer"></aside>
 
@@ -19,7 +19,7 @@
     </header>
 
     <div class="admin-content">
-      <div class="table-container">
+      <div class="table-container table-scroll table-cards">
         <table>
           <thead>
             <tr>
@@ -82,14 +82,16 @@
 
           return `
             <tr>
-              <td><strong>${ui.escapeHtml(boat.name)}</strong></td>
-              <td>${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)}</td>
-              <td>${ui.escapeHtml(depText)}</td>
-              <td>
-                <span class="badge ${statusClass}">${ui.escapeHtml(rawStatus)}</span>
-                ${t.trip_status === 'Held' && t.held_reason ? `<br><span style="font-size: 0.75rem; color: var(--danger);">Reason: ${ui.escapeHtml(t.held_reason)}</span>` : ''}
+              <td data-label="Boat"><strong>${ui.escapeHtml(boat.name)}</strong></td>
+              <td data-label="Route">${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)}</td>
+              <td data-label="Departure">${ui.escapeHtml(depText)}</td>
+              <td data-label="Status">
+                <div>
+                  <span class="badge ${statusClass}">${ui.escapeHtml(rawStatus)}</span>
+                  ${t.trip_status === 'Held' && t.held_reason ? `<div style="font-size: 0.75rem; color: var(--danger); margin-top: 0.25rem;">Reason: ${ui.escapeHtml(t.held_reason)}</div>` : ''}
+                </div>
               </td>
-              <td>${crew.length > 0 ? crew.map(c => ui.escapeHtml(c.full_name)).join(', ') : '<span style="color:var(--text-muted);">No crew assigned</span>'}</td>
+              <td data-label="Crew">${crew.length > 0 ? crew.map(c => ui.escapeHtml(c.full_name)).join(', ') : '<span style="color:var(--text-muted);">No crew assigned</span>'}</td>
             </tr>
           `;
         }).join('');

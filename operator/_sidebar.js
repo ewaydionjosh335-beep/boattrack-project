@@ -69,6 +69,7 @@ export const OperatorSidebar = {
 
     const toggle = document.createElement('button');
     toggle.type = 'button';
+    toggle.id = 'sidebarToggle';
     toggle.className = 'sidebar-toggle';
     toggle.setAttribute('aria-label', 'Open navigation menu');
     toggle.setAttribute('aria-expanded', 'false');
@@ -76,6 +77,7 @@ export const OperatorSidebar = {
     header.prepend(toggle);
 
     const backdrop = document.createElement('div');
+    backdrop.id = 'sidebarBackdrop';
     backdrop.className = 'sidebar-backdrop';
     document.body.appendChild(backdrop);
 
@@ -84,6 +86,7 @@ export const OperatorSidebar = {
       backdrop.classList.toggle('open', open);
       toggle.setAttribute('aria-expanded', String(open));
       toggle.setAttribute('aria-label', open ? 'Close navigation menu' : 'Open navigation menu');
+      document.body.classList.toggle('sidebar-open', open);
     };
 
     toggle.onclick = () => setOpen(!sidebar.classList.contains('open'));

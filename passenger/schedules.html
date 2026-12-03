@@ -75,11 +75,10 @@
               <th>Fare</th>
               <th>Seats Remaining</th>
               <th>Status</th>
-              <th>Action</th>
             </tr>
           </thead>
           <tbody id="tripsTableBody">
-            <tr><td colspan="7" class="table-message">Loading trips...</td></tr>
+            <tr><td colspan="6" class="table-message">Loading trips...</td></tr>
           </tbody>
         </table>
       </div>
@@ -119,7 +118,7 @@
       });
 
       if (filteredTrips.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="table-message">No schedules found.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" class="table-message">No schedules found.</td></tr>';
         return;
       }
 
@@ -132,8 +131,6 @@
         const bookedCount = loadService.bookedPax(manifests, bookings, t.id);
         const seatsRemaining = (boat ? boat.passenger_capacity : 0) - bookedCount;
 
-        const bookBtn = t.trip_status === 'Scheduled' ? `<button class="btn btn-primary btn-sm" onclick="window.location.href='/passenger/book-trip.html?trip_id=${t.id}'">Book this trip</button>` : '<span class="badge badge-neutral">Unavailable</span>';
-
         return `
           <tr>
             <td data-label="Vessel">${boat ? boat.name : 'Vessel'} (${boat ? boat.boat_type : 'N/A'})</td>
@@ -142,7 +139,6 @@
             <td data-label="Fare">₱${route ? parseFloat(route.fare).toFixed(2) : '100.00'}</td>
             <td data-label="Seats">${seatsRemaining > 0 ? seatsRemaining : 'Full'}</td>
             <td data-label="Status"><span class="badge badge-${t.trip_status.toLowerCase()}">${t.trip_status}</span></td>
-            <td class="cell-action">${bookBtn}</td>
           </tr>
         `;
       }).join('');

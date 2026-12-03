@@ -9,17 +9,20 @@
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .admin-layout { display: flex; min-height: 100vh; }
+    .admin-layout { display: flex; min-height: 100vh; min-height: 100dvh; }
+    /* Filters sit side by side and stay short; they only wrap on very narrow phones. */
+    .filter-row { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+    .filter-row .form-group { flex: 1 1 110px; max-width: 220px; min-width: 0; margin-bottom: 0; }
   </style>
 </head>
-<body class="admin-layout">
+<body class="admin-layout crew-portal">
 
   <!-- Desktop Sidebar -->
   <aside class="admin-sidebar">
     <div class="sidebar-header">
       <span class="sidebar-brand">
         <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
-        <span class="sidebar-brand-text">Crew Portal</span>
+        <span class="sidebar-brand-text">Crew</span>
       </span>
     </div>
     <nav class="sidebar-menu" aria-label="Crew">
@@ -39,15 +42,14 @@
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/></svg>
       </button>
       <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">My Vessel Trips</h2>
-      <span id="boatNameHeader" style="font-weight: 600; font-size: 0.9rem; color: var(--text-muted);"></span>
     </header>
 
     <div class="admin-content">
       <!-- FILTERS -->
       <div class="card" style="margin-bottom: 1.5rem;">
-        <div class="form-row">
-          <div class="form-group" style="margin-bottom: 0;">
-            <label class="form-label" for="statusFilter">Status Filter</label>
+        <div class="filter-row">
+          <div class="form-group">
+            <label class="form-label" for="statusFilter">Status</label>
             <select id="statusFilter" class="form-control">
               <option value="">All Statuses</option>
               <option value="Scheduled">Scheduled</option>
@@ -57,8 +59,8 @@
               <option value="Cancelled">Cancelled</option>
             </select>
           </div>
-          <div class="form-group" style="margin-bottom: 0;">
-            <label class="form-label" for="dateFilter">Date Filter</label>
+          <div class="form-group">
+            <label class="form-label" for="dateFilter">Date</label>
             <input type="date" id="dateFilter" class="form-control">
           </div>
         </div>
@@ -66,8 +68,9 @@
 
       <!-- TRIPS TABLE -->
       <div class="card">
-        <h3 style="margin-bottom: 1rem;">Assigned Vessel Trips</h3>
-        <div class="table-container">
+        <h3 style="margin-bottom: 0.25rem;">Assigned Vessel Trips</h3>
+        <p style="margin-bottom: 1rem; font-size: 0.9rem; color: var(--text-muted);">Vessel: <strong id="boatNameHeader"></strong></p>
+        <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
@@ -90,29 +93,6 @@
   <!-- Sidebar backdrop for mobile drawer -->
   <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
 
-  <!-- Mobile bottom tab bar -->
-  <nav class="bottom-tab-bar" aria-label="Crew portal navigation">
-    <a href="/crew/dashboard.html">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></svg>
-      Dashboard
-    </a>
-    <a href="/crew/my-trips.html" class="active" aria-current="page">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/></svg>
-      My Trips
-    </a>
-    <a href="/crew/inspections.html">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-      Inspections
-    </a>
-    <a href="/crew/sos.html">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
-      SOS
-    </a>
-    <a href="/crew/profile.html">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
-      Profile
-    </a>
-  </nav>
 
   <script type="module">
     import { api } from '/js/api.js';
@@ -178,11 +158,11 @@
 
         return `
           <tr>
-            <td>${ui.escapeHtml(origin)} → <strong>${ui.escapeHtml(dest)}</strong></td>
-            <td>${timeStr}</td>
-            <td>${t.required_passengers || 0} passengers</td>
-            <td><span class="badge badge-${t.trip_status.toLowerCase()}">${ui.escapeHtml(t.trip_status)}</span>${t.trip_status === 'Held' && t.held_reason ? `<br><span style="font-size: 0.75rem; color: var(--danger);">Reason: ${ui.escapeHtml(t.held_reason)}</span>` : ''}</td>
-            <td>
+            <td data-label="Route"><div>${ui.escapeHtml(origin)} → <strong>${ui.escapeHtml(dest)}</strong></div></td>
+            <td data-label="Departure">${timeStr}</td>
+            <td data-label="Required Pax">${t.required_passengers || 0} passengers</td>
+            <td data-label="Status"><div><span class="badge badge-${t.trip_status.toLowerCase()}">${ui.escapeHtml(t.trip_status)}</span>${t.trip_status === 'Held' && t.held_reason ? `<div style="font-size: 0.75rem; color: var(--danger); margin-top: 0.25rem;">Reason: ${ui.escapeHtml(t.held_reason)}</div>` : ''}</div></td>
+            <td class="cell-action">
               <div class="table-actions">
                 <a href="/crew/passenger-list.html?trip_id=${t.id}" class="btn btn-outline btn-sm">Manifest</a>
                 <a href="/crew/inspections.html?trip_id=${t.id}" class="btn btn-outline btn-sm">Inspect</a>

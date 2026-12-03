@@ -232,6 +232,9 @@
           <h4 style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.25rem;">Trip & Vessel</h4>
           <div style="font-size: 1.05rem; font-weight: 600;">${boat.name || 'Vessel'}</div>
           <div style="font-size: 0.9rem; color: var(--text-muted);">Departure: ${trip.departure_time ? new Date(trip.departure_time).toLocaleString() : 'N/A'}</div>
+          <div style="font-size: 0.9rem; color: ${trip.trip_status === 'Held' ? 'var(--danger)' : 'var(--text-muted)'}; font-weight: ${trip.trip_status === 'Held' ? 600 : 400};">
+            Trip status: ${trip.trip_status || 'N/A'}${trip.held_reason ? ' — ' + trip.held_reason : ''}
+          </div>
         </div>
 
         <div style="margin-bottom: 1.25rem; background: #f8fafc; padding: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border);">
