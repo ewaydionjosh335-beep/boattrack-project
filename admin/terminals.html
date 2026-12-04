@@ -10,51 +10,6 @@
     <link rel="stylesheet" href="/css/layout.css" />
     <style>
       /* Page-scoped mobile fixes (terminals only). Desktop untouched. */
-      @media (max-width: 600px) {
-        /* Both tables -> cards: main terminal table + nested boats table. */
-        #terminalsTableBody,
-        #terminalsTableBody tr,
-        #terminalsTableBody td,
-        #boatsModal #boatsTableBody,
-        #boatsModal #boatsTableBody tr,
-        #boatsModal #boatsTableBody td,
-        table thead {
-          display: block;
-        }
-        table thead {
-          display: none;
-        }
-        #terminalsTableBody tr,
-        #boatsModal #boatsTableBody tr {
-          border: 1px solid var(--border);
-          border-radius: var(--radius-md);
-          margin-bottom: 1rem;
-          overflow: hidden;
-          background: var(--bg-card);
-        }
-        #terminalsTableBody td,
-        #boatsModal #boatsTableBody td {
-          border: none;
-          border-bottom: 1px solid var(--border);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          padding: 0.75rem 1rem;
-          font-size: 0.95rem;
-        }
-        #terminalsTableBody td:last-child,
-        #boatsModal #boatsTableBody td:last-child {
-          border-bottom: none;
-        }
-        #terminalsTableBody td::before,
-        #boatsModal #boatsTableBody td::before {
-          content: attr(data-label);
-          font-weight: 600;
-          color: var(--text-muted);
-          width: 42%;
-        }
-      }
-
       @media (pointer: coarse) {
         /* 44px touch targets */
         .modal-close {
@@ -84,21 +39,21 @@
       }
     </style>
   </head>
-  <body class="admin-layout">
+  <body class="admin-layout admin-portal">
     <!-- SIDEBAR -->
     <div id="sidebarContainer"></div>
 
     <!-- MAIN -->
     <div class="admin-main">
       <header class="admin-header">
-        <h2>Terminal Stations & Coast Guard Assignment</h2>
+        <h2>Terminal Stations</h2>
         <button id="openAddModalBtn" class="btn btn-primary">
           Add New Terminal
         </button>
       </header>
 
       <div class="admin-content">
-        <div class="table-container">
+        <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
@@ -216,7 +171,7 @@
         </div>
         <div class="modal-body">
           <input type="hidden" id="boatsTermId" />
-          <div class="table-container">
+          <div class="table-container table-scroll table-cards">
             <table>
               <thead>
                 <tr>
@@ -305,7 +260,7 @@ const session = await initAdminPage({ activePage: "terminals" });
               <td data-label="Location">${ui.escapeHtml(t.location)}</td>
               <td data-label="Assigned Coast Guard Personnel"><span class="badge badge-neutral">${ui.escapeHtml(t.coast_guard_personnel)}</span></td>
               <td data-label="Assigned Boats"><span class="badge badge-info">${t.assignedBoats?.length || 0} boat(s)</span></td>
-                <td data-label="Actions">
+                <td class="cell-action">
                   <div class="table-actions">
                     <button class="btn btn-outline btn-sm" data-action="edit" data-id="${t.id}">Edit</button>
                     <button class="btn btn-outline btn-sm" data-action="boats" data-id="${t.id}">Manage Boats</button>
@@ -475,7 +430,7 @@ const session = await initAdminPage({ activePage: "terminals" });
             <td data-label="Type">${ui.escapeHtml(b.boat_type)}</td>
             <td data-label="Status"><span class="badge ${b.boat_status === "Active" ? "badge-active" : "badge-suspended"}">${ui.escapeHtml(b.boat_status)}</span></td>
             <td data-label="Assigned">${isAssigned ? '<span class="badge badge-info">Yes</span>' : '<span class="badge badge-neutral">No</span>'}</td>
-            <td data-label="Actions">
+            <td class="cell-action">
               <div class="table-actions">
                 ${
                   isAssigned

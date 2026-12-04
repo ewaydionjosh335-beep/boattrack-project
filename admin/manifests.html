@@ -10,51 +10,6 @@
     <link rel="stylesheet" href="/css/layout.css" />
     <style>
       /* Page-scoped mobile fixes (manifests only). Desktop untouched. */
-      @media (max-width: 600px) {
-        /* Both tables -> cards. */
-        #manifestTableBody,
-        #manifestTableBody tr,
-        #manifestTableBody td,
-        #cargoTableBody,
-        #cargoTableBody tr,
-        #cargoTableBody td,
-        table thead {
-          display: block;
-        }
-        table thead {
-          display: none;
-        }
-        #manifestTableBody tr,
-        #cargoTableBody tr {
-          border: 1px solid var(--border);
-          border-radius: var(--radius-md);
-          margin-bottom: 1rem;
-          overflow: hidden;
-          background: var(--bg-card);
-        }
-        #manifestTableBody td,
-        #cargoTableBody td {
-          border: none;
-          border-bottom: 1px solid var(--border);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          padding: 0.75rem 1rem;
-          font-size: 0.95rem;
-        }
-        #manifestTableBody td:last-child,
-        #cargoTableBody td:last-child {
-          border-bottom: none;
-        }
-        #manifestTableBody td::before,
-        #cargoTableBody td::before {
-          content: attr(data-label);
-          font-weight: 600;
-          color: var(--text-muted);
-          width: 42%;
-        }
-      }
-
       @media (pointer: coarse) {
         /* 44px touch targets (Print / Export buttons) */
         .btn {
@@ -163,14 +118,14 @@
       }
     </style>
   </head>
-  <body class="admin-layout">
+  <body class="admin-layout admin-portal">
     <!-- SIDEBAR -->
     <div id="sidebarContainer"></div>
 
     <!-- MAIN -->
     <div class="admin-main">
       <header class="admin-header">
-        <h2>Passenger Manifests & Weight Load Monitor</h2>
+        <h2>Passenger Manifests</h2>
         <div class="page-header-actions">
           <button id="printBtn" class="btn btn-outline">
             Print Manifest
@@ -225,7 +180,7 @@
             <div id="loadBreakdown" class="load-breakdown"></div>
           </div>
 
-          <div class="table-container">
+          <div class="table-container table-scroll table-cards">
             <table>
               <thead>
                 <tr>
@@ -249,7 +204,7 @@
 
           <div id="cargoSection" class="cargo-section hidden">
             <h3 style="margin-bottom: 0.75rem">Approved Cargo</h3>
-            <div class="table-container">
+            <div class="table-container table-scroll table-cards">
               <table>
                 <thead>
                   <tr>

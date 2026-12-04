@@ -10,44 +10,6 @@
     <link rel="stylesheet" href="/css/layout.css" />
     <style>
       /* Page-scoped mobile fixes (crew-verification only). Desktop untouched. */
-      @media (max-width: 600px) {
-        /* Table -> cards: a 6-column table is unreadable at 320px. */
-        #crewAppTableBody,
-        #crewAppTableBody tr,
-        #crewAppTableBody td,
-        table thead {
-          display: block;
-        }
-        table thead {
-          display: none;
-        }
-        #crewAppTableBody tr {
-          border: 1px solid var(--border);
-          border-radius: var(--radius-md);
-          margin-bottom: 1rem;
-          overflow: hidden;
-          background: var(--bg-card);
-        }
-        #crewAppTableBody td {
-          border: none;
-          border-bottom: 1px solid var(--border);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          padding: 0.75rem 1rem;
-          font-size: 0.95rem;
-        }
-        #crewAppTableBody td:last-child {
-          border-bottom: none;
-        }
-        #crewAppTableBody td::before {
-          content: attr(data-label);
-          font-weight: 600;
-          color: var(--text-muted);
-          width: 42%;
-        }
-      }
-
       @media (pointer: coarse) {
         /* 44px touch targets */
         .modal-close {
@@ -77,14 +39,14 @@
       }
     </style>
   </head>
-  <body class="admin-layout">
+  <body class="admin-layout admin-portal">
     <!-- SIDEBAR -->
     <div id="sidebarContainer"></div>
 
     <!-- MAIN -->
     <div class="admin-main">
       <header class="admin-header">
-        <h2>Crew Verification & Account Provisioning</h2>
+        <h2>Crew Verification</h2>
         <div class="header-filters">
           <input
             type="text"
@@ -104,7 +66,7 @@
       </header>
 
       <div class="admin-content">
-        <div class="table-container">
+        <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
@@ -332,7 +294,7 @@
               <td data-label="Boat">${ui.escapeHtml(boat.name)}</td>
               <td data-label="Stage"><span class="badge ${STAGE_BADGE[a.stage] || "badge-pending"}">${ui.escapeHtml(a.stage)}</span></td>
               <td data-label="Submitted Date">${formatDisplayDate(a.created_at)}</td>
-              <td data-label="Actions">
+              <td class="cell-action">
                 <div class="table-actions">
                   ${
                     canVerify

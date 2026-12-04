@@ -29,17 +29,9 @@
       border-left: 4px solid var(--teal);
       background-color: rgba(0, 119, 182, 0.02);
     }
-    /* Keep "Mark All as Read" beside the title on narrow phones. */
-    @media (max-width: 400px) {
-      #markAllReadBtn {
-        font-size: 0.75rem;
-        padding-left: 0.6rem;
-        padding-right: 0.6rem;
-      }
-    }
   </style>
 </head>
-<body class="admin-layout">
+<body class="admin-layout passenger-portal">
 
   <!-- Desktop Sidebar -->
   <aside class="admin-sidebar">
@@ -70,7 +62,7 @@
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
       </button>
       <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">Notifications</h2>
-      <button id="markAllReadBtn" class="btn btn-outline btn-sm" style="margin-left: auto;">Mark All as Read</button>
+      <button id="markAllReadBtn" class="btn btn-outline">Mark All as Read</button>
     </header>
 
     <div class="admin-content">

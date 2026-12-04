@@ -75,7 +75,7 @@
     }
   </style>
 </head>
-<body class="admin-layout">
+<body class="admin-layout receptionist-portal">
 
   <!-- SIDEBAR -->
   <div id="sidebarContainer"></div>
@@ -83,7 +83,7 @@
   <!-- MAIN -->
   <div class="admin-main">
     <header class="admin-header">
-      <h2>Walk-in Payments & Crew Remittance</h2>
+      <h2>Walk-in Payments</h2>
       <button id="exportCsvBtn" class="btn btn-primary">Export CSV</button>
     </header>
 
@@ -101,7 +101,7 @@
       <!-- VESSEL REMITTANCE QUEUE -->
       <div class="card" style="margin-bottom: 2rem;">
         <h3 style="margin-bottom: 1rem;">Unremitted Payments Grouped by Vessel</h3>
-        <div class="table-container">
+        <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
@@ -122,7 +122,7 @@
       <!-- REMITTANCE HISTORY -->
       <div class="card">
         <h3 style="margin-bottom: 1rem;">Remittance History</h3>
-        <div class="table-container">
+        <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
@@ -255,11 +255,11 @@
           const boat = boats.find(b => b.id === boatId) || { name: 'Unknown Vessel' };
           return `
             <tr>
-              <td><strong>${boat.name}</strong></td>
-              <td>₱${data.cash.toFixed(2)}</td>
-              <td>₱${data.gcash.toFixed(2)}</td>
-              <td><strong style="color: var(--warning);">₱${data.total.toFixed(2)}</strong></td>
-              <td>
+              <td data-label="Vessel"><strong>${boat.name}</strong></td>
+              <td data-label="Cash">₱${data.cash.toFixed(2)}</td>
+              <td data-label="GCash">₱${data.gcash.toFixed(2)}</td>
+              <td data-label="Unremitted"><strong style="color: var(--warning);">₱${data.total.toFixed(2)}</strong></td>
+              <td class="cell-action">
                 <button class="btn btn-primary btn-sm remit-action-btn" data-boat-id="${boatId}" data-boat-name="${boat.name}" data-total="${data.total}">
                   Remit to Crew
                 </button>
@@ -302,12 +302,12 @@
           const timeStr = r.remitted_at ? new Date(r.remitted_at).toLocaleString() : '';
           return `
             <tr>
-              <td>${r.date}</td>
-              <td><strong>${boat.name}</strong></td>
-              <td>₱${(r.total_amount || 0).toFixed(2)}</td>
-              <td>${crew.full_name}</td>
-              <td>${timeStr}</td>
-              <td>
+              <td data-label="Date">${r.date}</td>
+              <td data-label="Vessel"><strong>${boat.name}</strong></td>
+              <td data-label="Amount">₱${(r.total_amount || 0).toFixed(2)}</td>
+              <td data-label="Received By">${crew.full_name}</td>
+              <td data-label="Recorded">${timeStr}</td>
+              <td class="cell-action">
                 <button class="btn btn-outline btn-sm view-slip-btn" data-rem-id="${r.id}">View Slip</button>
               </td>
             </tr>

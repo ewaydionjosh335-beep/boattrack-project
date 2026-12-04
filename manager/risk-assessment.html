@@ -16,21 +16,19 @@
     }
 
     @media (max-width: 480px) {
-      .admin-header { padding: 0.75rem 1rem; }
       .admin-content { padding: 1rem; }
       .card { padding: 1rem; }
       .risk-trip-card { padding: 1rem; }
-      th, td { padding: 0.5rem 0.75rem; font-size: 0.85rem; }
     }
   </style>
 </head>
-<body class="admin-layout">
+<body class="admin-layout manager-portal">
 
   <aside id="sidebarContainer"></aside>
 
   <div class="admin-main">
     <header class="admin-header">
-      <h2>Risk Assessment & AI Risk Scan</h2>
+      <h2>Risk Assessment</h2>
     </header>
 
     <div class="admin-content">
@@ -41,7 +39,7 @@
       <div class="card" style="margin-top: 1.5rem;">
         <h3>Recent Risk Scans</h3>
         <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Audit trail of the last 10 scans, including trips that were later held or departed.</p>
-        <div class="table-container">
+        <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
@@ -288,11 +286,11 @@
 
           return `
             <tr>
-              <td>${new Date(scan.scanned_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</td>
-              <td><strong>${esc(boat.name)}</strong></td>
-              <td>${esc(origin)} &rarr; ${esc(dest)}</td>
-              <td><span class="badge" style="background: ${badgeColor}; color: white; padding: 0.3rem 0.75rem; font-size: 0.8rem;">${esc(scan.classification)}</span></td>
-              <td>${esc(scan.scanned_by || '-')}</td>
+              <td data-label="Scanned At">${new Date(scan.scanned_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</td>
+              <td data-label="Vessel"><strong>${esc(boat.name)}</strong></td>
+              <td data-label="Trip Route">${esc(origin)} &rarr; ${esc(dest)}</td>
+              <td data-label="Result"><span class="badge" style="background: ${badgeColor}; color: white; padding: 0.3rem 0.75rem; font-size: 0.8rem;">${esc(scan.classification)}</span></td>
+              <td data-label="Scanned By">${esc(scan.scanned_by || '-')}</td>
             </tr>
           `;
         }).join('');

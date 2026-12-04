@@ -17,8 +17,9 @@
         .map-container { height: clamp(240px, 70dvh, 450px); }
         .vessel-list-panel { max-height: clamp(240px, 70dvh, 450px); }
       }
-      /* Touch devices: 44px minimum tap targets. Desktop rendering unchanged. */
-      @media (pointer: coarse) {
+      /* Small screens (hamburger range): 44px minimum tap targets for the
+         map controls. Desktop rendering unchanged. */
+      @media (max-width: 992px) {
         .map-card-header .btn { min-height: 44px; }
         /* Invisible hit-area padding: inline link, so visual size is unchanged. */
         #vesselMap .leaflet-control-attribution a {
@@ -35,14 +36,14 @@
       }
     </style>
   </head>
-  <body class="admin-layout">
+  <body class="admin-layout admin-portal">
     <!-- SIDEBAR -->
     <div id="sidebarContainer"></div>
 
     <!-- MAIN -->
     <div class="admin-main">
       <header class="admin-header">
-        <h2>Dashboard & Vessel Tracking</h2>
+        <h2>Dashboard</h2>
       </header>
 
       <div class="admin-content">

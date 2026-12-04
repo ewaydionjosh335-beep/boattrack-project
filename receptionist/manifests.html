@@ -67,13 +67,13 @@
     }
   </style>
 </head>
-<body class="admin-layout">
+<body class="admin-layout receptionist-portal">
 
   <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
-      <h2>Today's Trip Manifests & Safety Monitor</h2>
+      <h2>Trip Manifests</h2>
       <button id="exportCsvBtn" class="btn btn-primary" disabled>Export Manifest CSV</button>
     </header>
 
@@ -106,7 +106,7 @@
 
       <div class="card" id="manifestCard" style="display: none;">
         <h3 style="margin-bottom: 1rem;" id="manifestTableTitle">Passenger Manifest</h3>
-        <div class="table-container">
+        <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
@@ -299,15 +299,15 @@
 
         return `
           <tr>
-            <td><strong>${m.ticket_no}</strong></td>
-            <td>${psg.full_name}</td>
-            <td><span class="badge" style="background:#e2e8f0; color:#334155;">${m.discount_type || 'Adult'}</span></td>
-            <td>₱${(m.fare || 0).toFixed(2)}</td>
-            <td>${m.baggage_weight_kg || 0} kg</td>
-            <td>${pay.status === 'Waived'
+            <td data-label="Ticket" class="cell-stack"><strong>${m.ticket_no}</strong></td>
+            <td data-label="Passenger">${psg.full_name}</td>
+            <td data-label="Type"><span class="badge" style="background:#e2e8f0; color:#334155;">${m.discount_type || 'Adult'}</span></td>
+            <td data-label="Fare">₱${(m.fare || 0).toFixed(2)}</td>
+            <td data-label="Baggage">${m.baggage_weight_kg || 0} kg</td>
+            <td data-label="Payment" class="cell-stack">${pay.status === 'Waived'
               ? '<span class="badge" style="background:#e2e8f0; color:#334155;">Waived (Private Booking)</span>'
               : `<span class="badge badge-${pay.status.toLowerCase()}">${pay.status} (${pay.method})</span>`}</td>
-            <td>
+            <td class="cell-action">
               <button class="btn btn-outline btn-sm reprint-btn" data-manifest-id="${m.id}">Reprint Ticket</button>
             </td>
           </tr>

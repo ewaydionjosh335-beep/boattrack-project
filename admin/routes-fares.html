@@ -10,44 +10,6 @@
     <link rel="stylesheet" href="/css/layout.css" />
     <style>
       /* Page-scoped mobile fixes (routes-fares only). Desktop untouched. */
-      @media (max-width: 600px) {
-        /* Table -> cards: a 5-column table is unreadable at 320px. */
-        #routesTableBody,
-        #routesTableBody tr,
-        #routesTableBody td,
-        table thead {
-          display: block;
-        }
-        table thead {
-          display: none;
-        }
-        #routesTableBody tr {
-          border: 1px solid var(--border);
-          border-radius: var(--radius-md);
-          margin-bottom: 1rem;
-          overflow: hidden;
-          background: var(--bg-card);
-        }
-        #routesTableBody td {
-          border: none;
-          border-bottom: 1px solid var(--border);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          padding: 0.75rem 1rem;
-          font-size: 0.95rem;
-        }
-        #routesTableBody td:last-child {
-          border-bottom: none;
-        }
-        #routesTableBody td::before {
-          content: attr(data-label);
-          font-weight: 600;
-          color: var(--text-muted);
-          width: 42%;
-        }
-      }
-
       @media (pointer: coarse) {
         /* 44px touch targets (incl. Save settings button + table actions) */
         .modal-close {
@@ -77,14 +39,14 @@
       }
     </style>
   </head>
-  <body class="admin-layout">
+  <body class="admin-layout admin-portal">
     <!-- SIDEBAR -->
     <div id="sidebarContainer"></div>
 
     <!-- MAIN -->
     <div class="admin-main">
       <header class="admin-header">
-        <h2>Routes & Fares Management</h2>
+        <h2>Routes & Fares</h2>
         <button id="openAddModalBtn" class="btn btn-primary">
           Add New Route
         </button>
@@ -158,7 +120,7 @@
           </div>
         </div>
 
-        <div class="table-container">
+        <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
@@ -370,14 +332,14 @@
               <td data-label="Origin Terminal">${ui.escapeHtml(origin.name)}</td>
               <td data-label="Destination Terminal"><strong>${ui.escapeHtml(dest.name)}</strong><br><span class="badge badge-neutral">${ui.escapeHtml(r.route_type || "Passenger")}</span></td>
               <td data-label="Regular Fare (₱)">₱${r.fare.toFixed(2)}</td>
-              <td data-label="Discounted Fares (Senior / PWD / Student)">
+              <td data-label="Discounted Fares (Senior / PWD / Student)" class="cell-stack">
                 <div class="fare-breakdown">
                   <div class="fare-item">Senior: ₱${(r.fare * (dr.senior !== undefined ? (100 - dr.senior) / 100 : discount("discount_rate_senior"))).toFixed(2)}${dr.senior !== undefined ? ' <span class="badge fare-override-badge">override</span>' : ""}</div>
                   <div class="fare-item">PWD: ₱${(r.fare * (dr.pwd !== undefined ? (100 - dr.pwd) / 100 : discount("discount_rate_pwd"))).toFixed(2)}${dr.pwd !== undefined ? ' <span class="badge fare-override-badge">override</span>' : ""}</div>
                   <div class="fare-item">Student: ₱${(r.fare * (dr.student !== undefined ? (100 - dr.student) / 100 : discount("discount_rate_student"))).toFixed(2)}${dr.student !== undefined ? ' <span class="badge fare-override-badge">override</span>' : ""}</div>
                 </div>
               </td>
-              <td data-label="Actions">
+              <td class="cell-action">
                 <div class="table-actions">
                   <button class="btn btn-outline btn-sm" data-action="edit" data-id="${r.id}">Edit</button>
                   <button class="btn btn-danger btn-sm" data-action="delete" data-id="${r.id}">Delete</button>

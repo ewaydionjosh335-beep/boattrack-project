@@ -27,7 +27,7 @@
     }
   </style>
 </head>
-<body class="admin-layout">
+<body class="admin-layout manager-portal">
 
   <aside id="sidebarContainer"></aside>
 
@@ -390,6 +390,9 @@
         ${terminalMissing ? `<div style="margin-top: 0.5rem; padding: 0.5rem; background:#fef3c7; color:#92400e; border-radius:4px; font-weight:600;">⚠ ${!origin ? 'Origin terminal missing' : ''}${!dest ? ' Destination terminal missing' : ''} — cannot record approval until fixed in Admin → Terminals/Routes</div>` : ''}`;
 
       document.getElementById('approvalEvidence').innerHTML = `
+        ${needsJudgement
+          ? '<p style="color: var(--danger); font-size: 0.9rem; margin: 0 0 1rem; padding: 0.75rem; background: #fef2f2; border-radius: 6px; font-weight: 600;">The latest scan or inspection is not a clean Safe / Passed result. The coast guard still decides, so record the reason for clearing this trip.</p>'
+          : ''}
         <div class="table-container" style="font-size: 0.95rem;">
           <table style="width: 100%;">
             <tr>
@@ -416,10 +419,7 @@
               <td style="padding: 0.75rem 1rem; color: var(--danger);">${failedItems.map(i => esc(i.item) + (i.note ? ` (${esc(i.note)})` : '')).join('<br>')}</td>
             </tr>` : ''}
           </table>
-        </div>
-        ${needsJudgement
-          ? '<p style="color: var(--danger); font-size: 0.9rem; margin-top: 1rem; padding: 0.75rem; background: #fef2f2; border-radius: 6px; font-weight: 600;">The latest scan or inspection is not a clean Safe / Passed result. The coast guard still decides, so record the reason for clearing this trip.</p>'
-          : ''}`;
+        </div>`;
 
       document.getElementById('approvalRemarksLabel').innerHTML = needsJudgement
         ? 'Justification for clearing (required, at least 10 characters)'

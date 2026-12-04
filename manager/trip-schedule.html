@@ -10,32 +10,27 @@
   <link rel="stylesheet" href="/css/layout.css">
 <style>
     /* Trip Schedule responsive fixes */
-    @media (max-width: 992px) {
-      .page-header-actions { width: 100%; justify-content: stretch; }
-      .page-header-actions .btn { flex: 1; justify-content: center; }
-    }
-
     @media (max-width: 640px) {
       .filter-row { grid-template-columns: 1fr; }
-      #clusterViewToggleBtn, #openCreateModalBtn { width: 100%; justify-content: center; }
     }
 
     @media (max-width: 480px) {
-      .admin-header { padding: 0.75rem 1rem; }
       .admin-content { padding: 1rem; }
       .filter-card { padding: 1rem; }
       .form-group.compact .form-label { font-size: 0.75rem; }
-      th, td { padding: 0.5rem 0.75rem; font-size: 0.85rem; }
     }
+
+    /* Cluster cards already provide the frame; don't nest a second border. */
+    .cluster-table-container { border: 0; border-radius: 0; margin: 0; }
   </style>
 </head>
-<body class="admin-layout">
+<body class="admin-layout manager-portal">
 
   <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
-      <h2>Trip Schedule Management</h2>
+      <h2>Trip Schedule</h2>
       <div class="page-header-actions">
         <button id="clusterViewToggleBtn" class="btn btn-outline">Cluster View: Off</button>
         <button id="openCreateModalBtn" class="btn btn-primary">Create New Trip</button>
@@ -328,12 +323,14 @@
         container.innerHTML = Object.keys(clusterMap).map(cluster => `
           <div class="card mb-2">
             <h3 class="text-teal mb-1" style="border-bottom: 2px solid var(--border); padding-bottom: 0.5rem;">Cluster: ${esc(cluster)}</h3>
-            ${renderTripTableHtml(clusterMap[cluster])}
+            <div class="table-container table-scroll table-cards cluster-table-container">
+              ${renderTripTableHtml(clusterMap[cluster])}
+            </div>
           </div>
         `).join('');
       } else {
         container.innerHTML = `
-          <div class="table-container">
+          <div class="table-container table-scroll table-cards">
             ${renderTripTableHtml(pagedTrips)}
           </div>
         `;
@@ -426,21 +423,21 @@
 
               return `
                 <tr>
-                  <td>
+                  <td data-label="Boat &amp; Operator" class="cell-stack">
                     <strong>${esc(boat.name)}</strong><br>
                     <span class="text-sm text-muted">${esc(oper ? oper.full_name + (oper.cluster ? ' (' + oper.cluster + ')' : '') : 'No Operator')}</span>
                   </td>
-                  <td>${esc(origin)} &rarr; ${esc(dest)}</td>
-                  <td>${timeStr}</td>
-                  <td class="text-center">${bookedPax} / ${t.required_passengers}</td>
-                  <td>
+                  <td data-label="Route">${esc(origin)} &rarr; ${esc(dest)}</td>
+                  <td data-label="Departure Time">${timeStr}</td>
+                  <td data-label="Pax" class="text-center">${bookedPax} / ${t.required_passengers}</td>
+                  <td data-label="Status / Reason" class="cell-stack">
                     <span class="badge ${badgeClass}">${esc(t.trip_status)}</span>
                     ${approvalStatus ? `<br><span class="badge ${approvalStatus.badge}" style="margin-top: 0.35rem;">${esc(approvalStatus.label)}</span>` : ''}
                     ${t.trip_status === 'Held' && t.held_reason ? `<br><span class="text-xs text-danger">Reason: ${esc(t.held_reason)}</span>` : ''}
                     ${boatSuspended ? `<br><span class="text-xs text-danger">Boat ${esc(boat.boat_status)} — release and departure blocked</span>` : ''}
                     ${lockNote ? `<br><span class="text-xs text-muted" title="Editing and deleting are disabled while this trip has records">${esc(lockNote)}</span>` : ''}
                   </td>
-                  <td>
+                  <td class="cell-action">
                     <div class="table-actions">
                       ${canEditOrHold
                         ? `<span class="text-xs">${!editBlock ? `<button class="btn btn-outline btn-sm" onclick="window.editTrip('${t.id}')">Edit</button>` : `<span class="badge badge-warning" title="${esc(editReason)}">Edit blocked</span>`}</span>

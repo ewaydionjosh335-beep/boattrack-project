@@ -18,36 +18,25 @@
     @media (max-width: 640px) { .filter-grid { grid-template-columns: 1fr; } }
 
     /* Payments responsive fixes */
-    @media (max-width: 992px) {
-      .admin-header { flex-wrap: wrap; gap: 0.5rem; }
-      .admin-header h2 { flex-basis: 100%; }
-      #exportCsvBtn { width: 100%; justify-content: center; }
-    }
-
     @media (max-width: 640px) {
-      .stats-grid { grid-template-columns: repeat(2, 1fr); }
       .detail-row { flex-direction: column; align-items: flex-start; gap: 0.25rem; }
       .detail-row .detail-label { white-space: normal; }
     }
 
     @media (max-width: 480px) {
-      .admin-header { padding: 0.75rem 1rem; }
       .admin-content { padding: 1rem; }
       .card { padding: 1rem; }
-      .stats-grid { grid-template-columns: 1fr; }
-      .stat-card .val { font-size: 1.25rem; }
-      th, td { padding: 0.5rem 0.75rem; font-size: 0.85rem; }
       .filter-grid > div { margin-bottom: 0; }
     }
   </style>
 </head>
-<body class="admin-layout">
+<body class="admin-layout manager-portal">
 
   <aside id="sidebarContainer"></aside>
 
   <div class="admin-main">
     <header class="admin-header">
-      <h2>Payment Records (Read-only)</h2>
+      <h2>Payment Records</h2>
       <button id="exportCsvBtn" class="btn btn-primary">Export CSV</button>
     </header>
 
@@ -134,7 +123,7 @@
 
       <div class="card" style="margin-bottom: 1.5rem;">
         <h3 style="margin-bottom: 1rem;">Per-Vessel Summary (Verified Boats)</h3>
-        <div class="table-container">
+        <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
@@ -155,7 +144,7 @@
 
       <div class="card">
         <h3 style="margin-bottom: 1rem;">All Payments</h3>
-        <div class="table-container">
+        <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
@@ -435,12 +424,12 @@
           const v = vesselMap[k];
           return `
             <tr>
-              <td><strong>${esc(v.name)}</strong></td>
-              <td>₱${v.total.toFixed(2)}</td>
-              <td>₱${v.cash.toFixed(2)}</td>
-              <td>₱${v.gcash.toFixed(2)}</td>
-              <td style="color: var(--success);">₱${v.remitted.toFixed(2)}</td>
-              <td style="color: var(--warning);">₱${v.unremitted.toFixed(2)}</td>
+              <td data-label="Vessel"><strong>${esc(v.name)}</strong></td>
+              <td data-label="Total Collected">₱${v.total.toFixed(2)}</td>
+              <td data-label="Cash">₱${v.cash.toFixed(2)}</td>
+              <td data-label="GCash">₱${v.gcash.toFixed(2)}</td>
+              <td data-label="Remitted" style="color: var(--success);">₱${v.remitted.toFixed(2)}</td>
+              <td data-label="Unremitted" style="color: var(--warning);">₱${v.unremitted.toFixed(2)}</td>
             </tr>
           `;
         }).join('');
@@ -462,15 +451,15 @@
 
           return `
             <tr style="cursor: pointer;" data-id="${p.id}" class="payment-row" tabindex="0" role="button" aria-label="View payment details for ${esc(passengerName)}">
-              <td>${timeStr}</td>
-              <td>${getPaymentTypeBadge(getPaymentType(p))}</td>
-              <td><strong>${esc(boat.name)}</strong></td>
-              <td>${esc(passengerName)}</td>
-              <td><span class="badge" style="background: #e2e8f0; color: #334155;">${esc(p.method)}</span></td>
-              <td>₱${(p.amount || 0).toFixed(2)}</td>
-              <td>${esc(p.reference_no || '-')}</td>
-              <td><span class="badge ${statusBadge}">${esc(p.status)}</span></td>
-              <td>${p.remittance_id ? '<span class="badge badge-verified">Remitted</span>' : '<span class="badge badge-pending">Not Remitted</span>'}</td>
+              <td data-label="Date / Time">${timeStr}</td>
+              <td data-label="Type">${getPaymentTypeBadge(getPaymentType(p))}</td>
+              <td data-label="Boat"><strong>${esc(boat.name)}</strong></td>
+              <td data-label="Passenger">${esc(passengerName)}</td>
+              <td data-label="Method"><span class="badge" style="background: #e2e8f0; color: #334155;">${esc(p.method)}</span></td>
+              <td data-label="Amount">₱${(p.amount || 0).toFixed(2)}</td>
+              <td data-label="Ref #">${esc(p.reference_no || '-')}</td>
+              <td data-label="Status"><span class="badge ${statusBadge}">${esc(p.status)}</span></td>
+              <td data-label="Remittance">${p.remittance_id ? '<span class="badge badge-verified">Remitted</span>' : '<span class="badge badge-pending">Not Remitted</span>'}</td>
             </tr>
           `;
         }).join('');

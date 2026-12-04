@@ -44,7 +44,7 @@
     }
   </style>
 </head>
-<body class="admin-layout">
+<body class="admin-layout receptionist-portal">
 
   <!-- SIDEBAR -->
   <div id="sidebarContainer"></div>
@@ -52,7 +52,7 @@
   <!-- MAIN -->
   <div class="admin-main">
     <header class="admin-header">
-      <h2>Private Booking & Reservation Review</h2>
+      <h2>Booking Review</h2>
     </header>
 
     <div class="admin-content">
@@ -86,7 +86,7 @@
       <!-- BOOKINGS TABLE -->
       <div class="card">
         <h3 style="margin-bottom: 1rem;">Booking Requests Queue</h3>
-        <div class="table-container">
+        <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
@@ -172,12 +172,12 @@
 
         return `
           <tr>
-            <td><strong>${passenger.full_name}</strong></td>
-            <td>${b.booking_type}</td>
-            <td>${boat.name}<br><small style="color: var(--text-muted);">${timeStr}</small></td>
-            <td>${detailsText}</td>
-            <td><span class="badge ${badgeClass}">${b.status}</span></td>
-            <td>
+            <td data-label="Passenger"><strong>${passenger.full_name}</strong></td>
+            <td data-label="Type">${b.booking_type}</td>
+            <td data-label="Trip" class="cell-stack">${boat.name}<br><small style="color: var(--text-muted);">${timeStr}</small></td>
+            <td data-label="Details">${detailsText}</td>
+            <td data-label="Status"><span class="badge ${badgeClass}">${b.status}</span></td>
+            <td class="cell-action">
               <button class="btn btn-primary btn-sm review-btn" data-booking-id="${b.id}">Review &amp; Action</button>
             </td>
           </tr>

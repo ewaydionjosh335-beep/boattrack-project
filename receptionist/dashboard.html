@@ -18,18 +18,17 @@
 
     /* Table responsive: ensure progress bars don't overflow */
     @media (max-width: 640px) {
-      .table-container { border-radius: 0; border-left: none; border-right: none; margin: 0 -1rem; padding: 0 1rem; }
       td:last-child div[style*="flex: 1"] { min-width: 60px; }
     }
   </style>
 </head>
-<body class="admin-layout">
+<body class="admin-layout receptionist-portal">
 
   <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
-      <h2>Receptionist Dashboard</h2>
+      <h2>Dashboard</h2>
     </header>
 
     <div class="admin-content">
@@ -55,7 +54,7 @@
 
       <div class="card">
         <h3 style="margin-bottom: 1rem;">Today's Trips & Fill Status</h3>
-        <div class="table-container">
+        <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
@@ -165,12 +164,12 @@
 
         return `
           <tr>
-            <td><strong>${boat.name}</strong></td>
-            <td>${origin} → ${dest}</td>
-            <td>${time}</td>
-            <td><span class="badge ${badgeClass}">${t.trip_status}</span></td>
-            <td><strong>${paxCount}</strong> / ${required} req (Cap: ${capacity})</td>
-            <td>
+            <td data-label="Boat" class="cell-stack"><strong>${boat.name}</strong></td>
+            <td data-label="Route" class="cell-stack">${origin} → ${dest}</td>
+            <td data-label="Departure">${time}</td>
+            <td data-label="Status"><span class="badge ${badgeClass}">${t.trip_status}</span></td>
+            <td data-label="Passengers"><strong>${paxCount}</strong> / ${required} req (Cap: ${capacity})</td>
+            <td data-label="Fill" class="cell-stack">
               <div style="display: flex; align-items: center; gap: 0.5rem;">
                 <div style="flex: 1; background: #e2e8f0; border-radius: 4px; height: 8px; overflow: hidden; min-width: 80px;">
                   <div style="background: var(--teal); width: ${fillPercent}%; height: 100%;"></div>

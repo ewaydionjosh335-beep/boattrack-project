@@ -73,8 +73,9 @@ async function seedAndGoto(page, pageInfo) {
   await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30000 });
   // Confirm we landed on the owner page (not redirected to login).
   await expect(page).toHaveURL(new RegExp(`/owner/${pageInfo.path.split('/').pop()}`));
-  await page.waitForLoadState('networkidle');
-  await page.waitForTimeout(600);
+  // Bounded settle: external CDNs (QR libs, maps, fonts) can stall
+  // networkidle for minutes; the layout under test is font-agnostic.
+  await page.waitForTimeout(900);
 }
 
 function stripNs(s) { return String(s).replace('px', ''); }
@@ -82,6 +83,12 @@ function stripNs(s) { return String(s).replace('px', ''); }
 const results = [];
 
 test('owner module responsive audit @ all viewports', async ({ page }) => {
+  // Serve fully offline: third-party CDNs can stall page loads for minutes.
+  await page.route('**/*', (route) => {
+    const url = route.request().url();
+    if (url.startsWith(BASE)) return route.continue();
+    return route.abort();
+  });
   for (const vp of VIEWPORTS) {
     await page.setViewportSize({ width: vp.width, height: vp.height });
     for (const pageInfo of PAGES) {

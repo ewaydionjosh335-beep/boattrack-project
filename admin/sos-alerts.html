@@ -10,44 +10,6 @@
     <link rel="stylesheet" href="/css/layout.css" />
     <style>
       /* Page-scoped mobile fixes (sos-alerts only). Desktop untouched. */
-      @media (max-width: 600px) {
-        /* Table -> cards: message text wraps readably instead of squashing 6 columns. */
-        #alertsTableBody,
-        #alertsTableBody tr,
-        #alertsTableBody td,
-        table thead {
-          display: block;
-        }
-        table thead {
-          display: none;
-        }
-        #alertsTableBody tr {
-          border: 1px solid var(--border);
-          border-radius: var(--radius-md);
-          margin-bottom: 1rem;
-          overflow: hidden;
-          background: var(--bg-card);
-        }
-        #alertsTableBody td {
-          border: none;
-          border-bottom: 1px solid var(--border);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          padding: 0.75rem 1rem;
-          font-size: 0.95rem;
-        }
-        #alertsTableBody td:last-child {
-          border-bottom: none;
-        }
-        #alertsTableBody td::before {
-          content: attr(data-label);
-          font-weight: 600;
-          color: var(--text-muted);
-          width: 42%;
-        }
-      }
-
       @media (pointer: coarse) {
         /* 44px touch targets (Refresh Alerts + Acknowledge buttons) */
         .btn {
@@ -57,26 +19,26 @@
       }
     </style>
   </head>
-  <body class="admin-layout">
+  <body class="admin-layout admin-portal">
     <!-- SIDEBAR -->
     <div id="sidebarContainer"></div>
 
     <!-- MAIN -->
     <div class="admin-main">
       <header class="admin-header">
-        <h2>Emergency SOS Distress Alerts</h2>
+        <h2>SOS Alerts</h2>
         <div class="header-filters">
           <span class="live-indicator" title="Live updates enabled">
             <span class="live-dot"></span>Live
           </span>
-          <button id="pollAlertsBtn" class="btn btn-outline btn-sm">
+          <button id="pollAlertsBtn" class="btn btn-outline">
             Refresh Alerts
           </button>
         </div>
       </header>
 
       <div class="admin-content">
-        <div class="table-container">
+        <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
@@ -165,10 +127,10 @@
             <tr class="${rowClass}">
               <td data-label="Vessel / Trip"><strong>${ui.escapeHtml(boat.name)}</strong></td>
               <td data-label="Sender & Role"><strong>${ui.escapeHtml(sender.full_name)}</strong><br><span class="badge badge-neutral text-xs">${ui.escapeHtml(role)}</span></td>
-              <td data-label="Message"><span class="alert-message ${isOpen ? "open" : ""}">${ui.escapeHtml(a.message)}</span></td>
+              <td data-label="Message" class="cell-stack"><span class="alert-message ${isOpen ? "open" : ""}">${ui.escapeHtml(a.message)}</span></td>
               <td data-label="Status"><span class="badge badge-${ui.escapeHtml(a.status.toLowerCase())}">${ui.escapeHtml(a.status)}</span>${ackInfo}</td>
               <td data-label="Time Sent">${time}</td>
-              <td data-label="Actions">
+              <td class="cell-action">
                 ${isOpen ? `<button class="btn btn-primary btn-sm" data-action="acknowledge" data-id="${a.id}">Acknowledge</button>` : `<span class="text-sm text-muted">Acknowledged</span>`}
               </td>
             </tr>

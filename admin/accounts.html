@@ -10,44 +10,6 @@
     <link rel="stylesheet" href="/css/layout.css" />
     <style>
       /* Page-scoped mobile fixes (accounts only). Desktop untouched. */
-      @media (max-width: 600px) {
-        /* Table -> cards: an 8-column table is unreadable at 320px. */
-        #accountsTableBody,
-        #accountsTableBody tr,
-        #accountsTableBody td,
-        table thead {
-          display: block;
-        }
-        table thead {
-          display: none;
-        }
-        #accountsTableBody tr {
-          border: 1px solid var(--border);
-          border-radius: var(--radius-md);
-          margin-bottom: 1rem;
-          overflow: hidden;
-          background: var(--bg-card);
-        }
-        #accountsTableBody td {
-          border: none;
-          border-bottom: 1px solid var(--border);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          padding: 0.75rem 1rem;
-          font-size: 0.95rem;
-        }
-        #accountsTableBody td:last-child {
-          border-bottom: none;
-        }
-        #accountsTableBody td::before {
-          content: attr(data-label);
-          font-weight: 600;
-          color: var(--text-muted);
-          width: 42%;
-        }
-      }
-
       @media (pointer: coarse) {
         /* 44px touch targets */
         .modal-close {
@@ -77,7 +39,7 @@
       }
     </style>
   </head>
-  <body class="admin-layout">
+  <body class="admin-layout admin-portal">
     <!-- SIDEBAR -->
     <div id="sidebarContainer"></div>
 
@@ -117,7 +79,7 @@
           </div>
         </div>
 
-        <div class="table-container">
+        <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
@@ -327,7 +289,7 @@ const session = await initAdminPage({ activePage: "accounts" });
               <td data-label="Cluster">${ui.escapeHtml(u.cluster || "-")}</td>
               <td data-label="Status"><span class="badge ${STATUS_BADGE[u.status] || "badge-pending"}">${ui.escapeHtml(u.status)}</span></td>
               <td data-label="Created At">${formatDisplayDate(u.created_at)}</td>
-              <td>
+              <td class="cell-action">
                 <div class="table-actions">
                   <button class="btn btn-outline btn-sm" data-action="edit" data-id="${u.id}">Edit</button>
                   <button class="btn btn-outline btn-sm" data-action="toggle" data-id="${u.id}" data-status="${ui.escapeHtml(u.status)}">${u.status === "Active" ? "Suspend" : "Activate"}</button>

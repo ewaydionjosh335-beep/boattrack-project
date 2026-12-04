@@ -15,31 +15,23 @@
     .stat-card .val { font-size: 1.75rem; font-weight: 700; color: var(--primary); }
     .grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; }
     @media (max-width: 992px) { .grid-2 { grid-template-columns: 1fr; } }
+    #statBoatsCount, #statPaxCount { font-size: 1.5rem; }
 
     /* Dashboard responsive fixes */
     @media (max-width: 640px) {
-      .stats-grid { grid-template-columns: 1fr; }
-      .stat-card .val { font-size: 1.5rem; }
-      .table-container { border-radius: 0; border-left: none; border-right: none; margin: 0 -1rem; padding: 0 1rem; }
+      #statBoatsCount, #statPaxCount { font-size: 1.05rem; line-height: 1.4; }
       .held-trip-actions { text-align: left; }
       .held-trip-actions .btn { width: 100%; justify-content: center; }
     }
-
-    @media (max-width: 480px) {
-      .stat-card { padding: 1rem; }
-      .stat-card h4 { font-size: 0.85rem; }
-      .stat-card .val { font-size: 1.25rem; }
-      .stat-card .stat-breakdown { font-size: 0.8rem; }
-    }
   </style>
 </head>
-<body class="admin-layout">
+<body class="admin-layout manager-portal">
 
   <aside id="sidebarContainer"></aside>
 
   <div class="admin-main">
     <header class="admin-header">
-      <h2>Port Manager Dashboard</h2>
+      <h2>Manager Dashboard</h2>
     </header>
 
     <div class="admin-content">
@@ -55,12 +47,12 @@
         </div>
         <div class="stat-card">
           <h4>Boats Active vs Suspended</h4>
-          <div class="val" id="statBoatsCount" style="font-size: 1.5rem;">0 Active / 0 Susp.</div>
+          <div class="val" id="statBoatsCount">0 Active / 0 Susp.</div>
           <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">Verified fleet overview</div>
         </div>
         <div class="stat-card">
           <h4>Passengers Booked vs Required</h4>
-          <div class="val" id="statPaxCount" style="font-size: 1.5rem;">0 / 0</div>
+          <div class="val" id="statPaxCount">0 / 0</div>
           <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">Total for today's trips</div>
         </div>
         <div class="stat-card">
@@ -73,7 +65,7 @@
       <div class="grid-2">
         <div class="card">
           <h3 style="margin-bottom: 1rem;">Today's Trips Overview</h3>
-          <div class="table-container">
+          <div class="table-container table-scroll table-cards">
             <table>
               <thead>
                 <tr>
@@ -187,11 +179,11 @@
 
           return `
             <tr>
-              <td><strong>${esc(boat.name)}</strong></td>
-              <td>${esc(origin)} → ${esc(dest)}</td>
-              <td>${time}</td>
-              <td><span class="badge ${badgeClass}">${esc(t.trip_status)}</span></td>
-              <td class="text-center">${paxCount} / ${t.required_passengers}</td>
+              <td data-label="Boat" class="cell-stack"><strong>${esc(boat.name)}</strong></td>
+              <td data-label="Route" class="cell-stack">${esc(origin)} → ${esc(dest)}</td>
+              <td data-label="Departure">${time}</td>
+              <td data-label="Status"><span class="badge ${badgeClass}">${esc(t.trip_status)}</span></td>
+              <td data-label="Pax" class="text-center">${paxCount} / ${t.required_passengers}</td>
             </tr>
           `;
         }).join('');
@@ -220,7 +212,7 @@
               <div style="font-size: 0.85rem; color: var(--danger); background: #fef2f2; padding: 0.375rem; border-radius: 4px;">
                 <strong>Reason:</strong> ${esc(t.held_reason || 'No reason specified')}
               </div>
-              <div style="margin-top: 0.5rem; text-align: right;">
+              <div class="held-trip-actions" style="margin-top: 0.5rem; text-align: right;">
                 <a href="/manager/trip-schedule.html?boat=${encodeURIComponent(t.boat_id)}" class="btn btn-outline btn-sm">Manage in Schedule</a>
               </div>
             </div>

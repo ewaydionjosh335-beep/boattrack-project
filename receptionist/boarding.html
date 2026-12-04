@@ -53,6 +53,14 @@
     .step-content { display: none; }
     .step-content.active { display: block; }
 
+    /* Step 1: camera + manual entry side by side on desktop, stacked on phones. */
+    .step1-split {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+
     /* Camera scanner responsive */
     #cameraContainer {
       max-width: 100%;
@@ -102,7 +110,7 @@
 
     /* Responsive fixes for boarding page */
     @media (max-width: 480px) {
-      .wizard-step { min-width: 100px; font-size: 0.75rem; padding: 0.5rem 0.75rem; }
+      .wizard-step { font-size: 0.75rem; padding: 0.5rem 0.75rem; }
       #cameraContainer { max-width: 100%; }
       .receipt-card { font-size: 11px; padding: 4mm; }
       /* Step navigation buttons stack on mobile */
@@ -114,6 +122,26 @@
       #cashPaymentGroup, #gcashPaymentGroup { width: 100%; }
     }
 
+    /* Phones/tablets: wrap the wizard steps into a grid instead of a horizontal
+       scroll strip, so steps 4–5 are never hidden off-screen (touch devices show
+       no scroll cue). Three columns up to 640px, two below 480px. */
+    @media (max-width: 640px) {
+      .wizard-steps {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+        overflow: visible;
+        scroll-snap-type: none;
+        padding-bottom: 0;
+      }
+      .wizard-step { min-width: 0; }
+      .step1-split { grid-template-columns: 1fr; gap: 1rem; }
+    }
+
+    @media (min-width: 481px) and (max-width: 640px) {
+      .wizard-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
     @media (max-height: 480px) and (orientation: landscape) {
       .receipt-card { max-height: 70dvh; }
       .receipt-modal { align-items: flex-start; padding-top: calc(0.5rem + env(safe-area-inset-top)); }
@@ -121,13 +149,13 @@
     }
   </style>
 </head>
-<body class="admin-layout">
+<body class="admin-layout receptionist-portal">
 
   <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
-      <h2>Boarding & Ticketing Station</h2>
+      <h2>Boarding & Ticketing</h2>
     </header>
 
     <div class="admin-content">
@@ -144,7 +172,7 @@
       <div class="card step-content active" id="step1Content">
         <h3 style="margin-bottom: 1rem;">Step 1 — Identify Passenger</h3>
         
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin-bottom: 1.5rem;">
+        <div class="step1-split">
           <!-- Camera Scanner -->
           <div style="border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1rem; text-align: center; background: #f8fafc;">
             <h4 style="margin-bottom: 0.5rem; font-size: 0.9rem;">Camera QR Scanner</h4>

@@ -17,12 +17,6 @@
     .boat-details[hidden] { display: none; }
 
     /* Monitoring responsive fixes */
-    @media (max-width: 992px) {
-      .admin-header { flex-wrap: wrap; gap: 0.5rem; }
-      .admin-header h2 { flex-basis: 100%; }
-      #searchBoatInput { max-width: none; width: 100%; }
-    }
-
     @media (max-width: 640px) {
       .boat-grid { grid-template-columns: 1fr; }
       .boat-card-actions { flex-direction: column; }
@@ -30,7 +24,6 @@
     }
 
     @media (max-width: 480px) {
-      .admin-header { padding: 0.75rem 1rem; }
       .admin-content { padding: 1rem; }
       .boat-card { padding: 1rem; }
       .boat-meta-box { padding: 0.5rem; font-size: 0.8rem; }
@@ -39,14 +32,16 @@
     }
   </style>
 </head>
-<body class="admin-layout">
+<body class="admin-layout manager-portal">
 
   <aside id="sidebarContainer"></aside>
 
   <div class="admin-main">
     <header class="admin-header">
-      <h2>Boat & Trip Monitoring</h2>
-      <input type="text" id="searchBoatInput" class="form-control" placeholder="Search boats..." aria-label="Search boats" style="max-width: 250px;">
+      <h2>Boat Monitoring</h2>
+      <div class="header-filters">
+        <input type="text" id="searchBoatInput" class="form-control filter-input" placeholder="Search boats..." aria-label="Search boats">
+      </div>
     </header>
 
     <div class="admin-content">

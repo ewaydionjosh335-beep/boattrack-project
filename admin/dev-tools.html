@@ -23,16 +23,36 @@
         white-space: normal;
         overflow-wrap: break-word;
       }
+
+      /* Role credentials table (desktop look; formerly inline styles).
+         Phones switch to the shared admin card layout, so the compact
+         font/padding only applies while the table keeps its tabular look. */
+      #devRolesTable {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      @media (min-width: 641px) {
+        #devRolesTable {
+          font-size: 0.85rem;
+        }
+        #devRolesTable th,
+        #devRolesTable td {
+          padding: 0.5rem;
+        }
+      }
+      #devRolesTable tbody td:first-child {
+        font-weight: 600;
+      }
     </style>
   </head>
-  <body class="admin-layout">
+  <body class="admin-layout admin-portal">
     <!-- SIDEBAR -->
     <div id="sidebarContainer"></div>
 
     <!-- MAIN -->
     <div class="admin-main">
       <header class="admin-header">
-        <h2>Developer & Testing Tools</h2>
+        <h2>Dev Tools</h2>
       </header>
 
       <div class="admin-content">
@@ -64,32 +84,29 @@
             </button>
           </div>
 
-          <div style="margin-top: 1rem; overflow-x: auto">
-            <table
-              class="table"
-              style="font-size: 0.85rem; width: 100%; border-collapse: collapse"
-            >
+          <div class="table-container table-scroll table-cards" style="margin-top: 1rem">
+            <table class="table" id="devRolesTable">
               <thead>
-                <tr style="background: var(--bg-alt); text-align: left">
-                  <th style="padding: 0.5rem">Role Name</th>
-                  <th style="padding: 0.5rem">Test Username / Pass</th>
-                  <th style="padding: 0.5rem">Key Functions Simulated</th>
-                  <th style="padding: 0.5rem">Dashboard Link</th>
+                <tr>
+                  <th>Role Name</th>
+                  <th>Test Username / Pass</th>
+                  <th>Key Functions Simulated</th>
+                  <th>Dashboard Link</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody id="devRolesTableBody">
                 <tr>
-                  <td style="padding: 0.5rem; font-weight: 600">
+                  <td data-label="Role Name">
                     Administrator
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Test Username / Pass">
                     <code>admin</code> / <code>123</code>
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Key Functions Simulated" class="cell-stack">
                     System settings, accounts management, boat verification
                     approvals, global SOS alerts
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Dashboard Link" class="cell-action">
                     <button
                       class="btn btn-sm btn-outline impersonate-btn"
                       data-role="administrator"
@@ -100,17 +117,17 @@
                   </td>
                 </tr>
                 <tr>
-                  <td style="padding: 0.5rem; font-weight: 600">
+                  <td data-label="Role Name">
                     Port Manager
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Test Username / Pass">
                     <code>manager</code> / <code>123</code>
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Key Functions Simulated" class="cell-stack">
                     Trip scheduling, monitoring map, payment review,
                     weather/gale holds
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Dashboard Link" class="cell-action">
                     <button
                       class="btn btn-sm btn-outline impersonate-btn"
                       data-role="port_manager"
@@ -121,17 +138,17 @@
                   </td>
                 </tr>
                 <tr>
-                  <td style="padding: 0.5rem; font-weight: 600">
+                  <td data-label="Role Name">
                     Receptionist
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Test Username / Pass">
                     <code>receptionist</code> / <code>123</code>
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Key Functions Simulated" class="cell-stack">
                     Guest registration, booking review, boarding QR scanner,
                     manifest entry, remittances
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Dashboard Link" class="cell-action">
                     <button
                       class="btn btn-sm btn-outline impersonate-btn"
                       data-role="receptionist"
@@ -142,15 +159,15 @@
                   </td>
                 </tr>
                 <tr>
-                  <td style="padding: 0.5rem; font-weight: 600">Boat Owner</td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Role Name">Boat Owner</td>
+                  <td data-label="Test Username / Pass">
                     <code>roberto</code> / <code>123</code>
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Key Functions Simulated" class="cell-stack">
                     Boat registration, MARINA inspection permits upload, fleet
                     status
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Dashboard Link" class="cell-action">
                     <button
                       class="btn btn-sm btn-outline impersonate-btn"
                       data-role="boat_owner"
@@ -161,17 +178,17 @@
                   </td>
                 </tr>
                 <tr>
-                  <td style="padding: 0.5rem; font-weight: 600">
+                  <td data-label="Role Name">
                     Boat Operator
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Test Username / Pass">
                     <code>nestor</code> / <code>123</code>
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Key Functions Simulated" class="cell-stack">
                     Active trips monitoring, crew list assignment, attendance
                     records, job applications
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Dashboard Link" class="cell-action">
                     <button
                       class="btn btn-sm btn-outline impersonate-btn"
                       data-role="boat_operator"
@@ -182,15 +199,15 @@
                   </td>
                 </tr>
                 <tr>
-                  <td style="padding: 0.5rem; font-weight: 600">Crew</td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Role Name">Crew</td>
+                  <td data-label="Test Username / Pass">
                     <code>dante</code> / <code>123</code>
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Key Functions Simulated" class="cell-stack">
                     Assigned trips manifest, passenger list, pre/post-arrival
                     inspections, crew SOS alert
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Dashboard Link" class="cell-action">
                     <button
                       class="btn btn-sm btn-outline impersonate-btn"
                       data-role="crew"
@@ -201,16 +218,16 @@
                   </td>
                 </tr>
                 <tr>
-                  <td style="padding: 0.5rem; font-weight: 600">Passenger</td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Role Name">Passenger</td>
+                  <td data-label="Test Username / Pass">
                     <code>angelica</code> / <code>123</code> (also `pax_paid`,
                     `pax_cargo`, etc.)
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Key Functions Simulated" class="cell-stack">
                     Trip booking, e-ticket generation, QR code pass, payment
                     upload, notifications, SOS
                   </td>
-                  <td style="padding: 0.5rem">
+                  <td data-label="Dashboard Link" class="cell-action">
                     <button
                       class="btn btn-sm btn-outline impersonate-btn"
                       data-role="passenger"

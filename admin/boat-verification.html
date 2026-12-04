@@ -10,44 +10,6 @@
     <link rel="stylesheet" href="/css/layout.css" />
     <style>
       /* Page-scoped mobile fixes (boat-verification only). Desktop untouched. */
-      @media (max-width: 600px) {
-        /* Table -> cards: a 7-column table is unreadable at 320px. */
-        #boatsTableBody,
-        #boatsTableBody tr,
-        #boatsTableBody td,
-        table thead {
-          display: block;
-        }
-        table thead {
-          display: none;
-        }
-        #boatsTableBody tr {
-          border: 1px solid var(--border);
-          border-radius: var(--radius-md);
-          margin-bottom: 1rem;
-          overflow: hidden;
-          background: var(--bg-card);
-        }
-        #boatsTableBody td {
-          border: none;
-          border-bottom: 1px solid var(--border);
-          display: flex;
-          justify-content: space-between;
-          align-items: center;
-          padding: 0.75rem 1rem;
-          font-size: 0.95rem;
-        }
-        #boatsTableBody td:last-child {
-          border-bottom: none;
-        }
-        #boatsTableBody td::before {
-          content: attr(data-label);
-          font-weight: 600;
-          color: var(--text-muted);
-          width: 42%;
-        }
-      }
-
       @media (pointer: coarse) {
         /* 44px touch targets */
         .modal-close {
@@ -77,14 +39,14 @@
       }
     </style>
   </head>
-  <body class="admin-layout">
+  <body class="admin-layout admin-portal">
     <!-- SIDEBAR -->
     <div id="sidebarContainer"></div>
 
     <!-- MAIN -->
     <div class="admin-main">
       <header class="admin-header">
-        <h2>Boat Registration Verification</h2>
+        <h2>Boat Verification</h2>
         <div class="header-filters">
           <input
             type="text"
@@ -102,7 +64,7 @@
       </header>
 
       <div class="admin-content">
-        <div class="table-container">
+        <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
@@ -280,7 +242,7 @@
               <td data-label="Max Load (kg)"><strong>${ui.escapeHtml(b.max_load_kg)} kg</strong></td>
               <td data-label="Registration Status"><span class="badge ${REG_STATUS_BADGE[b.registration_status] || "badge-neutral"}">${ui.escapeHtml(b.registration_status)}</span></td>
               <td data-label="Remarks">${ui.escapeHtml(b.remarks || "None")}</td>
-              <td data-label="Actions">
+              <td class="cell-action">
                 <div class="table-actions">
                   ${b.registration_status !== "Verified" ? `<button class="btn btn-primary btn-sm" data-action="verify" data-id="${b.id}">Review / Verify</button>` : ""}
                   ${b.registration_status === "Verified" ? `<button class="btn ${b.boat_status === "Active" ? "btn-danger" : "btn-outline"} btn-sm" data-action="toggle-status" data-id="${b.id}" data-status="${b.boat_status}">${b.boat_status === "Active" ? "Suspend Boat" : "Activate Boat"}</button>` : ""}
