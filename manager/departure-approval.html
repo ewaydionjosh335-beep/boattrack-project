@@ -34,6 +34,9 @@
   <div class="admin-main">
     <header class="admin-header">
       <h2>Departure Approval</h2>
+      <div class="header-filters">
+        <input type="date" id="approvalDateFilter" class="form-control filter-input" aria-label="Filter by departure date">
+      </div>
     </header>
 
     <div class="admin-content">
@@ -131,11 +134,17 @@
       const list = document.getElementById('approvalList');
       evidenceByTrip = {};
 
-      // Only today's departures are actionable; stale Scheduled/Held trips from earlier
-      // days are dropped and the list stays ordered by departure time.
+      // Today's list is the action queue (Scheduled today + any Held trip awaiting
+      // release); older/future dates stay viewable through the filter, read-only.
       const today = ui.localDateStr();
+      const selectedDate =
+        document.getElementById('approvalDateFilter').value || today;
+      const readOnly = selectedDate !== today;
       const pending = trips
         .filter(t => {
+          if (readOnly) {
+            return t.departure_time && ui.localDateStr(t.departure_time) === selectedDate;
+          }
           // Held trips remain actionable regardless of departure date (they await
           // release/approval), while Scheduled trips are limited to today's departures.
           if (t.trip_status === 'Held') return true;
@@ -143,7 +152,10 @@
         })
         .sort((a, b) => new Date(a.departure_time) - new Date(b.departure_time));
       if (!pending.length) {
-        list.innerHTML = '<div style="text-align: center; padding: 3rem; color: var(--text-muted); font-size: 1.1rem;"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="margin-bottom: 1rem; opacity: 0.5;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg><br>No trips departing today are awaiting departure approval.</div>';
+        const emptyCopy = readOnly
+          ? 'No trips recorded for this date.'
+          : 'No trips departing today are awaiting departure approval.';
+        list.innerHTML = `<div style="text-align: center; padding: 3rem; color: var(--text-muted); font-size: 1.1rem;"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="margin-bottom: 1rem; opacity: 0.5;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg><br>${emptyCopy}</div>`;
         return;
       }
 
@@ -230,13 +242,13 @@
               </div>
             </div>
             <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: flex-start; padding-top: 0.25rem;">
-              <button class="btn btn-primary approve" data-trip="${esc(trip.id)}" ${origin && !terminalWarning && !approvalCurrent && !suspended ? '' : 'disabled'} style="padding: 0.5rem 1rem; font-size: 0.9rem;" ${suspended ? 'title="Cannot approve: boat is suspended"' : terminalWarning ? 'title="Cannot approve: route terminal missing"' : ''}>
+              <button class="btn btn-primary approve" data-trip="${esc(trip.id)}" ${!readOnly && origin && !terminalWarning && !approvalCurrent && !suspended ? '' : 'disabled'} style="padding: 0.5rem 1rem; font-size: 0.9rem;" ${suspended ? 'title="Cannot approve: boat is suspended"' : terminalWarning ? 'title="Cannot approve: route terminal missing"' : ''}>
                 ${approvalCurrent ? 'Approved' : 'Approve'}
               </button>
-              <button class="btn btn-danger hold" data-trip="${esc(trip.id)}" ${origin && !terminalWarning && !isHeld ? '' : 'disabled'} style="padding: 0.5rem 1rem; font-size: 0.9rem;" ${terminalWarning ? 'title="Cannot hold: route terminal missing"' : ''}>
+              <button class="btn btn-danger hold" data-trip="${esc(trip.id)}" ${!readOnly && origin && !terminalWarning && !isHeld ? '' : 'disabled'} style="padding: 0.5rem 1rem; font-size: 0.9rem;" ${terminalWarning ? 'title="Cannot hold: route terminal missing"' : ''}>
                 ${isHeld ? 'Held' : 'Hold'}
               </button>
-              <button class="btn btn-outline depart" data-trip="${esc(trip.id)}" ${canDepart && !terminalWarning && !suspended ? '' : 'disabled'} style="padding: 0.5rem 1rem; font-size: 0.9rem;" ${suspended ? 'title="Cannot depart: boat is suspended"' : terminalWarning ? 'title="Cannot depart: route terminal missing"' : ''}>
+              <button class="btn btn-outline depart" data-trip="${esc(trip.id)}" ${!readOnly && canDepart && !terminalWarning && !suspended ? '' : 'disabled'} style="padding: 0.5rem 1rem; font-size: 0.9rem;" ${suspended ? 'title="Cannot depart: boat is suspended"' : terminalWarning ? 'title="Cannot depart: route terminal missing"' : ''}>
                 Mark Departed
               </button>
             </div>
@@ -353,6 +365,12 @@
     function openApprovalModal(tripId) {
       const ev = evidenceByTrip[tripId];
       if (!ev) return;
+      // The action queue is today-only (PHT); a ?trip= deep link must not turn
+      // a past or future trip into an approvable record.
+      if (ui.localDateStr(ev.trip.departure_time) !== ui.localDateStr()) {
+        ui.showToast("Departure approvals can only be recorded on the trip's departure day (PHT). This trip is view-only.", 'warning');
+        return;
+      }
       if (ev.approvalCurrent) {
         ui.showToast('Trip has already been approved for this schedule.', 'warning');
         return;
@@ -498,6 +516,10 @@
         btn.disabled = false;
       }
     };
+
+    // Action queue defaults to today (PHT); other dates are view-only history.
+    document.getElementById('approvalDateFilter').value = ui.localDateStr();
+    document.getElementById('approvalDateFilter').onchange = () => render();
 
     try {
       await render();

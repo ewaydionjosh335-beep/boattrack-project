@@ -338,6 +338,40 @@ const gpsLogs = await api.gpsLogs.simulateMovement();
 assert.ok(gpsLogs.some(l => l.boat_id === 'b1'), 'scheduled boat moved');
 assert.ok(!gpsLogs.some(l => l.boat_id === 'b2'), 'arrived boat stays put');
 
+// Simulation steers active boats toward their destination terminal so the live ETA converges.
+api._set('terminals', [{ id: 'term_gps', lat: 14.40, lng: 121.30 }]);
+api._set('routes', [{ id: 'rt_gps', destination_terminal_id: 'term_gps' }]);
+api._set('trips', [{ id: 't_gps', boat_id: 'b_gps', trip_status: 'Departed', route_id: 'rt_gps' }]);
+api._set('boats', [{ id: 'b_gps' }]);
+api._set('gps_logs', [{ id: 'g0', boat_id: 'b_gps', lat: 14.40, lng: 121.20, recorded_at: new Date(Date.now() - 60000).toISOString() }]);
+await api.gpsLogs.simulateMovement();
+const steered = api._get('gps_logs').filter(l => l.boat_id === 'b_gps').pop();
+assert.ok(steered.lng > 121.20, 'simulation moves the boat toward its destination terminal');
+
+// A boat holding both a Departed and a Scheduled trip still gets one log per tick;
+// duplicate near-simultaneous logs would break the speed-based ETA.
+api._set('trips', [
+  { id: 't_a', boat_id: 'b_dup', trip_status: 'Departed', route_id: 'rt_gps', departure_time: '2026-01-01T06:00:00' },
+  { id: 't_b', boat_id: 'b_dup', trip_status: 'Scheduled', route_id: 'rt_gps', departure_time: '2026-01-02T06:00:00' }
+]);
+api._set('boats', [{ id: 'b_dup' }]);
+api._set('gps_logs', []);
+await api.gpsLogs.simulateMovement();
+assert.equal(api._get('gps_logs').filter(l => l.boat_id === 'b_dup').length, 1, 'a boat with two active trips gets a single log per simulation tick');
+
+// Crew GPS broadcast records the device position against the crew's assigned vessel.
+api._set('session', { user_id: 'usr_gps', role: 'crew', expires_at: new Date(Date.now() + 3600e3).toISOString() });
+api._set('crew_members', [{ id: 'cm_gps', user_id: 'usr_gps', boat_id: 'b_gps', status: 'Active' }]);
+api._set('gps_logs', []);
+const gpsEntry = await api.gpsLogs.record({ lat: '14.401', lng: '121.2' });
+assert.equal(gpsEntry.boat_id, 'b_gps', 'crew GPS point records against their assigned boat');
+assert.equal(gpsEntry.lat, 14.401, 'crew GPS latitude is stored as a number');
+await assert.rejects(api.gpsLogs.record({ lat: 'abc', lng: '121.2' }), /coordinates/, 'invalid GPS coordinates are rejected');
+api._set('crew_members', [{ id: 'cm_gps', user_id: 'usr_gps', boat_id: null, status: 'Active' }]);
+await assert.rejects(api.gpsLogs.record({ lat: 14.4, lng: 121.2 }), /vessel/, 'crew without a vessel cannot broadcast GPS');
+api._set('session', { user_id: 'usr_pax', role: 'passenger', expires_at: new Date(Date.now() + 3600e3).toISOString() });
+await assert.rejects(api.gpsLogs.record({ lat: 14.4, lng: 121.2 }), /Forbidden|crew/, 'passengers cannot broadcast vessel GPS');
+
 // SOS acknowledgement records who acknowledged it.
 api._set('session', session);
 api._set('alerts', [{ id: 'alert_1', status: 'Open' }]);
@@ -656,5 +690,28 @@ assert.ok(api._get('trips').length > 0);
 assert.ok(api._get('boat_documents').length > 0);
 assert.ok(api._get('boats').some(b => b.registration_status === 'Pending'));
 assert.ok(api._get('crew_applications').some(a => a.stage === 'Pending Admin Verification'));
+
+// Re-running the seed must not rewrite trip dates: moving old demo trips onto
+// today made past schedules show up on the public board as if newly scheduled.
+const savedTrips = api._get('trips');
+savedTrips.find(t => t.id === 'trp_2').departure_time = '2020-01-01T09:00:00';
+savedTrips.find(t => t.id === 'trp_2').eta = '2020-01-01T10:00:00';
+api._set('trips', savedTrips);
+await seedDatabase();
+assert.equal(api._get('trips').find(t => t.id === 'trp_2').departure_time, '2020-01-01T09:00:00', 'past trip dates are not moved to today');
+
+// A demo trip that an older build moved onto today is put back on its seed day.
+const phtToday = (() => {
+  const d = new Date(Date.now() + 8 * 3600e3);
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+})();
+const restoredTrips = api._get('trips');
+const demo = restoredTrips.find(t => t.id === 'trp_2');
+demo.created_at = '2020-01-01T08:00:00+08:00';
+demo.departure_time = `${phtToday}T09:00:00`;
+demo.eta = `${phtToday}T10:00:00`;
+api._set('trips', restoredTrips);
+await seedDatabase();
+assert.equal(api._get('trips').find(t => t.id === 'trp_2').departure_time, '2020-01-01T09:00:00', 're-anchored demo trip returns to its seed day');
 
 console.log('All checks passed.');

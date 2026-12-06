@@ -18,6 +18,7 @@ const SIDEBAR_HTML = `
     <a href="/owner/my-boats.html" data-page="my-boats">${icon("boat")} My Boats</a>
     <a href="/owner/crew-list.html" data-page="crew-list">${icon("manifests")} Crew List</a>
     <a href="/owner/register-boat.html" data-page="register-boat">${icon("boat-check")} Register New Boat</a>
+    <a href="/owner/notifications.html" data-page="notifications">${icon("sos")} Notifications</a>
     <a href="/owner/profile.html" data-page="profile">${icon("users")} Profile</a>
     <button type="button" class="sidebar-logout" id="logoutBtn">${icon("logout")} Logout</button>
   </nav>

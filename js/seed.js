@@ -9,6 +9,14 @@ const TERMINAL_COORDS = {
   term_cardona: { lat: 14.4769, lng: 121.2252 }
 };
 
+// The board and crew dashboard bucket trips by PHT calendar day (ui.localDateStr).
+// Seeding by the device's own date made the demo schedule land on a different day
+// on phones set to another timezone, so those pages looked empty.
+const phtDateStr = (d = new Date()) => {
+  const pht = new Date(d.getTime() + 8 * 60 * 60 * 1000);
+  return `${pht.getUTCFullYear()}-${String(pht.getUTCMonth() + 1).padStart(2, '0')}-${String(pht.getUTCDate()).padStart(2, '0')}`;
+};
+
 export async function seedDatabase(force = false) {
   const existingUsers = api._get('users');
   const COMMON_HASH = 'a665a45920422f9d417e4867efdc4fb8a04a1f3fff1fa07e998e86f7f7a27ae3';
@@ -48,11 +56,66 @@ export async function seedDatabase(force = false) {
       }
     });
     if (usersChanged) api._set('users', existingUsers);
+
+    // Older admin account forms saved two crew_members rows per login (one
+    // auto-created without a vessel, one with the boat). The crew portal binds
+    // by user_id, so the vessel-less row shadowed the assignment and hid the
+    // crew's trips. Keep the row that carries the vessel.
+    const existingCrew = api._get('crew_members') || [];
+    const keptCrew = [];
+    const crewIndexByUser = new Map();
+    let crewChanged = false;
+    existingCrew.forEach(m => {
+      if (!m.user_id) { keptCrew.push(m); return; }
+      const prevIdx = crewIndexByUser.get(m.user_id);
+      if (prevIdx === undefined) {
+        crewIndexByUser.set(m.user_id, keptCrew.length);
+        keptCrew.push(m);
+        return;
+      }
+      crewChanged = true;
+      if (!keptCrew[prevIdx].boat_id && m.boat_id) {
+        keptCrew[prevIdx] = m;
+      }
+    });
+    if (crewChanged) api._set('crew_members', keptCrew);
+
+    // Undo an earlier demo-trip re-anchor: it moved old demo trips onto today, so
+    // past schedules reappeared as if newly scheduled. The seed day is still in
+    // created_at, so put only those moved demo trips back on their original day.
+    const demoOffsets = { trp_1: 0, trp_2: 0, trp_3: 0, trp_4: 1, trp_arrived: -1 };
+    const savedTrips = api._get('trips') || [];
+    const today = phtDateStr();
+    let tripsRestored = false;
+    savedTrips.forEach(t => {
+      const offsetDays = demoOffsets[t.id];
+      if (offsetDays === undefined || !t.created_at) return;
+      const created = new Date(t.created_at);
+      if (isNaN(created.getTime()) || phtDateStr(created) === today) return;
+      const originalDay = phtDateStr(new Date(created.getTime() + offsetDays * 86400000));
+      const movedDay = phtDateStr(new Date(Date.now() + offsetDays * 86400000));
+      const restore = value => typeof value === 'string' && value.slice(0, 10) === movedDay
+        ? originalDay + value.slice(10)
+        : value;
+      const departure_time = restore(t.departure_time);
+      const eta = restore(t.eta);
+      if (departure_time !== t.departure_time || eta !== t.eta) {
+        t.departure_time = departure_time;
+        t.eta = eta;
+        t.updated_at = new Date().toISOString();
+        tripsRestored = true;
+      }
+    });
+    if (tripsRestored) api._set('trips', savedTrips);
     return;
   }
 
   if (force) {
     localStorage.clear();
+    // A fresh demo dataset must replace the shared server state, not merge with
+    // the records this reseed just removed. syncPush checks this marker and
+    // writes without merging until it expires.
+    localStorage.setItem('__syncForceSeed', String(Date.now() + 2 * 60 * 1000));
   }
 
   api._set('settings', { discount_rate_senior: 20, discount_rate_pwd: 20, discount_rate_student: 20, cargo_rate_per_kg: 2.00 });
@@ -391,17 +454,12 @@ export async function seedDatabase(force = false) {
   ];
   api._set('boat_documents', boatDocuments);
 
-  // Local calendar dates: toISOString() is UTC, so between 00:00 and 08:00 PHT the
-  // seeded "today" trips landed on yesterday and the dashboard looked empty.
-  const localDateStr = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  // PHT calendar dates: the app filters by PHT day everywhere else, so seeding
+  // must use the same day or a phone in another timezone starts on the wrong date.
   const today = new Date();
-  const todayStr = localDateStr(today);
-  const tomorrow = new Date(today);
-  tomorrow.setDate(today.getDate() + 1);
-  const tomorrowStr = localDateStr(tomorrow);
-  const yesterday = new Date(today);
-  yesterday.setDate(today.getDate() - 1);
-  const yesterdayStr = localDateStr(yesterday);
+  const todayStr = phtDateStr(today);
+  const tomorrowStr = phtDateStr(new Date(today.getTime() + 86400000));
+  const yesterdayStr = phtDateStr(new Date(today.getTime() - 86400000));
   const todayNoHyphen = todayStr.replace(/-/g, '');
 
   const trips = [
@@ -983,4 +1041,7 @@ export async function seedDatabase(force = false) {
   ];
   api._set('inspections', inspections);
   api._set('seeded', true);
+  // Every key is already queued with overwrite enabled; drop the marker so
+  // normal merge behavior resumes.
+  localStorage.removeItem('__syncForceSeed');
 }

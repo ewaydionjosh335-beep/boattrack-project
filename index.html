@@ -156,16 +156,14 @@
           <tr>
             <th>Time</th>
             <th>Vessel Name</th>
-            <th>Type</th>
             <th>Origin → Destination</th>
             <th>ETA</th>
             <th>Fare</th>
-            <th>Coast Guard Officer</th>
             <th>Status</th>
           </tr>
         </thead>
         <tbody id="schedulesTable">
-          <tr><td colspan="8" class="table-message">Loading schedules...</td></tr>
+          <tr><td colspan="6" class="table-message">Loading schedules...</td></tr>
         </tbody>
       </table>
     </div>
@@ -185,6 +183,8 @@
     import { api } from '/js/api.js';
     import { seedDatabase } from '/js/seed.js';
     import { auth } from '/js/auth.js';
+    import { ui } from '/js/ui.js';
+    import { etaService } from '/js/services/etaService.js';
 
     await seedDatabase();
     await auth.initNavbarAuth();
@@ -193,12 +193,33 @@
     let allBoats = [];
     let allRoutes = [];
     let allTerminals = [];
+    let allLogs = [];
+    let latestLogByBoat = new Map();
+
+    // Built-in sample trips. They keep a fresh install from looking empty; once a
+    // real trip is scheduled for today, the board shows only the real schedule.
+    const DEMO_TRIP_IDS = new Set(['trp_1', 'trp_2', 'trp_3', 'trp_4', 'trp_arrived']);
+
+    // A departed trip only shows a GPS-projected ETA while its vessel's newest
+    // position is fresh; stale feed falls back to the scheduled arrival time.
+    const LIVE_GPS_WINDOW_MS = 10 * 60 * 1000;
+
+    function latestLogsByBoat(logs) {
+      const map = new Map();
+      for (const log of logs) {
+        const cur = map.get(log.boat_id);
+        if (!cur || new Date(log.recorded_at) > new Date(cur.recorded_at)) map.set(log.boat_id, log);
+      }
+      return map;
+    }
 
     async function loadData() {
       allTrips = await api.trips.list();
       allBoats = await api.boats.list();
       allRoutes = await api.routes.list();
       allTerminals = await api.terminals.list();
+      allLogs = await api.gpsLogs.list();
+      latestLogByBoat = latestLogsByBoat(allLogs);
 
       const destSelect = document.getElementById('destinationFilter');
       const uniqueDestIds = [...new Set(allRoutes.map(r => r.destination_terminal_id))];
@@ -207,13 +228,14 @@
         return `<option value="${id}">${term ? term.name : id}</option>`;
       }).join('');
 
-      renderTable();
+      await renderTable();
     }
 
-    function renderTable() {
+    async function renderTable() {
       const search = document.getElementById('searchInput').value.toLowerCase();
       const destFilter = document.getElementById('destinationFilter').value;
-      const todayStr = new Date().toISOString().split('T')[0];
+      // PHT date, matching every other page; UTC here hid trips 00:00-07:59 PHT.
+      const todayStr = ui.localDateStr();
 
       const filtered = allTrips.filter(trip => {
         const boat = allBoats.find(b => b.id === trip.boat_id);
@@ -222,9 +244,8 @@
         const route = allRoutes.find(r => r.id === trip.route_id);
         if (!route) return false;
 
-        // Schedule only for today
-        const tripDate = trip.departure_time.split('T')[0];
-        if (tripDate !== todayStr) return false;
+        // Schedule only for today (PHT)
+        if (!trip.departure_time || ui.localDateStr(trip.departure_time) !== todayStr) return false;
 
         const origin = allTerminals.find(t => t.id === route.origin_terminal_id);
         const dest = allTerminals.find(t => t.id === route.destination_terminal_id);
@@ -241,32 +262,54 @@
       });
 
       const tbody = document.getElementById('schedulesTable');
-      if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="8" class="table-message">No scheduled trips for today matching filters.</td></tr>';
+      const realTrips = filtered.filter(t => !DEMO_TRIP_IDS.has(t.id));
+      const visibleTrips = realTrips.length > 0 ? realTrips : filtered;
+      if (visibleTrips.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="6" class="table-message">No scheduled trips for today matching filters.</td></tr>';
         return;
       }
 
-      tbody.innerHTML = filtered.map(trip => {
+      const etaData = { routes: allRoutes, terminals: allTerminals, logs: allLogs };
+
+      const rows = await Promise.all(visibleTrips.map(async (trip) => {
         const boat = allBoats.find(b => b.id === trip.boat_id);
         const route = allRoutes.find(r => r.id === trip.route_id);
         const origin = allTerminals.find(t => t.id === route.origin_terminal_id);
         const dest = allTerminals.find(t => t.id === route.destination_terminal_id);
         const depTime = new Date(trip.departure_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        const etaTime = new Date(trip.eta).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        let etaTime = new Date(trip.eta).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+        let etaLive = false;
+
+        if (trip.trip_status === 'Departed') {
+          const lastLog = latestLogByBoat.get(trip.boat_id);
+          const ageMs = lastLog ? Date.now() - new Date(lastLog.recorded_at).getTime() : Infinity;
+          if (ageMs >= 0 && ageMs <= LIVE_GPS_WINDOW_MS) {
+            // One malformed log must not blank the whole board; fall back to the scheduled ETA.
+            let est = null;
+            try {
+              est = await etaService.estimate(trip, etaData);
+            } catch {
+              est = null;
+            }
+            if (est) {
+              etaTime = new Date(est).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+              etaLive = true;
+            }
+          }
+        }
 
         return `
           <tr>
             <td data-label="Time"><strong>${depTime}</strong></td>
             <td data-label="Vessel"><strong>${boat.name}</strong></td>
-            <td data-label="Type"><span class="badge" style="background:#e2e8f0; color:#334155;">${boat.boat_type}</span></td>
             <td data-label="Route">${origin ? origin.name : 'Origin'} → <strong>${dest ? dest.name : 'Dest'}</strong></td>
-            <td data-label="ETA">${etaTime}</td>
+            <td data-label="ETA"><strong>${etaTime}</strong>${etaLive ? ' <span class="badge badge-departed" style="font-size: 0.65rem; padding: 0.1rem 0.45rem; vertical-align: middle;">Live</span>' : ''}</td>
             <td data-label="Fare">₱${route.fare.toFixed(2)}</td>
-            <td data-label="Coast Guard">${dest ? dest.coast_guard_personnel : 'PCG Personnel'}</td>
             <td data-label="Status"><span class="badge badge-${trip.trip_status.toLowerCase()}">${trip.trip_status}</span></td>
           </tr>
         `;
-      }).join('');
+      }));
+      tbody.innerHTML = rows.join('');
     }
 
     document.getElementById('searchInput').addEventListener('input', renderTable);

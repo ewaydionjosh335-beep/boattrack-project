@@ -143,8 +143,15 @@
       }
 
       container.innerHTML = displayBoats.map(boat => {
-        // Trips for this boat
-        const boatTrips = allTrips.filter(t => t.boat_id === boat.id);
+        // Live view: only today's (PHT) departures count as the boat's trips,
+        // so stale past and future sailings don't inflate the active load.
+        const todayKey = ui.localDateStr();
+        const boatTrips = allTrips.filter(
+          (t) =>
+            t.boat_id === boat.id &&
+            t.departure_time &&
+            ui.localDateStr(t.departure_time) === todayKey,
+        );
         const activeTrips = boatTrips.filter(t => t.trip_status === 'Scheduled' || t.trip_status === 'Held' || t.trip_status === 'Departed');
         const heldTrips = boatTrips.filter(t => t.trip_status === 'Held');
         const departedTrips = boatTrips.filter(t => t.trip_status === 'Departed');

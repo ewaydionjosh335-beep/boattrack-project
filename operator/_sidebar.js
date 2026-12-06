@@ -20,6 +20,7 @@ const SIDEBAR_HTML = `
     <a href="/operator/crew-list.html" data-page="crew-list">${icon('manifests')} Crew List</a>
     <a href="/operator/crew-attendance.html" data-page="crew-attendance">${icon('boat-check')} Attendance</a>
     <a href="/operator/trips.html" data-page="trips">${icon('routes')} Trips</a>
+    <a href="/operator/notifications.html" data-page="notifications">${icon('sos')} Notifications</a>
     <a href="/operator/profile.html" data-page="profile">${icon('users')} Profile</a>
     <button type="button" class="sidebar-logout" id="logoutBtn">${icon('logout')} Logout</button>
   </nav>

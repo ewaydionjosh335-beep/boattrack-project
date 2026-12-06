@@ -163,6 +163,8 @@
 
       const triggerSos = async () => {
         const msg = document.getElementById('sosMessage').value || 'SOS Emergency from passenger';
+        // The alert record itself drives the admin SOS badge/list; a null-user
+        // broadcast notification only produced an unusable staff link here.
         await api.alerts.create({
           trip_id: trip.id,
           boat_id: trip.boat_id,
@@ -170,14 +172,6 @@
           sender_role: 'Passenger',
           message: msg,
           status: 'Open'
-        });
-
-        // Also notify admins / receptionist
-        await api.notifications.create({
-          user_id: null, // broadcast / admin notification
-          type: 'SOS',
-          message: `SOS Emergency Alert triggered by passenger ${passenger.full_name} on vessel ${boat ? boat.name : 'Vessel'}!`,
-          link: `/admin/sos-alerts.html`
         });
 
         ui.showToast('SOS Emergency Alert sent successfully!', 'danger');

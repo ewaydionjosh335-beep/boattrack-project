@@ -12,32 +12,29 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <style>
+    /* Equal-width connected segments: the strip mirrors the card below instead
+       of scattering auto-width chips with space-between's huge gaps. */
     .wizard-steps {
       display: flex;
-      justify-content: space-between;
       margin-bottom: 2rem;
-      position: relative;
-      overflow-x: auto;
-      scroll-snap-type: x mandatory;
-      -webkit-overflow-scrolling: touch;
-      padding-bottom: 0.5rem; /* space for scrollbar */
       gap: 0.5rem;
     }
-    .wizard-steps::-webkit-scrollbar { height: 6px; }
-    .wizard-steps::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
     .wizard-step {
-      flex: 0 0 auto;
-      min-width: 120px;
+      flex: 1 1 0;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       text-align: center;
       padding: 0.75rem 1rem;
       background: #e2e8f0;
       color: var(--text-muted);
       font-weight: 600;
       font-size: 0.85rem;
+      line-height: 1.25;
       border-top: 4px solid var(--border);
       border-radius: var(--radius-sm);
       transition: all 0.2s;
-      scroll-snap-align: center;
     }
     .wizard-step.active {
       background: white;
@@ -130,11 +127,7 @@
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: 0.5rem;
-        overflow: visible;
-        scroll-snap-type: none;
-        padding-bottom: 0;
       }
-      .wizard-step { min-width: 0; }
       .step1-split { grid-template-columns: 1fr; gap: 1rem; }
     }
 
@@ -435,6 +428,9 @@
       selectedPassenger = p;
       document.getElementById('passengerDetailsText').innerHTML = `<strong>${p.full_name}</strong> — Weight: <strong>${p.weight_kg} kg</strong> (ID: ${p.id})`;
       document.getElementById('selectedPassengerCard').style.display = 'block';
+      // Keep the dropdown in step with QR scans and ?passenger_id= deep links.
+      const select = document.getElementById('passengerSelect');
+      if (select && Array.from(select.options).some(o => o.value === p.id)) select.value = p.id;
       document.getElementById('toStep2Btn').disabled = false;
       ui.showToast(`Passenger selected: ${p.full_name}`, 'success');
     }
@@ -704,40 +700,60 @@
         b.trip_id === selectedTrip.id && 
         api.bookings.isApproved(b)
       );
+      // A booking only waives the fare once it is actually settled (status Paid
+      // or a Paid payment linked to it). "Approved" alone still owes the fare.
+      const bookingSettled = !!approvedBooking && (
+        approvedBooking.status === 'Paid' ||
+        allPayments.some(p => p.booking_id === approvedBooking.id && p.status === 'Paid')
+      );
 
       const privNotice = document.getElementById('privateBookingNotice');
       const paymentSection = document.getElementById('paymentSection');
 
-      if (approvedBooking) {
+      if (approvedBooking && bookingSettled) {
         privNotice.style.display = 'block';
         paymentSection.style.display = 'none';
         selectedPassenger._matchedBookingId = approvedBooking.id;
+        selectedPassenger._bookingWaived = true;
       } else {
         privNotice.style.display = 'none';
         paymentSection.style.display = 'block';
-        selectedPassenger._matchedBookingId = null;
+        selectedPassenger._matchedBookingId = approvedBooking ? approvedBooking.id : null;
+        selectedPassenger._bookingWaived = false;
 
-        // Calculate fare
-        const regularFare = route.fare || 100.00;
-        const pType = document.getElementById('passengerTypeSelect').value;
-        const idChecked = document.getElementById('idVerifiedCheckbox').checked;
+        if (approvedBooking) {
+          // Collect exactly what the booking was approved for; the booking's
+          // amount already reflects its discount/cargo terms.
+          const due = Number(approvedBooking.amount_due) || 0;
+          document.getElementById('summaryRouteFare').textContent = `₱${due.toFixed(2)}`;
+          document.getElementById('summaryDiscountLabel').textContent = '0%';
+          document.getElementById('summaryDiscountAmount').textContent = '-₱0.00';
+          document.getElementById('summaryTotalFare').textContent = `₱${due.toFixed(2)}`;
+          selectedPassenger._computedFare = due;
+          selectedPassenger._discountType = approvedBooking.discount_type || 'Adult';
+        } else {
+          // Calculate fare
+          const regularFare = route.fare || 100.00;
+          const pType = document.getElementById('passengerTypeSelect').value;
+          const idChecked = document.getElementById('idVerifiedCheckbox').checked;
 
-        let discountRate = 0;
-        if (pType !== 'Adult' && idChecked) {
-          if (pType === 'Senior Citizen') discountRate = settings.discount_rate_senior ?? 20;
-          else if (pType === 'PWD') discountRate = settings.discount_rate_pwd ?? 20;
-          else if (pType === 'Student') discountRate = settings.discount_rate_student ?? 20;
+          let discountRate = 0;
+          if (pType !== 'Adult' && idChecked) {
+            if (pType === 'Senior Citizen') discountRate = settings.discount_rate_senior ?? 20;
+            else if (pType === 'PWD') discountRate = settings.discount_rate_pwd ?? 20;
+            else if (pType === 'Student') discountRate = settings.discount_rate_student ?? 20;
+          }
+
+          const discountAmt = (regularFare * discountRate) / 100;
+          const finalFare = Math.max(0, regularFare - discountAmt);
+
+          document.getElementById('summaryRouteFare').textContent = `₱${regularFare.toFixed(2)}`;
+          document.getElementById('summaryDiscountLabel').textContent = `${discountRate}%`;
+          document.getElementById('summaryDiscountAmount').textContent = `-₱${discountAmt.toFixed(2)}`;
+          document.getElementById('summaryTotalFare').textContent = `₱${finalFare.toFixed(2)}`;
+          selectedPassenger._computedFare = finalFare;
+          selectedPassenger._discountType = (discountRate > 0) ? pType : 'Adult';
         }
-
-        const discountAmt = (regularFare * discountRate) / 100;
-        const finalFare = Math.max(0, regularFare - discountAmt);
-
-        document.getElementById('summaryRouteFare').textContent = `₱${regularFare.toFixed(2)}`;
-        document.getElementById('summaryDiscountLabel').textContent = `${discountRate}%`;
-        document.getElementById('summaryDiscountAmount').textContent = `-₱${discountAmt.toFixed(2)}`;
-        document.getElementById('summaryTotalFare').textContent = `₱${finalFare.toFixed(2)}`;
-        selectedPassenger._computedFare = finalFare;
-        selectedPassenger._discountType = (discountRate > 0) ? pType : 'Adult';
       }
     }
 
@@ -765,6 +781,7 @@
     document.getElementById('confirmBoardingBtn').onclick = async () => {
       const baggageKg = parseFloat(document.getElementById('baggageInput').value) || 0.0;
       const hasBooking = Boolean(selectedPassenger._matchedBookingId);
+      const waived = Boolean(selectedPassenger._bookingWaived);
 
       // Re-read current data so validation reflects what other stations may have
       // changed since page load (trip held, duplicate boarding).
@@ -793,7 +810,7 @@
       let amount = 0;
       let refNo = null;
 
-      if (!hasBooking) {
+      if (!waived) {
         method = document.getElementById('paymentMethodSelect').value;
         amount = selectedPassenger._computedFare || 0;
 
@@ -813,9 +830,9 @@
       }
 
       try {
-        // Atomic save: 1. Create manifest entry, 2. Create payment record (if not private booking waiver)
+        // Atomic save: 1. Create manifest entry, 2. Create payment record (unless waived)
         const ticketNo = api.generateTicketNo();
-        const discountType = hasBooking ? 'Private Booking' : (selectedPassenger._discountType || 'Adult');
+        const discountType = waived ? 'Private Booking' : (selectedPassenger._discountType || 'Adult');
 
         const newManifest = await api.manifests.create({
           trip_id: selectedTrip.id,
@@ -823,17 +840,17 @@
           ticket_no: ticketNo,
           discount_type: discountType,
           id_verified: document.getElementById('idVerifiedCheckbox').checked,
-          fare: hasBooking ? 0 : amount,
+          fare: waived ? 0 : amount,
           baggage_weight_kg: baggageKg,
           booking_id: selectedPassenger._matchedBookingId || null,
           is_walk_in: !hasBooking,
           recorded_by: session.full_name
         });
 
-        if (!hasBooking) {
+        if (!waived) {
           await api.payments.create({
             manifest_id: newManifest.id,
-            booking_id: null,
+            booking_id: hasBooking ? selectedPassenger._matchedBookingId : null,
             boat_id: selectedTrip.boat_id,
             method: method,
             amount: amount,
@@ -841,10 +858,15 @@
             reference_no: refNo,
             recorded_by: session.full_name
           });
+          // Counter payment settles an Approved booking so it cannot be
+          // collected twice or linger as unpaid in the booking records.
+          if (hasBooking) {
+            await api.bookings.updateStatus(selectedPassenger._matchedBookingId, 'Paid');
+          }
         }
 
         // Show Printable Ticket Modal
-        showTicketModal(newManifest, ticketNo, baggageKg, hasBooking ? 'Waived (Private Booking)' : `${method} ${refNo ? '('+refNo+')' : ''}`, hasBooking ? 0 : amount);
+        showTicketModal(newManifest, ticketNo, baggageKg, waived ? 'Waived (Private Booking)' : `${method} ${refNo ? '('+refNo+')' : ''}`, waived ? 0 : amount);
         ui.showToast('Ticket issued and manifest updated successfully!', 'success');
       } catch (err) {
         ui.showToast(err.message, 'danger');

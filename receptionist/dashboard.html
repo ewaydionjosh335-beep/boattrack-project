@@ -53,7 +53,13 @@
       </div>
 
       <div class="card">
-        <h3 style="margin-bottom: 1rem;">Today's Trips & Fill Status</h3>
+        <div class="card-header-row">
+          <h3 style="margin: 0;">Trips & Fill Status</h3>
+          <div class="form-group" style="margin-bottom: 0; min-width: 170px;">
+            <label class="form-label" for="tripsDateFilter">Date</label>
+            <input type="date" id="tripsDateFilter" class="form-control">
+          </div>
+        </div>
         <div class="table-container table-scroll table-cards">
           <table>
             <thead>
@@ -96,8 +102,9 @@
       const routes = await api.routes.list();
       const terminals = await api.terminals.list();
 
-      // Same PHT day-bucketing the remittance page and admin/manager modules use.
+      // Stats describe today; the trips table follows the date filter.
       const todayStr = ui.localDateStr();
+      const selectedDate = tripsDateInput.value;
 
       // 1. Passengers processed today (manifest entries created today)
       const processedToday = manifests.filter(m => m.created_at && ui.localDateStr(m.created_at) === todayStr).length;
@@ -132,16 +139,18 @@
       const reviewCount = bookings.filter(b => b.status === 'Reviewing').length;
       document.getElementById('statReviewBookings').textContent = reviewCount;
 
-      // 5. Today's trips with fill status
-      const todayTrips = trips.filter(t => t.departure_time && t.departure_time.startsWith(todayStr));
+      // 5. Trips for the selected date (defaults to today; other dates viewable)
+      const selectedTrips = trips.filter(t =>
+        t.departure_time && (!selectedDate || ui.localDateStr(t.departure_time) === selectedDate)
+      );
       const tbody = document.getElementById('todayTripsBody');
 
-      if (todayTrips.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="table-message">No trips scheduled for today.</td></tr>';
+      if (selectedTrips.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="table-message">No trips scheduled${selectedDate ? ` on ${selectedDate}` : ''}.</td></tr>`;
         return;
       }
 
-      tbody.innerHTML = todayTrips.map(t => {
+      tbody.innerHTML = selectedTrips.map(t => {
         const boat = boats.find(b => b.id === t.boat_id) || { name: 'Boat', passenger_capacity: 50 };
         const route = routes.find(r => r.id === t.route_id) || {};
         const origin = terminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
@@ -181,6 +190,10 @@
         `;
       }).join('');
     }
+
+    const tripsDateInput = document.getElementById('tripsDateFilter');
+    tripsDateInput.value = ui.localDateStr();
+    tripsDateInput.onchange = loadDashboard;
 
     loadDashboard();
     ui.setupSync(loadDashboard);

@@ -108,7 +108,9 @@
       const tbody = document.getElementById('tripsTableBody');
 
       const filteredTrips = trips.filter(t => {
-        if (dateFilter && !t.departure_time.startsWith(dateFilter)) return false;
+        // PHT day buckets, matching every other module; UTC prefixes hid trips
+        // departing 00:00-07:59 PHT.
+        if (dateFilter && (!t.departure_time || ui.localDateStr(t.departure_time) !== dateFilter)) return false;
         if (destFilter) {
           const route = routes.find(r => r.id === t.route_id);
           if (!route || route.destination_terminal_id !== destFilter) return false;
@@ -147,6 +149,9 @@
     document.getElementById('dateFilter').onchange = loadSchedules;
     document.getElementById('destFilter').onchange = loadSchedules;
     document.getElementById('statusFilter').onchange = loadSchedules;
+
+    // Timetable defaults to today's PHT date; clearing the filter shows all days.
+    document.getElementById('dateFilter').value = ui.localDateStr();
 
     loadSchedules();
 

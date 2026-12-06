@@ -174,7 +174,9 @@
     }
 
     document.getElementById('statusFilter').onchange = renderTable;
-    document.getElementById('dateFilter').onchange = renderTable;
+    const dateFilter = document.getElementById('dateFilter');
+    dateFilter.value = ui.localDateStr();
+    dateFilter.onchange = renderTable;
 
     loadTrips();
     ui.setupSync(loadTrips);

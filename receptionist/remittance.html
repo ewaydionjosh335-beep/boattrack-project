@@ -291,12 +291,13 @@
         };
       });
 
-      // 2. Remittance History table
+      // 2. Remittance History for the selected date (today by default; past dates viewable)
+      const dateRemittances = remittances.filter(r => r.date === selectedDate);
       const historyBody = document.getElementById('historyBody');
-      if (remittances.length === 0) {
-        historyBody.innerHTML = '<tr><td colspan="6" class="table-message">No remittance records found.</td></tr>';
+      if (dateRemittances.length === 0) {
+        historyBody.innerHTML = `<tr><td colspan="6" class="table-message">No remittance records found for ${selectedDate}.</td></tr>`;
       } else {
-        historyBody.innerHTML = remittances.map(r => {
+        historyBody.innerHTML = dateRemittances.map(r => {
           const boat = boats.find(b => b.id === r.boat_id) || { name: 'Vessel' };
           const crew = crewMembers.find(c => c.id === r.received_by_crew_id) || { full_name: 'Crew Member' };
           const timeStr = r.remitted_at ? new Date(r.remitted_at).toLocaleString() : '';

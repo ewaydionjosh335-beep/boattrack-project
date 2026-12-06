@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>Notifications - BoatTrack Owner</title>
+  <link rel="stylesheet" href="/css/tokens.css">
+  <link rel="stylesheet" href="/css/base.css">
+  <link rel="stylesheet" href="/css/components.css">
+  <link rel="stylesheet" href="/css/layout.css">
+  <style>
+    .notification-item {
+      background: white;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-md);
+      padding: 1rem 1.25rem;
+      margin-bottom: 0.75rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      cursor: pointer;
+      transition: background-color 0.2s;
+    }
+    .notification-item:hover { background-color: var(--bg-main); }
+    .notification-item.unread {
+      border-left: 4px solid var(--teal);
+      background-color: rgba(0, 119, 182, 0.02);
+    }
+  </style>
+</head>
+<body class="admin-layout owner-portal">
+
+  <aside id="sidebarContainer"></aside>
+
+  <div class="admin-main">
+    <header class="admin-header">
+      <h2>Notifications</h2>
+      <button id="markAllReadBtn" class="btn btn-outline">Mark All as Read</button>
+    </header>
+
+    <div class="admin-content">
+      <div class="card" style="padding: 1.5rem;">
+        <div id="notificationsList">
+          <p style="color: var(--text-muted); text-align: center; padding: 2rem 0; margin: 0;">Loading notifications...</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { api } from '/js/api.js';
+    import { auth } from '/js/auth.js';
+    import { ui } from '/js/ui.js';
+    import { OwnerSidebar } from '/owner/_sidebar.js';
+
+    const session = await auth.requireAuth(['boat_owner']);
+    if (!session) throw new Error('Unauthorized');
+
+    await OwnerSidebar.mount({ activePage: 'notifications' });
+
+    async function loadNotifications() {
+      const container = document.getElementById('notificationsList');
+      try {
+        const allNotifs = await api.notifications.list();
+        const userNotifs = allNotifs.filter(n => n.user_id === session.user_id);
+        userNotifs.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+
+        if (userNotifs.length === 0) {
+          container.innerHTML = '<p style="color: var(--text-muted); text-align: center; padding: 2rem 0; margin: 0;">No notifications found.</p>';
+          return;
+        }
+
+        container.innerHTML = userNotifs.map(n => `
+          <div class="notification-item ${n.is_read ? '' : 'unread'}" role="button" tabindex="0" aria-label="${ui.escapeHtml(n.type)}: ${ui.escapeHtml(n.message)}" data-id="${ui.escapeHtml(n.id)}" data-link="${ui.escapeHtml(n.link || '')}">
+            <div>
+              <div style="font-weight: 600; color: var(--primary); margin-bottom: 0.25rem;">${ui.escapeHtml(n.type)}</div>
+              <div style="color: var(--text-main); font-size: 0.95rem;">${ui.escapeHtml(n.message)}</div>
+              <div style="color: var(--text-muted); font-size: 0.75rem; margin-top: 0.35rem;">${new Date(n.created_at).toLocaleString()}</div>
+            </div>
+            <div>
+              ${!n.is_read ? '<span class="badge badge-pending">New</span>' : '<span style="color: var(--text-muted); font-size: 0.8rem;">Read</span>'}
+            </div>
+          </div>
+        `).join('');
+
+        container.querySelectorAll('.notification-item').forEach(item => {
+          const open = async () => {
+            await api.notifications.markAsRead(item.dataset.id);
+            if (item.dataset.link) window.location.href = item.dataset.link;
+            else loadNotifications();
+          };
+          item.addEventListener('click', open);
+          item.addEventListener('keydown', (e) => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
+          });
+        });
+      } catch (err) {
+        container.innerHTML = `<p style="color: var(--danger); text-align: center; padding: 2rem 0; margin: 0;">Failed to load notifications: ${ui.escapeHtml(err.message || err)}</p>`;
+      }
+    }
+
+    document.getElementById('markAllReadBtn').onclick = async () => {
+      const allNotifs = await api.notifications.list();
+      const unreadList = allNotifs.filter(n => n.user_id === session.user_id && !n.is_read);
+      for (const n of unreadList) {
+        await api.notifications.markAsRead(n.id);
+      }
+      ui.showToast('All notifications marked as read', 'success');
+      loadNotifications();
+    };
+
+    loadNotifications();
+    ui.setupSync(loadNotifications, 5000);
+  </script>
+</body>
+</html>

@@ -548,20 +548,20 @@ const session = await initAdminPage({ activePage: "accounts" });
             );
           } else {
             const password_hash = await hashPassword(rawPass);
-            const newUser = await api.users.create({
+            // users.create auto-provisions the crew_members row; pass the vessel
+            // so that row carries the assignment (a second insert here created a
+            // duplicate vessel-less row that shadowed the real one).
+            await api.users.create({
               full_name,
               email,
               username,
               role,
               cluster,
+              boat_id: role === "crew" ? boatId : null,
               password_hash,
               status: "Active",
               must_change_password: true,
             });
-            // Create crew_members record for crew role
-            if (role === "crew") {
-              await api.crewMembers.create({ user_id: newUser.id, boat_id: boatId, full_name, role: "Crew", status: "Active" });
-            }
             handleApiSuccess("Account created successfully.");
           }
           closeModal();

@@ -528,6 +528,12 @@
       exportToCSV('port_manager_payments.csv', rows);
     };
 
+    // Payments are reviewed daily: default the range to today (PHT); clearing a
+    // bound removes it so older transactions stay reachable.
+    const todayStr = ui.localDateStr();
+    document.getElementById('startDateFilter').value = todayStr;
+    document.getElementById('endDateFilter').value = todayStr;
+
     loadData();
     ui.setupSync(loadData);
   </script>

@@ -131,9 +131,15 @@ function stripNs(s) { return String(s).replace('px', ''); }
 const results = [];
 
 test('passenger module responsive audit @ all viewports', async ({ page }) => {
+  // 11 viewports x ~8 pages with settle waits: inherently longer than the
+  // default 30s test timeout.
+  test.setTimeout(300000);
   // Serve fully offline: third-party CDNs can stall page loads for minutes.
   await page.route('**/*', (route) => {
     const url = route.request().url();
+    // Isolate from the shared server store: parallel workers seed different
+    // fixture users, and each upload would clobber the others' auth records.
+    if (url.includes('/api/state')) return route.abort();
     if (url.startsWith(BASE)) return route.continue();
     return route.abort();
   });

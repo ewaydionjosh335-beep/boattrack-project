@@ -14,12 +14,32 @@ export const ui = {
   },
 
   localDateStr(value = new Date()) {
-    const d = value instanceof Date ? value : new Date(value);
+    // Naive "YYYY-MM-DDTHH:mm" strings parse as device-local time, which
+    // silently shifts the day for times near midnight on non-PHT devices.
+    // Departure times in this app are PHT wall-clock, so pin the offset.
+    const raw = value instanceof Date ? value : String(value ?? '');
+    const d = value instanceof Date
+      ? value
+      : new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw) ? raw + '+08:00' : raw);
     // Convert to PHT (UTC+8) for consistency with admin/common.js, so UTC
     // departure times near midnight are bucketed to the correct local day.
     const phtOffset = 8 * 60 * 60 * 1000;
     const phtDate = new Date(d.getTime() + phtOffset);
     return `${phtDate.getUTCFullYear()}-${String(phtDate.getUTCMonth() + 1).padStart(2, '0')}-${String(phtDate.getUTCDate()).padStart(2, '0')}`;
+  },
+
+  // Crew SOS gate, shared by the dashboard card and the SOS page so the two can
+  // never disagree: SOS is available only while the vessel has a trip that
+  // departed today (PHT). A Departed trip whose day has passed does not count.
+  todaysDepartedTrip(trips, boatId) {
+    if (!boatId) return null;
+    const today = ui.localDateStr();
+    return (trips || [])
+      .filter(t => t.boat_id === boatId
+        && t.trip_status === 'Departed'
+        && t.departure_time
+        && ui.localDateStr(t.departure_time) === today)
+      .sort((a, b) => new Date(b.departure_time) - new Date(a.departure_time))[0] || null;
   },
 
   // Escape untrusted values before inserting them into innerHTML.

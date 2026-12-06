@@ -20,6 +20,8 @@
     }
     .sos-btn:hover { transform: scale(1.05); }
     .sos-btn:active { transform: scale(0.95); }
+    .sos-btn:disabled { background: #9ca3af; cursor: not-allowed; box-shadow: none; }
+    .sos-btn:disabled:hover, .sos-btn:disabled:active { transform: none; }
     @media (max-width: 480px) {
       .sos-btn {
         width: min(180px, 85vw);
@@ -150,25 +152,27 @@
       allRoutes = await api.routes.list();
       allTerminals = await api.terminals.list();
 
-      const boatTrips = assignedBoat ? allTrips.filter(t => t.boat_id === assignedBoat.id && t.trip_status === 'Departed') : [];
+      // Same gate as the dashboard card (ui.todaysDepartedTrip): SOS is available
+      // only while the vessel has a trip that departed today. A Departed trip from
+      // a previous day does not count, so the two modules always agree.
+      const activeTrip = ui.todaysDepartedTrip(allTrips, assignedBoat ? assignedBoat.id : null);
 
       const desc = document.getElementById('sosStatusDesc');
       const tripInfo = document.getElementById('activeTripInfo');
 
-      if (boatTrips.length === 0) {
+      if (!activeTrip) {
         activeTripId = null;
-        // The alert button is never hidden: a crew member in danger must be able to send
-        // an SOS even when the trip status is stale or there is no Departed trip.
-        desc.textContent = 'No Departed trip found for your vessel. You can still send an emergency SOS alert below.';
+        sosBtn.disabled = true;
+        sosBtn.style.background = '';
+        desc.textContent = 'No Departed trip scheduled for today. SOS distress reporting is unavailable.';
         tripInfo.innerHTML = `
           <div>Vessel: <strong>${ui.escapeHtml(assignedBoat ? assignedBoat.name : 'Not assigned')}</strong></div>
-          <div>Status: <span class="badge badge-pending">No active trip</span></div>
+          <div>Status: <span class="badge badge-pending">No active trip today</span></div>
         `;
       } else {
+        sosBtn.disabled = false;
         desc.textContent = 'Your vessel is currently on a Departed trip. You can trigger an emergency SOS alert below.';
 
-        // Use the latest Departed trip (by departure_time), not the first in the array.
-        const activeTrip = boatTrips.sort((a, b) => new Date(b.departure_time) - new Date(a.departure_time))[0];
         const route = allRoutes.find(r => r.id === activeTrip.route_id) || {};
         const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
         const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
@@ -220,6 +224,7 @@
     let holdFired = false;
 
     async function triggerSos() {
+      if (sosBtn.disabled) return;
       const tripId = activeTripId;
       const message = document.getElementById('sosMessageInput').value.trim() || 'Crew emergency SOS distress alert triggered!';
 
@@ -249,6 +254,7 @@
     }
 
     function startHold() {
+      if (sosBtn.disabled) return;
       sosBtn.style.background = '#991b1b';
       holdFired = false;
       holdTimer = setTimeout(() => {

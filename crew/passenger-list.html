@@ -115,6 +115,10 @@
       <div class="card no-print" style="margin-bottom: 1.5rem;">
         <div class="form-row">
           <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label" for="manifestDateFilter">Date</label>
+            <input type="date" id="manifestDateFilter" class="form-control">
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
             <label class="form-label" for="tripSelect">Select Vessel Trip</label>
             <select id="tripSelect" class="form-control"></select>
           </div>
@@ -205,6 +209,11 @@
     const urlParams = new URLSearchParams(window.location.search);
     const initialTripId = urlParams.get('trip_id');
 
+    // Manifests are a daily task: default to today, pick another date to view past trips.
+    let initialDateApplied = false;
+    const manifestDateFilter = document.getElementById('manifestDateFilter');
+    manifestDateFilter.value = ui.localDateStr();
+
     async function init() {
       try {
         crewMember = await api.crewMembers.getByUser(session.user_id);
@@ -218,11 +227,27 @@
         allPassengers = await api.passengers.list();
         allBookings = await api.bookings.list();
 
-        const boatTrips = assignedBoat ? allTrips.filter(t => t.boat_id === assignedBoat.id) : [];
+        // A deep-linked ?trip_id= may belong to a past day: open the filter on that
+        // trip's date so the requested trip stays selectable (first load only).
+        if (!initialDateApplied) {
+          initialDateApplied = true;
+          const initialTrip = initialTripId ? allTrips.find(t => t.id === initialTripId) : null;
+          if (initialTrip?.departure_time) {
+            manifestDateFilter.value = ui.localDateStr(initialTrip.departure_time);
+          }
+        }
+
+        const selectedDate = manifestDateFilter.value;
+        const boatTrips = assignedBoat ? allTrips.filter(t =>
+          t.boat_id === assignedBoat.id
+          && (!selectedDate || (t.departure_time && ui.localDateStr(t.departure_time) === selectedDate))
+        ) : [];
 
         const select = document.getElementById('tripSelect');
         if (boatTrips.length === 0) {
-          select.innerHTML = '<option value="">-- No trips available --</option>';
+          select.innerHTML = `<option value="">-- No trips scheduled${selectedDate ? ` on ${selectedDate}` : ''} --</option>`;
+          document.getElementById('manifestTableBody').innerHTML = '<tr><td colspan="4" class="table-message">No trips scheduled for the selected date.</td></tr>';
+          document.getElementById('totalsContainer').style.display = 'none';
           return;
         }
 
@@ -334,6 +359,10 @@
     document.getElementById('searchInput').oninput = () => {
       const tripId = document.getElementById('tripSelect').value;
       if (tripId) renderManifest(tripId);
+    };
+
+    manifestDateFilter.onchange = () => {
+      init();
     };
 
     // Print Modal Functions

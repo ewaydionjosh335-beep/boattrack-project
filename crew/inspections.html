@@ -73,9 +73,13 @@
     </header>
 
     <div class="admin-content">
-      <!-- SELECT TRIP -->
+      <!-- SELECT DATE & TRIP -->
       <div class="card" style="margin-bottom: 1.5rem;">
         <div class="form-row" style="margin-bottom: 0;">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label" for="inspectionDateFilter">Date</label>
+            <input type="date" id="inspectionDateFilter" class="form-control">
+          </div>
           <div class="form-group" style="margin-bottom: 0;">
             <label class="form-label" for="tripSelect">Select Trip for Inspection</label>
             <select id="tripSelect" class="form-control"></select>
@@ -129,6 +133,11 @@
     let lastOptionsSignature = null;
     let lastViewSignature = null;
 
+    // Inspections are a daily task: default to today, pick another date to view past trips.
+    let initialDateApplied = false;
+    const inspectionDateFilter = document.getElementById('inspectionDateFilter');
+    inspectionDateFilter.value = ui.localDateStr();
+
     function viewSignature(tripId) {
       const trip = allTrips.find(t => t.id === tripId);
       if (!trip) return 'none';
@@ -151,18 +160,32 @@
         allManifests = await api.manifests.list();
         allInspections = await api.inspections.list();
 
+        // A deep-linked ?trip_id= may belong to a past day: open the filter on that
+        // trip's date so the requested trip stays selectable (first load only).
+        if (!initialDateApplied) {
+          initialDateApplied = true;
+          const initialTrip = initialTripId ? allTrips.find(t => t.id === initialTripId) : null;
+          if (initialTrip?.departure_time) {
+            inspectionDateFilter.value = ui.localDateStr(initialTrip.departure_time);
+          }
+        }
+
         // Only this crew member's assigned vessel. Another boat's trip is never offered
         // here, even when a trip_id is passed in the URL, because an inspection is the
         // evidence that clears that specific vessel to depart.
-        const boatTrips = assignedBoat ? allTrips.filter(t => t.boat_id === assignedBoat.id) : [];
+        const selectedDate = inspectionDateFilter.value;
+        const boatTrips = assignedBoat ? allTrips.filter(t =>
+          t.boat_id === assignedBoat.id
+          && (!selectedDate || (t.departure_time && ui.localDateStr(t.departure_time) === selectedDate))
+        ) : [];
 
         const select = document.getElementById('tripSelect');
         if (boatTrips.length === 0) {
-          select.innerHTML = '<option value="">-- No trips available --</option>';
+          select.innerHTML = `<option value="">-- No trips scheduled${selectedDate ? ` on ${selectedDate}` : ''} --</option>`;
           selectedTripId = null;
           lastOptionsSignature = '';
           lastViewSignature = 'none';
-          document.getElementById('inspectionContainer').innerHTML = '<div class="card" style="text-align: center; padding: 3rem;"><p style="color: var(--text-muted);">No trips are assigned to your vessel.</p></div>';
+          document.getElementById('inspectionContainer').innerHTML = `<div class="card" style="text-align: center; padding: 3rem;"><p style="color: var(--text-muted);">No trips are scheduled for your vessel${selectedDate ? ` on ${selectedDate}` : ''}.</p></div>`;
           return;
         }
 
@@ -544,6 +567,13 @@
         };
       }
     }
+
+    inspectionDateFilter.onchange = () => {
+      selectedTripId = null;
+      lastOptionsSignature = null;
+      lastViewSignature = null;
+      init();
+    };
 
     init();
     ui.setupSync(init);

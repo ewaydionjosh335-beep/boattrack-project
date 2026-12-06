@@ -28,6 +28,12 @@
       <header class="admin-header">
         <h2>SOS Alerts</h2>
         <div class="header-filters">
+          <input
+            type="date"
+            id="sosDateFilter"
+            class="form-control filter-input"
+            aria-label="Filter alerts by date"
+          />
           <span class="live-indicator" title="Live updates enabled">
             <span class="live-dot"></span>Live
           </span>
@@ -96,10 +102,21 @@
         await refreshSosBadge("sosBadge", true);
       }
 
+      // Unresolved alerts stay visible on every date; resolved history is
+      // bucketed by PHT day. Empty filter = all alerts.
+      function getVisibleAlerts() {
+        const selectedDate = document.getElementById("sosDateFilter").value;
+        if (!selectedDate) return allAlerts;
+        return allAlerts.filter(
+          (a) =>
+            a.status === "Open" || ui.localDateStr(a.created_at) === selectedDate,
+        );
+      }
+
       function renderTable() {
         const tbody = document.getElementById("alertsTableBody");
 
-        const pagination = paginate(allAlerts, currentPage, pageSize);
+        const pagination = paginate(getVisibleAlerts(), currentPage, pageSize);
 
         if (pagination.items.length === 0) {
           tbody.innerHTML =
@@ -171,6 +188,14 @@
       };
 
       document.getElementById("pollAlertsBtn").onclick = loadAlerts;
+
+      document.getElementById("sosDateFilter").onchange = () => {
+        currentPage = 1;
+        renderTable();
+      };
+
+      // Daily view: today's alerts (PHT); open alerts always remain visible.
+      document.getElementById("sosDateFilter").value = ui.localDateStr();
 
       // Reuse BroadcastChannel across page navigations to avoid leaks
       if (!window.__sosChannel) {

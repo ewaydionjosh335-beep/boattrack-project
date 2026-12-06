@@ -27,7 +27,7 @@
         <div class="stat-card"><h4>Active Crew</h4><div class="val" id="statCrew">0</div></div>
         <div class="stat-card"><h4>Open Applications</h4><div class="val" id="statApps">0</div></div>
         <div class="stat-card"><h4>Crew Timed In</h4><div class="val" id="statAttendance">0</div></div>
-        <div class="stat-card"><h4>Upcoming Trips</h4><div class="val" id="statTrips">0</div></div>
+        <div class="stat-card"><h4>Today's Trips</h4><div class="val" id="statTrips">0</div></div>
       </div>
     </div>
   </div>
@@ -68,8 +68,7 @@
         const myApps = allApps.filter(a => myBoatIds.includes(a.boat_id) && !['Accepted', 'Rejected'].includes(a.stage));
         document.getElementById('statApps').textContent = myApps.length;
         
-        const now = new Date();
-        const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+        const today = ui.localDateStr();
         const allAttendance = await api.crewAttendance.list();
         const myCrewIds = new Set(myCrew.map(c => c.id));
         const timedInCrewIds = new Set(
@@ -80,8 +79,13 @@
         document.getElementById('statAttendance').textContent = `${timedInCrewIds.size} / ${myCrew.length}`;
         
         const allTrips = await api.trips.list();
-        const upcomingTrips = allTrips.filter(t => myBoatIds.includes(t.boat_id) && t.trip_status === 'Scheduled');
-        document.getElementById('statTrips').textContent = upcomingTrips.length;
+        const todaysTrips = allTrips.filter(t =>
+          myBoatIds.includes(t.boat_id) &&
+          t.trip_status === 'Scheduled' &&
+          t.departure_time &&
+          ui.localDateStr(t.departure_time) === today
+        );
+        document.getElementById('statTrips').textContent = todaysTrips.length;
       } catch (err) {
         ui.showToast(err.message || 'Failed to load dashboard statistics.', 'error');
       }

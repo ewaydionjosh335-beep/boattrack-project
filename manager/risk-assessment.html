@@ -29,6 +29,9 @@
   <div class="admin-main">
     <header class="admin-header">
       <h2>Risk Assessment</h2>
+      <div class="header-filters">
+        <input type="date" id="riskDateFilter" class="form-control filter-input" aria-label="Filter by departure date">
+      </div>
     </header>
 
     <div class="admin-content">
@@ -38,7 +41,7 @@
 
       <div class="card" style="margin-top: 1.5rem;">
         <h3>Recent Risk Scans</h3>
-        <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Audit trail of the last 10 scans, including trips that were later held or departed.</p>
+        <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Scan log for the selected date, including trips that were later held or departed.</p>
         <div class="table-container table-scroll table-cards">
           <table>
             <thead>
@@ -113,8 +116,21 @@
       const routes = await api.routes.list();
       const scans = await api.riskScans.list();
 
-      // Held trips still need a scan: they can be released and depart later.
-      const scheduledTrips = trips.filter(t => t.trip_status === 'Scheduled' || t.trip_status === 'Held');
+      // Risk assessment is a daily check: every trip scheduled for today stays
+      // listed until its status changes (Departed/Arrived/Cancelled) or the day
+      // ends. An overdue-but-not-departed trip still needs a scan before it
+      // sails, so past departure times do not hide it. Older dates stay
+      // reachable through the filter as a read-only history.
+      const todayStr = ui.localDateStr();
+      const selectedDate =
+        document.getElementById('riskDateFilter').value || todayStr;
+      const isToday = selectedDate === todayStr;
+      const scheduledTrips = trips.filter(t => {
+        if (!t.departure_time || ui.localDateStr(t.departure_time) !== selectedDate) return false;
+        // Today's list is the action queue; history shows every status.
+        if (isToday) return t.trip_status === 'Scheduled' || t.trip_status === 'Held';
+        return true;
+      });
       const container = document.getElementById('tripsRiskContainer');
 
       container.innerHTML = scheduledTrips.map(trip => {
@@ -133,7 +149,7 @@
               <p style="font-size: 0.95rem; margin-top: 0.25rem;">Status: <span class="badge badge-${esc(String(trip.trip_status).toLowerCase())}" style="padding: 0.3rem 0.75rem; font-size: 0.8rem;">${esc(trip.trip_status)}</span> &middot; Manifest: <strong>${ms.length} / ${boat.passenger_capacity || 0}</strong> pax &middot; Max Load: <strong>${boat.max_load_kg || 0} kg</strong></p>
             </div>
             <div>
-              <button data-trip="${trip.id}" class="btn btn-primary scan-btn">
+              <button data-trip="${trip.id}" class="btn btn-primary scan-btn" ${isToday ? '' : 'disabled title="Past dates are read-only."'}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
                 Run Risk Scan
               </button>
@@ -143,7 +159,9 @@
       }).join('');
 
       if (scheduledTrips.length === 0) {
-        container.innerHTML = '<p style="color: var(--text-muted);">No scheduled or held trips available for risk assessment.</p>';
+        container.innerHTML = isToday
+          ? '<p style="color: var(--text-muted);">No scheduled or held trips for today.</p>'
+          : '<p style="color: var(--text-muted);">No trips recorded for this date.</p>';
       }
 
       // Bind scan buttons
@@ -268,11 +286,14 @@
         }
       }));
 
-      // Render recent scans
+      // Recent scans is the selected day's audit trail, matching the trip list.
       const recentBody = document.getElementById('recentScansBody');
-      const recentScans = [...scans].sort((a, b) => new Date(b.scanned_at) - new Date(a.scanned_at)).slice(0, 10);
+      const recentScans = [...scans]
+        .filter(s => s.scanned_at && ui.localDateStr(s.scanned_at) === selectedDate)
+        .sort((a, b) => new Date(b.scanned_at) - new Date(a.scanned_at))
+        .slice(0, 10);
       if (recentScans.length === 0) {
-        recentBody.innerHTML = '<tr><td colspan="5" class="table-message">No risk scans recorded yet.</td></tr>';
+        recentBody.innerHTML = '<tr><td colspan="5" class="table-message">No risk scans recorded for this date.</td></tr>';
       } else {
         recentBody.innerHTML = recentScans.map(scan => {
           const trip = trips.find(t => t.id === scan.trip_id) || {};
@@ -296,6 +317,10 @@
         }).join('');
       }
     }
+
+    // Action queue defaults to today (PHT); old dates remain viewable read-only.
+    document.getElementById('riskDateFilter').value = ui.localDateStr();
+    document.getElementById('riskDateFilter').onchange = () => loadRiskData();
 
     loadRiskData();
     ui.setupSync(loadRiskData);

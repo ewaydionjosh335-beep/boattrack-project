@@ -57,13 +57,28 @@
           <p id="sosStatusText" style="font-size: 0.9rem; margin: 0.75rem 0; color: #7f1d1d;">Checking vessel status...</p>
           <a href="/crew/sos.html" id="sosActionBtn" class="btn" style="background: var(--danger); color: white; display: inline-block;">Trigger SOS Alert</a>
         </div>
+
+        <div class="card" id="gpsCard">
+          <h3>Vessel GPS Broadcast</h3>
+          <p id="gpsStatusText" style="font-size: 0.9rem; margin: 0.75rem 0; color: var(--text-muted);">Share this vessel's live location so the public schedule board can show live arrival estimates for passengers.</p>
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button type="button" class="btn btn-primary" id="shareGpsBtn" disabled>Start Sharing</button>
+            <button type="button" class="btn btn-outline" id="simulateGpsBtn" disabled>Simulate Movement</button>
+          </div>
+        </div>
       </div>
 
       <!-- TODAY'S TRIPS -->
       <div class="card">
         <div class="card-header-row">
-          <h3>Today's Trips & Inspections</h3>
-          <a href="/crew/my-trips.html" class="btn btn-outline btn-sm">View All Trips</a>
+          <h3>Trips & Inspections</h3>
+          <div style="display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap;">
+            <div class="form-group" style="margin-bottom: 0; min-width: 160px;">
+              <label class="form-label" for="tripsDateFilter">Date</label>
+              <input type="date" id="tripsDateFilter" class="form-control">
+            </div>
+            <a href="/crew/my-trips.html" class="btn btn-outline btn-sm">View All Trips</a>
+          </div>
         </div>
         <div class="table-container table-scroll table-cards">
           <table>
@@ -110,6 +125,10 @@
         const boats = await api.boats.list();
         const assignedBoat = crewMember ? boats.find(b => b.id === crewMember.boat_id) || null : null;
 
+      // GPS broadcasting needs a vessel to attribute positions to.
+      document.getElementById('shareGpsBtn').disabled = !assignedBoat;
+      document.getElementById('simulateGpsBtn').disabled = !assignedBoat;
+
       const boatInfoCard = document.getElementById('boatInfoCard');
       if (!assignedBoat) {
         boatInfoCard.innerHTML = `
@@ -148,26 +167,39 @@
       const inspections = await api.inspections.list();
 
       // PHT calendar day, matching the rest of the app. toISOString() is UTC, so it rolled
-      // the day over at 08:00 PHT and hid today's early trips.
-      const todayStr = ui.localDateStr();
-      const boatTrips = assignedBoat ? trips.filter(t => t.boat_id === assignedBoat.id && ui.localDateStr(t.departure_time) === todayStr) : [];
+      // the day over at 08:00 PHT and hid today's early trips. The date filter defaults
+      // to today; picking another date shows that day's trips instead.
+      const selectedDate = tripsDateFilter.value;
+      const boatTrips = assignedBoat ? trips.filter(t =>
+        t.boat_id === assignedBoat.id && (!selectedDate || ui.localDateStr(t.departure_time) === selectedDate)
+      ) : [];
 
-      // Same rule as the SOS page: any Departed trip of this vessel, not only one leaving
-      // today, so the card and the SOS page can never disagree during an emergency.
-      const hasDepartedTrip = assignedBoat
-        ? trips.some(t => t.boat_id === assignedBoat.id && t.trip_status === 'Departed')
-        : false;
+      // SOS is only available while the vessel actually operates today. Both this card
+      // and the SOS page use ui.todaysDepartedTrip, so they can never disagree, and a
+      // stale Departed trip from a previous day no longer keeps the trigger enabled.
+      const activeSosTrip = ui.todaysDepartedTrip(trips, assignedBoat ? assignedBoat.id : null);
       const sosStatusText = document.getElementById('sosStatusText');
+      const sosActionBtn = document.getElementById('sosActionBtn');
 
-      // The SOS action stays enabled even without a Departed trip: the alert page is the
-      // last resort in an emergency, so it must never be greyed out by trip state.
-      sosStatusText.textContent = hasDepartedTrip
-        ? 'Your vessel has an active Departed trip. SOS distress reporting is enabled.'
-        : 'No Departed trip right now, but SOS distress reporting is still available.';
+      if (activeSosTrip) {
+        sosStatusText.textContent = 'Your vessel has a Departed trip today. SOS distress reporting is enabled.';
+        sosActionBtn.setAttribute('href', '/crew/sos.html');
+        sosActionBtn.removeAttribute('aria-disabled');
+        sosActionBtn.style.opacity = '';
+        sosActionBtn.style.cursor = '';
+        sosActionBtn.style.pointerEvents = '';
+      } else {
+        sosStatusText.textContent = 'No Departed trip scheduled for today. SOS distress reporting is unavailable.';
+        sosActionBtn.removeAttribute('href');
+        sosActionBtn.setAttribute('aria-disabled', 'true');
+        sosActionBtn.style.opacity = '0.5';
+        sosActionBtn.style.cursor = 'not-allowed';
+        sosActionBtn.style.pointerEvents = 'none';
+      }
 
       const tbody = document.getElementById('todayTripsBody');
       if (boatTrips.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="table-message">No trips found.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="7" class="table-message">No trips scheduled${selectedDate ? ` on ${selectedDate}` : ''}.</td></tr>`;
       } else {
         tbody.innerHTML = boatTrips.map(t => {
           const route = routes.find(r => r.id === t.route_id) || {};
@@ -217,9 +249,87 @@
       }
     }
 
+    const tripsDateFilter = document.getElementById('tripsDateFilter');
+    tripsDateFilter.value = ui.localDateStr();
+    tripsDateFilter.onchange = render;
+
     // Initial render + auto-refresh every 5s and on storage events
     await render();
     ui.setupSync(render);
+
+    // --- Vessel GPS broadcast for the public Passenger Information System ---
+    const shareGpsBtn = document.getElementById('shareGpsBtn');
+    const simulateGpsBtn = document.getElementById('simulateGpsBtn');
+    const gpsStatusText = document.getElementById('gpsStatusText');
+    let gpsWatchId = null;
+    let simulateTimer = null;
+    let lastSharedAt = 0;
+
+    function stopSharing() {
+      if (gpsWatchId !== null) {
+        navigator.geolocation.clearWatch(gpsWatchId);
+        gpsWatchId = null;
+      }
+      shareGpsBtn.textContent = 'Start Sharing';
+    }
+
+    function stopSimulation() {
+      if (simulateTimer) {
+        clearInterval(simulateTimer);
+        simulateTimer = null;
+      }
+      simulateGpsBtn.textContent = 'Simulate Movement';
+    }
+
+    shareGpsBtn.addEventListener('click', () => {
+      if (gpsWatchId !== null) {
+        stopSharing();
+        gpsStatusText.textContent = 'Location sharing stopped.';
+        return;
+      }
+      stopSimulation();
+      if (!navigator.geolocation) {
+        gpsStatusText.textContent = 'Geolocation is not supported by this browser.';
+        return;
+      }
+      gpsStatusText.textContent = 'Waiting for GPS permission...';
+      gpsWatchId = navigator.geolocation.watchPosition((pos) => {
+        const now = Date.now();
+        if (now - lastSharedAt < 5000) return; // at most one point every 5s
+        lastSharedAt = now;
+        api.gpsLogs.record({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+          .then(() => {
+            const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            gpsStatusText.textContent = `Sharing live location - last point sent ${t}.`;
+          })
+          .catch((err) => { gpsStatusText.textContent = err.message; });
+      }, (err) => {
+        stopSharing();
+        gpsStatusText.textContent = 'GPS error: ' + err.message;
+      }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
+      shareGpsBtn.textContent = 'Stop Sharing';
+    });
+
+    simulateGpsBtn.addEventListener('click', async () => {
+      if (simulateTimer) {
+        stopSimulation();
+        gpsStatusText.textContent = 'Movement simulation stopped.';
+        return;
+      }
+      stopSharing();
+      const tick = async () => {
+        try {
+          await api.gpsLogs.simulateMovement();
+          const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          gpsStatusText.textContent = `Simulating vessel movement - last update ${t}.`;
+        } catch (err) {
+          gpsStatusText.textContent = err.message;
+        }
+      };
+      await tick();
+      simulateTimer = setInterval(tick, 5000);
+      simulateGpsBtn.textContent = 'Stop Simulation';
+    });
 
     // Sidebar drawer toggle (mobile)
     const sidebar = document.querySelector('.admin-sidebar');

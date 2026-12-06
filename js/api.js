@@ -23,7 +23,12 @@ const CSRF_TOKEN_KEY = 'csrf_token';
 const CSRF_TOKEN_EXPIRY = 24 * 60 * 60 * 1000;
 
 function uiLocalDateStr(d = new Date()) {
-  const date = d instanceof Date ? d : new Date(d);
+  // Naive "YYYY-MM-DDTHH:mm" strings are PHT wall-clock in this app; parsing
+  // them as device-local shifts the day on non-PHT devices.
+  const raw = d instanceof Date ? null : String(d ?? '');
+  const date = d instanceof Date
+    ? d
+    : new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw) ? raw + '+08:00' : raw);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
 }
 
@@ -64,39 +69,137 @@ function consumeCSRFToken() {
   localStorage.removeItem(CSRF_TOKEN_KEY);
 }
 
+// Web Crypto's SubtleCrypto only exists in secure contexts (HTTPS or
+// localhost). Phones open the demo over plain HTTP on the LAN, where
+// crypto.subtle is undefined and login/registration would crash. These pure-JS
+// fallbacks produce identical SHA-256 / PBKDF2-HMAC-SHA256 values, so accounts
+// created on one device verify on every device regardless of origin.
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2
+]);
+
+function bytesToHex(bytes) {
+  return Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+function sha256Bytes(bytes) {
+  const len = bytes.length;
+  const paddedLen = Math.ceil((len + 9) / 64) * 64;
+  const padded = new Uint8Array(paddedLen);
+  padded.set(bytes);
+  padded[len] = 0x80;
+  const view = new DataView(padded.buffer);
+  view.setUint32(paddedLen - 8, Math.floor(len / 0x20000000));
+  view.setUint32(paddedLen - 4, (len << 3) >>> 0);
+
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Uint32Array(64);
+  const rotr = (x, n) => (x >>> n) | (x << (32 - n));
+
+  for (let off = 0; off < paddedLen; off += 64) {
+    for (let i = 0; i < 16; i++) w[i] = view.getUint32(off + i * 4);
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr(w[i - 15], 7) ^ rotr(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr(w[i - 2], 17) ^ rotr(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) >>> 0;
+      h = g; g = f; f = e; e = (d + t1) >>> 0;
+      d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+    }
+    h0 = (h0 + a) >>> 0; h1 = (h1 + b) >>> 0; h2 = (h2 + c) >>> 0; h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0; h5 = (h5 + f) >>> 0; h6 = (h6 + g) >>> 0; h7 = (h7 + h) >>> 0;
+  }
+
+  const out = new Uint8Array(32);
+  const outView = new DataView(out.buffer);
+  [h0, h1, h2, h3, h4, h5, h6, h7].forEach((v, i) => outView.setUint32(i * 4, v));
+  return out;
+}
+
+function hmacSha256(keyBytes, msgBytes) {
+  const blockSize = 64;
+  const key = keyBytes.length > blockSize ? sha256Bytes(keyBytes) : keyBytes;
+  const paddedKey = new Uint8Array(blockSize);
+  paddedKey.set(key);
+  const inner = new Uint8Array(blockSize + msgBytes.length);
+  for (let i = 0; i < blockSize; i++) inner[i] = paddedKey[i] ^ 0x36;
+  inner.set(msgBytes, blockSize);
+  const outer = new Uint8Array(blockSize + 32);
+  for (let i = 0; i < blockSize; i++) outer[i] = paddedKey[i] ^ 0x5c;
+  outer.set(sha256Bytes(inner), blockSize);
+  return sha256Bytes(outer);
+}
+
+function pbkdf2Sha256Hex(passwordBytes, saltBytes, iterations) {
+  const hLen = 32;
+  const salted = new Uint8Array(saltBytes.length + 4);
+  salted.set(saltBytes);
+  new DataView(salted.buffer).setUint32(saltBytes.length, 1);
+  let u = hmacSha256(passwordBytes, salted);
+  const t = u.slice();
+  for (let i = 1; i < iterations; i++) {
+    u = hmacSha256(passwordBytes, u);
+    for (let j = 0; j < hLen; j++) t[j] ^= u[j];
+  }
+  return bytesToHex(t);
+}
+
 async function hashPasswordServerSide(password, salt = null) {
   const encoder = new TextEncoder();
   const saltBytes = salt ? new Uint8Array(salt.match(/.{2}/g).map(b => parseInt(b, 16))) : crypto.getRandomValues(new Uint8Array(16));
-  const keyMaterial = await crypto.subtle.importKey(
-    'raw',
-    encoder.encode(password),
-    'PBKDF2',
-    false,
-    ['deriveBits']
-  );
-  const derivedBits = await crypto.subtle.deriveBits(
-    {
-      name: 'PBKDF2',
-      salt: saltBytes,
-      iterations: 100000,
-      hash: 'SHA-256'
-    },
-    keyMaterial,
-    256
-  );
-  const hashArray = Array.from(new Uint8Array(derivedBits));
-  const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
-  const saltHex = Array.from(saltBytes).map(b => b.toString(16).padStart(2, '0')).join('');
-  return { hash: hashHex, salt: saltHex };
+  let hashHex;
+  if (crypto.subtle) {
+    const keyMaterial = await crypto.subtle.importKey(
+      'raw',
+      encoder.encode(password),
+      'PBKDF2',
+      false,
+      ['deriveBits']
+    );
+    const derivedBits = await crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: saltBytes,
+        iterations: 100000,
+        hash: 'SHA-256'
+      },
+      keyMaterial,
+      256
+    );
+    hashHex = bytesToHex(new Uint8Array(derivedBits));
+  } else {
+    hashHex = pbkdf2Sha256Hex(encoder.encode(password), saltBytes, 100000);
+  }
+  return { hash: hashHex, salt: bytesToHex(saltBytes) };
 }
 
 async function verifyPasswordServerSide(password, storedHash, storedSalt) {
   if (!storedSalt) {
     // Backward compatibility: old SHA-256 hash without salt
     const msgBuffer = new TextEncoder().encode(password);
-    const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
-    const hashArray = Array.from(new Uint8Array(hashBuffer));
-    const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('');
+    let hashHex;
+    if (crypto.subtle) {
+      const hashBuffer = await crypto.subtle.digest('SHA-256', msgBuffer);
+      hashHex = bytesToHex(new Uint8Array(hashBuffer));
+    } else {
+      hashHex = bytesToHex(sha256Bytes(msgBuffer));
+    }
     return hashHex === storedHash;
   }
   const { hash } = await hashPasswordServerSide(password, storedSalt);
@@ -121,6 +224,235 @@ function logAuditAction(session, action, targetType, targetId, details = {}) {
   api._set('audit_logs', logs);
 }
 
+// ---- Shared-state sync (optional prototype backend, see server.mjs) ----
+// When server.mjs serves the site, GET/PUT /api/state keeps data/state.json as
+// one dataset shared by every device; localStorage stays as each browser's
+// cache. Without the server (e.g. plain live-server) everything works exactly
+// as before, per device. 'session' is user+device-local and never synced.
+//
+// A whole-key PUT is last-write-wins, so one stale tab used to erase another
+// device's edits to a different record. Each device keeps its last synced copy
+// of every key (__syncBase.<key>) and merges three ways before writing:
+// records changed only on one side pass through, records deleted locally stay
+// deleted, and same-record conflicts go to the last writer.
+const SYNC_URL = '/api/state';
+const SYNC_EXCLUDED = new Set(['session']);
+const SYNC_BASE_PREFIX = '__syncBase.';
+const syncQueues = new Map();   // key -> latest { raw, overwrite } awaiting a flush
+const syncRunning = new Set();  // keys with an in-flight flush
+let syncWriteSeq = 0;           // bumped after each successful PUT
+
+function syncBaseGet(key) {
+  return localStorage.getItem(SYNC_BASE_PREFIX + key);
+}
+
+function syncBaseSet(key, raw) {
+  if (raw == null) localStorage.removeItem(SYNC_BASE_PREFIX + key);
+  else localStorage.setItem(SYNC_BASE_PREFIX + key, raw);
+}
+
+function syncIsPending(key) {
+  return syncQueues.has(key) || syncRunning.has(key);
+}
+
+function syncParse(raw) {
+  try { return JSON.parse(raw); } catch { return undefined; }
+}
+
+function syncMergeArrays(base, local, server) {
+  const index = arr => new Map((arr || []).filter(x => x && x.id).map(x => [x.id, x]));
+  const baseById = base ? index(base) : null;
+  const localById = index(local);
+  const out = [];
+  const seen = new Set();
+
+  for (const record of server) {
+    if (!record || !record.id) { out.push(record); continue; }
+    seen.add(record.id);
+    if (!baseById || !baseById.has(record.id)) { out.push(record); continue; }
+    const baseRecord = baseById.get(record.id);
+    const localRecord = localById.get(record.id);
+    if (!localRecord) continue; // deleted here -> deletion wins
+    const localChanged = JSON.stringify(localRecord) !== JSON.stringify(baseRecord);
+    const serverChanged = JSON.stringify(record) !== JSON.stringify(baseRecord);
+    if (!localChanged) out.push(record);
+    else out.push(localRecord); // local add/edit; both-changed -> last writer
+  }
+  for (const record of local) {
+    if (!record || !record.id || seen.has(record.id)) continue;
+    // Present in the base but gone from the server means another device
+    // deleted it; a stale copy here must not bring it back.
+    if (baseById && baseById.has(record.id)) continue;
+    out.push(record);
+  }
+  return out;
+}
+
+function syncMergeValues(baseRaw, localRaw, serverRaw) {
+  if (localRaw == null) return serverRaw;
+  if (serverRaw == null) return localRaw;
+  if (localRaw === serverRaw) return localRaw;
+  const local = syncParse(localRaw);
+  const server = syncParse(serverRaw);
+  if (local === undefined || server === undefined) return localRaw;
+  if (Array.isArray(local) && Array.isArray(server)) {
+    const base = baseRaw == null ? null : syncParse(baseRaw);
+    return JSON.stringify(syncMergeArrays(Array.isArray(base) ? base : null, local, server));
+  }
+  if (baseRaw == null) return serverRaw; // first contact: server wins
+  if (localRaw === baseRaw) return serverRaw; // only the server changed
+  if (serverRaw === baseRaw) return localRaw; // only this device changed
+  return localRaw; // both changed: last writer wins
+}
+
+function syncPush(key, rawValue) {
+  if (SYNC_EXCLUDED.has(key)) return;
+  // A forced reseed (dev-tools) replaces the shared dataset instead of merging
+  // with the records it intentionally wiped. The marker self-expires.
+  const forceUntil = Number(localStorage.getItem('__syncForceSeed') || 0);
+  syncQueues.set(key, { raw: rawValue, overwrite: Date.now() < forceUntil });
+  syncFlush(key);
+}
+
+async function syncFetchState() {
+  try {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 1500);
+    const res = await fetch(SYNC_URL, { cache: 'no-store', signal: ctrl.signal });
+    clearTimeout(timer);
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+async function syncFlushOne(key, raw, overwrite) {
+  // Force reseed: replace the server copy outright.
+  if (overwrite) {
+    try {
+      const res = await fetch(SYNC_URL, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, value: raw })
+      });
+      if (res.ok) {
+        syncBaseSet(key, raw);
+        syncWriteSeq++;
+      }
+    } catch {}
+    return;
+  }
+
+  const serverState = await syncFetchState();
+  if (serverState && typeof serverState[key] === 'string') {
+    raw = syncMergeValues(syncBaseGet(key), raw, serverState[key]);
+  }
+
+  // GET-then-PUT still races another device's PUT in the gap. Verify the write
+  // and, if it was clobbered, merge again from the same base and retry so each
+  // device's independent edits survive. The early verify passes when the other
+  // device's PUT is merely slower, so confirm again after a short settle window
+  // before letting the base advance past values we wrote.
+  const settle = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const baseBefore = syncBaseGet(key);
+    try {
+      const res = await fetch(SYNC_URL, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ key, value: raw })
+      });
+      if (!res.ok) return;
+    } catch {
+      return; // No backend reachable - stay on pure localStorage.
+    }
+    syncWriteSeq++;
+
+    let check = null;
+    let stable = false;
+    for (let confirm = 0; confirm < 2; confirm++) {
+      await settle(120);
+      check = await syncFetchState();
+      if (!check) return; // cannot verify; leave the base untouched
+      if (check[key] !== raw) break; // clobbered - merge from the old base again
+      stable = confirm === 1;
+    }
+    if (stable) {
+      // The shared copy now matches what this device wrote; only then may the
+      // local cache and merge base advance (both may include server updates).
+      // A newer local write queued during the settle window wins over this
+      // older value, so only refresh the cache when nothing else is waiting.
+      if (!syncQueues.has(key)) localStorage.setItem(key, raw);
+      syncBaseSet(key, raw);
+      return;
+    }
+    raw = syncMergeValues(baseBefore, raw, check[key]);
+  }
+}
+
+async function syncFlush(key) {
+  if (syncRunning.has(key)) return;
+  syncRunning.add(key);
+  try {
+    while (syncQueues.has(key)) {
+      const { raw, overwrite } = syncQueues.get(key);
+      syncQueues.delete(key);
+      await syncFlushOne(key, raw, overwrite);
+    }
+  } finally {
+    syncRunning.delete(key);
+  }
+}
+
+function syncApplyState(serverState, seqAtFetch) {
+  if (!serverState || typeof serverState !== 'object') return;
+  // A PUT landed while this GET was in flight; its response predates the
+  // write, so applying it could revert fresh data. Next poll will be clean.
+  if (seqAtFetch !== syncWriteSeq) return;
+  for (const [key, raw] of Object.entries(serverState)) {
+    if (SYNC_EXCLUDED.has(key) || typeof raw !== 'string') continue;
+    if (syncIsPending(key)) continue;
+    const local = localStorage.getItem(key);
+    if (local === raw) { syncBaseSet(key, raw); continue; }
+    if (local === null) {
+      localStorage.setItem(key, raw);
+      syncBaseSet(key, raw);
+      continue;
+    }
+    const merged = syncMergeValues(syncBaseGet(key), local, raw);
+    if (merged !== local) localStorage.setItem(key, merged);
+    if (merged === raw) {
+      syncBaseSet(key, raw);
+    } else {
+      // Keep the merged value on screen and make the guarded push carry it to
+      // the server; the base is only advanced once that PUT succeeds.
+      syncPush(key, merged);
+    }
+  }
+  // Upload anything the server has never seen (first contact).
+  for (const key of STORAGE_KEYS) {
+    if (SYNC_EXCLUDED.has(key) || key in serverState) continue;
+    const local = localStorage.getItem(key);
+    if (local !== null) syncPush(key, local);
+  }
+}
+
+async function syncHydrate() {
+  // A forced reseed is replacing the shared dataset; polling now would pull
+  // the records it is wiping back into localStorage.
+  if (Date.now() < Number(localStorage.getItem('__syncForceSeed') || 0)) return;
+  const seqAtFetch = syncWriteSeq;
+  const serverState = await syncFetchState();
+  if (serverState) syncApplyState(serverState, seqAtFetch);
+}
+
+if (typeof window !== 'undefined') {
+  await syncHydrate();
+  const syncTimer = setInterval(syncHydrate, 4000);
+  if (typeof syncTimer === 'object' && syncTimer?.unref) syncTimer.unref();
+}
+
 export const api = {
   // Helper for reading/writing storage
   _get(key) {
@@ -129,7 +461,9 @@ export const api = {
   },
 
   _set(key, val) {
-    localStorage.setItem(key, JSON.stringify(val));
+    const raw = JSON.stringify(val);
+    localStorage.setItem(key, raw);
+    if (typeof window !== 'undefined') syncPush(key, raw);
   },
 
   _broadcastAlertsChanged() {
@@ -1831,7 +2165,7 @@ export const api = {
       }
 
       const bookings = api._get('bookings') || [];
-      const duplicate = bookings.find(b => b.passenger_id === data.passenger_id && b.trip_id === data.trip_id && b.booking_type === data.booking_type && (b.status === 'Reviewing' || b.status === 'Approved'));
+      const duplicate = bookings.find(b => b.passenger_id === data.passenger_id && b.trip_id === data.trip_id && b.booking_type === data.booking_type && (b.status === 'Reviewing' || b.status === 'Approved' || b.status === 'Paid'));
       if (duplicate) throw new Error('You already have an open booking for this trip.');
 
       const bookingType = data.booking_type || 'Passenger';
@@ -1871,6 +2205,21 @@ export const api = {
       bookings[idx].status = status;
       bookings[idx].updated_at = new Date().toISOString();
       api._set('bookings', bookings);
+
+      // A paid booking that gets cancelled must not leave money marked as
+      // collected; flag its payment as Refunded so totals stop counting it.
+      if (status === 'Cancelled') {
+        const payments = api._get('payments') || [];
+        let changed = false;
+        for (const p of payments) {
+          if (p.booking_id === id && p.status === 'Paid') {
+            p.status = 'Refunded';
+            p.refunded_at = new Date().toISOString();
+            changed = true;
+          }
+        }
+        if (changed) api._set('payments', payments);
+      }
       return bookings[idx];
     },
     async updateReview(id, data) {
@@ -2045,6 +2394,27 @@ export const api = {
   // --- GPS Logs ---
   gpsLogs: {
     async list() { return api._get('gps_logs') || []; },
+    // Manual broadcast from the crew page: the crew member's device position is
+    // recorded against the vessel assigned to them.
+    async record({ lat, lng }) {
+      const session = api._requireRole('crew');
+      api._assertCrewActive();
+      const latNum = Number(lat), lngNum = Number(lng);
+      if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) throw new Error('Invalid GPS coordinates.');
+      const member = (api._get('crew_members') || []).find(m => m.user_id === session.user_id);
+      if (!member || !member.boat_id) throw new Error('No vessel is assigned to your crew account.');
+      const logs = api._get('gps_logs') || [];
+      const entry = {
+        id: 'gps_' + Math.random().toString(36).substring(2, 9),
+        boat_id: member.boat_id,
+        lat: latNum,
+        lng: lngNum,
+        recorded_at: new Date().toISOString()
+      };
+      logs.push(entry);
+      api._set('gps_logs', logs);
+      return entry;
+    },
     // Demo water box west of Talim Island; random positions used to land on shore.
     demoPosition() {
       return {
@@ -2059,15 +2429,49 @@ export const api = {
     },
     async simulateMovement() {
       const trips = api._get('trips') || [];
-      // Move boats on Scheduled and Departed trips (not Held, Arrived, Cancelled)
-      const activeBoatIds = trips
+      // Move boats on Scheduled and Departed trips (not Held, Arrived, Cancelled).
+      // A boat can hold several active trips (e.g. today's Departed run plus a
+      // Scheduled one tomorrow); it must still get exactly one position per tick,
+      // otherwise duplicate near-simultaneous logs break the speed-based ETA.
+      const activeTrips = trips
         .filter(t => t.trip_status === 'Scheduled' || t.trip_status === 'Departed')
-        .map(t => t.boat_id);
-      const boats = (api._get('boats') || []).filter(b => activeBoatIds.includes(b.id));
+        .sort((a, b) => {
+          if ((a.trip_status === 'Departed') !== (b.trip_status === 'Departed')) return a.trip_status === 'Departed' ? -1 : 1;
+          return new Date(a.departure_time || 0) - new Date(b.departure_time || 0);
+        });
+      const boats = api._get('boats') || [];
+      const routes = api._get('routes') || [];
+      const terminals = api._get('terminals') || [];
       const logs = api._get('gps_logs') || [];
-      boats.forEach(boat => {
-        // move proportionally not implemented; simple jitter toward destination
-        logs.push({ id:'gps_'+Math.random().toString(36).substring(2,9), boat_id:boat.id, ...api.gpsLogs.demoPosition(), recorded_at:new Date().toISOString() });
+      const movedBoats = new Set();
+      activeTrips.forEach(trip => {
+        if (movedBoats.has(trip.boat_id)) return;
+        const boat = boats.find(b => b.id === trip.boat_id);
+        if (!boat) return;
+        movedBoats.add(trip.boat_id);
+        const route = routes.find(r => r.id === trip.route_id);
+        const dest = route ? terminals.find(t => t.id === route.destination_terminal_id) : null;
+        const boatLogs = logs.filter(l => l.boat_id === boat.id).sort((a, b) => new Date(a.recorded_at) - new Date(b.recorded_at));
+        const last = boatLogs[boatLogs.length - 1];
+        let pos = last ? { lat: Number(last.lat), lng: Number(last.lng) } : api.gpsLogs.demoPosition();
+        if (dest && Number.isFinite(Number(dest.lat)) && Number.isFinite(Number(dest.lng))) {
+          // Step a fraction of the remaining distance each tick so the projected
+          // ETA converges instead of jumping around random demo points.
+          const step = 0.12;
+          pos = {
+            lat: pos.lat + (Number(dest.lat) - pos.lat) * step + (Math.random() - 0.5) * 0.001,
+            lng: pos.lng + (Number(dest.lng) - pos.lng) * step + (Math.random() - 0.5) * 0.001
+          };
+        } else {
+          pos = api.gpsLogs.demoPosition();
+        }
+        logs.push({
+          id: 'gps_' + Math.random().toString(36).substring(2, 9),
+          boat_id: boat.id,
+          lat: Number(pos.lat.toFixed(5)),
+          lng: Number(pos.lng.toFixed(5)),
+          recorded_at: new Date().toISOString()
+        });
       });
       api._set('gps_logs', logs);
       return logs;
@@ -2403,7 +2807,11 @@ export const api = {
     async getByUser(userId) {
       // FUTURE: GET /api/crew_members?user_id=:userId
       const members = api._get('crew_members') || [];
-      return members.find(m => m.user_id === userId);
+      const matches = members.filter(m => m.user_id === userId);
+      // Older admin-created accounts carry two rows for one login (one
+      // auto-created without a vessel). Prefer the row that has the boat so the
+      // crew portal binds to the real assignment.
+      return matches.find(m => m.boat_id) || matches[0];
     },
     async create(data, csrfToken) {
       // FUTURE: POST /api/crew_members
@@ -2714,3 +3122,20 @@ export const api = {
     }
   }
 };
+
+// Repair trips that point at a nonexistent route. Route ids are always `rte_*`
+// (seed data and api.routes.create), and route deletion is blocked while trips
+// use it, so a trip referencing anything else is corrupt leftover data (e.g.
+// test records) that renders as an "Origin → Destination" card on crew pages.
+// Runs on every load so stale localStorage copies can't re-upload via sync.
+if (typeof window !== 'undefined') {
+  try {
+    const cachedTrips = api._get('trips');
+    if (Array.isArray(cachedTrips)) {
+      const validTrips = cachedTrips.filter(t => typeof t?.route_id === 'string' && t.route_id.startsWith('rte_'));
+      if (validTrips.length !== cachedTrips.length) api._set('trips', validTrips);
+    }
+  } catch {
+    // Best-effort repair; a damaged store must not break page load.
+  }
+}

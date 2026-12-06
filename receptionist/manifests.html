@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Today's Manifests - BoatTrack Receptionist</title>
+  <title>Trip Manifests - BoatTrack Receptionist</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
@@ -79,11 +79,15 @@
 
     <div class="admin-content">
       <div class="card" style="margin-bottom: 1.5rem;">
-        <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
-          <div style="flex: 1; min-width: 200px;">
-            <label class="form-label">Select Trip</label>
+        <div class="form-row">
+          <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label" for="manifestDateFilter">Date</label>
+            <input type="date" id="manifestDateFilter" class="form-control">
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label class="form-label" for="tripSelect">Select Trip</label>
             <select id="tripSelect" class="form-control">
-              <option value="">-- Choose a trip for today --</option>
+              <option value="">-- Choose a trip --</option>
             </select>
           </div>
         </div>
@@ -199,17 +203,18 @@
     function populateTripSelect() {
       const select = document.getElementById('tripSelect');
       const previous = select.value;
-      // Same PHT day-bucketing the rest of the module and admin/manager use.
-      const todayStr = ui.localDateStr();
-      const todayTrips = allTrips.filter(t => t.departure_time && t.departure_time.startsWith(todayStr));
+      const selectedDate = dateFilterInput.value;
+      const dateTrips = allTrips.filter(t =>
+        t.departure_time && (!selectedDate || ui.localDateStr(t.departure_time) === selectedDate)
+      );
 
-      if (todayTrips.length === 0) {
-        select.innerHTML = '<option value="">No trips scheduled for today</option>';
+      if (dateTrips.length === 0) {
+        select.innerHTML = `<option value="">No trips scheduled${selectedDate ? ` on ${selectedDate}` : ''}</option>`;
         resetTripPanels();
         return;
       }
 
-      select.innerHTML = '<option value="">-- Choose a trip for today --</option>' + todayTrips.map(t => {
+      select.innerHTML = '<option value="">-- Choose a trip --</option>' + dateTrips.map(t => {
         const boat = allBoats.find(b => b.id === t.boat_id) || { name: 'Boat' };
         const route = allRoutes.find(r => r.id === t.route_id) || {};
         const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
@@ -220,7 +225,7 @@
 
       // Preserve the user's selection across the 5s sync refreshes and re-render
       // it with the fresh data, instead of snapping back and leaving stale stats.
-      if (previous && todayTrips.some(t => t.id === previous)) {
+      if (previous && dateTrips.some(t => t.id === previous)) {
         select.value = previous;
         renderTripManifest(previous);
       } else if (previous) {
@@ -396,6 +401,10 @@
       });
       ui.exportToCSV('trip_manifest.csv', rows);
     };
+
+    const dateFilterInput = document.getElementById('manifestDateFilter');
+    dateFilterInput.value = ui.localDateStr();
+    dateFilterInput.onchange = populateTripSelect;
 
     init();
     ui.setupSync(init);
