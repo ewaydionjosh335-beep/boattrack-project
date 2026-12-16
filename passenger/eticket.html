@@ -130,7 +130,7 @@
 
       const bookings = await api.bookings.list();
       const booking = bookings.find(b => b.id === bookingId);
-      if (!booking || booking.passenger_id !== passenger.id) {
+      if (!booking || !passenger || booking.passenger_id !== passenger.id) {
         ui.showToast('Booking not found or unauthorized', 'danger');
         window.location.href = '/passenger/my-bookings.html';
         return;

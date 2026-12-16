@@ -243,6 +243,8 @@ test('operator module responsive audit @ all viewports', async ({ page }) => {
 
 test('operator sidebar drawer toggles on phone, hidden on desktop', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
+  // Partial fixture would wipe server records it doesn't contain; isolate.
+  await page.route('**/api/state', (route) => route.abort());
   await page.goto(`${BASE}/login.html`, { waitUntil: 'domcontentloaded' });
   await page.evaluate((d) => {
     for (const [k, v] of Object.entries(d)) { if (k === 'session') continue; localStorage.setItem(k, JSON.stringify(v)); }

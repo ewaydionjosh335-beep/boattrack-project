@@ -158,7 +158,7 @@
   background-color: rgba(244, 162, 97, 0.15);
   color: #b07d2b;
 }
-.badge-suspended, .badge-rejected, .badge-failed, .badge-departed, .badge-cancelled {
+.badge-suspended, .badge-rejected, .badge-failed, .badge-departed, .badge-cancelled, .badge-refunded {
   background-color: rgba(231, 111, 81, 0.15);
   color: var(--danger);
 }

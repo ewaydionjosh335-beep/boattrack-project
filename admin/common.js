@@ -52,7 +52,6 @@ export function handleApiSuccess(message, options = {}) {
   if (toast) {
     ui.showToast(message, "success");
   }
-  console.log("Admin API Success:", message);
 }
 
 /**
@@ -60,11 +59,7 @@ export function handleApiSuccess(message, options = {}) {
  * Use this instead of manual Date.toLocaleDateString() for consistency
  */
 export function uiLocalDateStr(value = new Date()) {
-  const d = value instanceof Date ? value : new Date(value);
-  // Convert to PHT (UTC+8)
-  const phtOffset = 8 * 60 * 60 * 1000;
-  const phtDate = new Date(d.getTime() + phtOffset);
-  return `${phtDate.getUTCFullYear()}-${String(phtDate.getUTCMonth() + 1).padStart(2, "0")}-${String(phtDate.getUTCDate()).padStart(2, "0")}`;
+  return ui.localDateStr(value);
 }
 
 // All admin date displays use PHT (UTC+8) so a record shows the same date on

@@ -265,6 +265,7 @@
     <script type="module">
       import { api } from "/js/api.js";
       import { auth } from "/js/auth.js";
+      import { seedDatabase } from "/js/seed.js";
       import { ui } from "/js/ui.js";
       import { AdminSidebar } from "/admin/_sidebar.js";
       import { initAdminPage } from "/admin/init.js";
@@ -278,18 +279,32 @@
       document.getElementById("wipeKeepAccBtn").onclick = () => {
         ui.confirm(
           "Wipe all data except user accounts? You will be logged out.",
-          () => {
-            const users = localStorage.getItem("users");
+          async () => {
+            const users = api._get("users") || [];
             localStorage.clear();
-            localStorage.setItem("users", users);
-            // Keep the seed marker so the next page load doesn't re-seed and overwrite accounts.
-            api._set("seeded", true);
-            api._set("settings", {
-              discount_rate_senior: 20,
-              discount_rate_pwd: 20,
-              discount_rate_student: 20,
-              cargo_rate_per_kg: 2.0,
-            });
+            // Force overwrite on server sync so wiped collections aren't merged back.
+            localStorage.setItem("__syncForceSeed", String(Date.now() + 2 * 60 * 1000));
+            try {
+              for (const key of api._storageKeys) {
+                if (key === "session") continue;
+                if (key === "users") api._set("users", users);
+                else if (key === "settings") {
+                  api._set("settings", {
+                    discount_rate_senior: 20,
+                    discount_rate_pwd: 20,
+                    discount_rate_student: 20,
+                    cargo_rate_per_kg: 2.0,
+                  });
+                } else {
+                  api._set(key, []);
+                }
+              }
+              // Keep the seed marker so the next page load doesn't re-seed and overwrite accounts.
+              api._set("seeded", true);
+              await api._flushSync();
+            } finally {
+              localStorage.removeItem("__syncForceSeed");
+            }
             window.location.href = "/login.html";
           },
         );
@@ -298,14 +313,15 @@
       document.getElementById("seedAllRolesBtn").onclick = () => {
         const btn = document.getElementById("seedAllRolesBtn");
         const originalText = btn.textContent;
-        btn.disabled = true;
-        btn.textContent = "Seeding...";
 
         ui.confirm(
           "This will wipe and re-seed the entire database with comprehensive test data for ALL 7 roles (Admin, Port Manager, Receptionist, Boat Owner, Operator, Crew, Passenger). Proceed?",
           async () => {
+            btn.disabled = true;
+            btn.textContent = "Seeding...";
             try {
               await seedDatabase(true);
+              await api._flushSync();
               handleApiSuccess(
                 "All roles populated with full simulation data successfully!",
               );

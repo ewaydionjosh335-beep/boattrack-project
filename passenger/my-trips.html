@@ -109,6 +109,10 @@
     const passenger = await api.passengers.getByUserId(session.user_id);
 
     async function loadTrips() {
+      if (!passenger) {
+        document.getElementById('tripsTableBody').innerHTML = '<tr><td colspan="7" class="table-message">Passenger profile not found.</td></tr>';
+        return;
+      }
       const manifests = await api.manifests.list();
       const bookings = await api.bookings.list();
       const trips = await api.trips.list();
@@ -154,12 +158,10 @@
       filtered = filtered.filter(item => item.trip);
 
       if (fromDate) {
-        filtered = filtered.filter(item => new Date(item.trip.departure_time) >= new Date(fromDate));
+        filtered = filtered.filter(item => item.trip.departure_time && ui.localDateStr(item.trip.departure_time) >= fromDate);
       }
       if (toDate) {
-        const endD = new Date(toDate);
-        endD.setHours(23, 59, 59, 999);
-        filtered = filtered.filter(item => new Date(item.trip.departure_time) <= endD);
+        filtered = filtered.filter(item => item.trip.departure_time && ui.localDateStr(item.trip.departure_time) <= toDate);
       }
       if (statusFilter) {
         filtered = filtered.filter(item => item.trip.trip_status === statusFilter);
@@ -174,8 +176,14 @@
       }
 
       tbody.innerHTML = filtered.map(({ manifest, trip, boat, orig, dest, isBooked, booking }) => {
-        const ticketNo = manifest ? manifest.ticket_no : (booking ? 'N/A' : 'N/A');
-        const fare = manifest ? parseFloat(manifest.fare || 100) : parseFloat(booking ? booking.amount_due || 100 : 100);
+        const ticketNo = manifest ? manifest.ticket_no : 'N/A';
+        const linkedBooking = manifest?.booking_id ? myBookings.find(b => b.id === manifest.booking_id) : booking;
+        const rawFare = manifest
+          ? (manifest.fare != null && (parseFloat(manifest.fare) !== 0 || !linkedBooking?.amount_due)
+              ? manifest.fare
+              : linkedBooking.amount_due)
+          : (booking && booking.amount_due != null ? booking.amount_due : 100);
+        const fare = rawFare != null ? parseFloat(rawFare) : 100;
         const discountType = manifest ? manifest.discount_type : (booking ? booking.discount_type || 'Adult' : 'None');
         const statusLabel = isBooked ? 'Booked' : trip.trip_status;
         const statusBadge = isBooked ? 'badge-info' : `badge-${(trip.trip_status || 'scheduled').toLowerCase()}`;

@@ -208,6 +208,7 @@
 
     const urlParams = new URLSearchParams(window.location.search);
     const initialTripId = urlParams.get('trip_id');
+    let selectedTripId = initialTripId;
 
     // Manifests are a daily task: default to today, pick another date to view past trips.
     let initialDateApplied = false;
@@ -251,23 +252,32 @@
           return;
         }
 
+        const wanted = selectedTripId !== null ? selectedTripId : initialTripId;
         select.innerHTML = '<option value="">-- Choose Trip --</option>' + boatTrips.map(t => {
           const route = allRoutes.find(r => r.id === t.route_id) || {};
           const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
           const timeStr = new Date(t.departure_time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-          return `<option value="${t.id}" ${initialTripId === t.id ? 'selected' : ''}>${timeStr} → ${dest} (${t.trip_status})</option>`;
+          return `<option value="${t.id}" ${wanted === t.id ? 'selected' : ''}>${timeStr} → ${dest} (${t.trip_status})</option>`;
         }).join('');
 
-        if (initialTripId && boatTrips.some(t => t.id === initialTripId)) {
-          select.value = initialTripId;
-          renderManifest(initialTripId);
+        if (wanted && boatTrips.some(t => t.id === wanted)) {
+          selectedTripId = wanted;
+          select.value = selectedTripId;
+          renderManifest(selectedTripId);
+        } else if (wanted === '') {
+          selectedTripId = '';
+          select.value = '';
+          document.getElementById('manifestTableBody').innerHTML = '<tr><td colspan="4" class="table-message">Select a trip to view manifest.</td></tr>';
+          document.getElementById('totalsContainer').style.display = 'none';
         } else if (boatTrips.length > 0) {
-          select.value = boatTrips[0].id;
-          renderManifest(boatTrips[0].id);
+          selectedTripId = boatTrips[0].id;
+          select.value = selectedTripId;
+          renderManifest(selectedTripId);
         }
 
         select.onchange = (e) => {
           const tripId = e.target.value;
+          selectedTripId = tripId;
           if (tripId) {
             // Use pushState so browser back button works through trip selections
             window.history.pushState({}, '', `?trip_id=${tripId}`);

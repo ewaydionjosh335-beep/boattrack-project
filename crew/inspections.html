@@ -198,7 +198,7 @@
             const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
             const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
             const timeStr = new Date(t.departure_time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-            return `<option value="${t.id}">${boat.name || 'Boat'} | ${timeStr} → ${dest} (${t.trip_status})</option>`;
+            return `<option value="${ui.escapeHtml(t.id)}">${ui.escapeHtml(boat.name || 'Boat')} | ${timeStr} → ${ui.escapeHtml(dest)} (${ui.escapeHtml(t.trip_status)})</option>`;
           }).join('');
         }
 
@@ -227,7 +227,7 @@
         };
       } catch (err) {
         console.error('Inspection init error:', err);
-        document.getElementById('inspectionContainer').innerHTML = `<div class="card" style="text-align: center; padding: 3rem;"><p style="color: var(--danger);">Error loading inspections: ${err.message}</p></div>`;
+        document.getElementById('inspectionContainer').innerHTML = `<div class="card" style="text-align: center; padding: 3rem;"><p style="color: var(--danger);">Error loading inspections: ${ui.escapeHtml(err.message)}</p></div>`;
       }
     }
 
@@ -361,12 +361,12 @@
                   <div class="insp-history-item">
                     <div class="insp-history-head">
                       <strong>Inspection #${preInspecs.length - idx}</strong>
-                      <span class="badge ${insp.overall === 'Passed' ? 'badge-active' : 'badge-danger'}">${insp.overall}</span>
+                      <span class="badge ${insp.overall === 'Passed' ? 'badge-active' : 'badge-danger'}">${ui.escapeHtml(insp.overall)}</span>
                     </div>
-                    <div class="insp-history-sub">By: ${insp.inspected_by}</div>
+                    <div class="insp-history-sub">By: ${ui.escapeHtml(insp.inspected_by)}</div>
                     <div class="insp-history-sub" style="margin-bottom: 0.375rem;">${new Date(insp.inspected_at).toLocaleString()}</div>
                     <div style="font-size: 0.85rem; margin-bottom: 0.375rem;">Counted Passengers: <strong>${insp.counted_passengers}</strong> (Manifest: ${insp.manifest_count})</div>
-                    <div style="font-size: 0.85rem; color: var(--text-muted);">Remarks: ${insp.remarks || 'None'}</div>
+                    <div style="font-size: 0.85rem; color: var(--text-muted);">Remarks: ${ui.escapeHtml(insp.remarks || 'None')}</div>
                   </div>
                 `).join('')}
               </div>
@@ -414,12 +414,12 @@
                   <div class="insp-history-item">
                     <div class="insp-history-head">
                       <strong>Post-Arrival Record</strong>
-                      <span class="badge ${insp.overall === 'Passed' ? 'badge-active' : 'badge-danger'}">${insp.overall}</span>
+                      <span class="badge ${insp.overall === 'Passed' ? 'badge-active' : 'badge-danger'}">${ui.escapeHtml(insp.overall)}</span>
                     </div>
-                    <div class="insp-history-sub">By: ${insp.inspected_by} (Locked Read-Only)</div>
+                    <div class="insp-history-sub">By: ${ui.escapeHtml(insp.inspected_by)} (Locked Read-Only)</div>
                     <div class="insp-history-sub" style="margin-bottom: 0.375rem;">${new Date(insp.inspected_at).toLocaleString()}</div>
                     <div style="font-size: 0.85rem; margin-bottom: 0.375rem;">Counted Passengers: <strong>${insp.counted_passengers}</strong> (Manifest: ${insp.manifest_count})</div>
-                    <div style="font-size: 0.85rem; color: var(--text-muted);">Remarks: ${insp.remarks || 'None'}</div>
+                    <div style="font-size: 0.85rem; color: var(--text-muted);">Remarks: ${ui.escapeHtml(insp.remarks || 'None')}</div>
                   </div>
                 `).join('')}
               </div>
@@ -486,21 +486,25 @@
           const overall = hasFail ? 'Failed' : 'Passed';
           const remarks = document.getElementById('preRemarks').value.trim();
 
-          await api.inspections.create({
-            trip_id: tripId,
-            boat_id: trip.boat_id,
-            inspection_type: 'Pre-departure',
-            items,
-            counted_passengers: countedPax,
-            manifest_count: manifestCount,
-            overall,
-            remarks,
-            inspected_by: user ? user.full_name : 'Crew Member'
-          });
+          try {
+            await api.inspections.create({
+              trip_id: tripId,
+              boat_id: trip.boat_id,
+              inspection_type: 'Pre-departure',
+              items,
+              counted_passengers: countedPax,
+              manifest_count: manifestCount,
+              overall,
+              remarks,
+              inspected_by: user ? user.full_name : 'Crew Member'
+            });
 
-          ui.showToast('Pre-departure inspection submitted successfully!', 'success');
-          allInspections = await api.inspections.list();
-          renderInspectionView(tripId);
+            ui.showToast('Pre-departure inspection submitted successfully!', 'success');
+            allInspections = await api.inspections.list();
+            renderInspectionView(tripId);
+          } catch (err) {
+            ui.showToast(err.message || 'Failed to submit inspection.', 'danger');
+          }
         };
       }
 
@@ -549,21 +553,25 @@
           const overall = hasFail ? 'Failed' : 'Passed';
           const remarks = document.getElementById('postRemarks').value.trim();
 
-          await api.inspections.create({
-            trip_id: tripId,
-            boat_id: trip.boat_id,
-            inspection_type: 'Post-arrival',
-            items,
-            counted_passengers: countedPax,
-            manifest_count: manifestCount,
-            overall,
-            remarks,
-            inspected_by: user ? user.full_name : 'Crew Member'
-          });
+          try {
+            await api.inspections.create({
+              trip_id: tripId,
+              boat_id: trip.boat_id,
+              inspection_type: 'Post-arrival',
+              items,
+              counted_passengers: countedPax,
+              manifest_count: manifestCount,
+              overall,
+              remarks,
+              inspected_by: user ? user.full_name : 'Crew Member'
+            });
 
-          ui.showToast('Post-arrival inspection submitted and locked!', 'success');
-          allInspections = await api.inspections.list();
-          renderInspectionView(tripId);
+            ui.showToast('Post-arrival inspection submitted and locked!', 'success');
+            allInspections = await api.inspections.list();
+            renderInspectionView(tripId);
+          } catch (err) {
+            ui.showToast(err.message || 'Failed to submit post-arrival inspection.', 'danger');
+          }
         };
       }
     }

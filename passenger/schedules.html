@@ -101,8 +101,20 @@
       const manifests = await api.manifests.list();
       const bookings = await api.bookings.list();
 
+      const destSelect = document.getElementById('destFilter');
+      const currentDest = destSelect.value;
+      const destIds = [...new Set(routes.map(r => r.destination_terminal_id).filter(Boolean))];
+      const destTerminals = destIds
+        .map(id => terminals.find(t => t.id === id))
+        .filter(Boolean)
+        .sort((a, b) => a.name.localeCompare(b.name));
+      destSelect.innerHTML = '<option value="">All</option>' + destTerminals
+        .map(t => `<option value="${ui.escapeHtml(t.id)}">${ui.escapeHtml(t.name)}</option>`)
+        .join('');
+      destSelect.value = destIds.includes(currentDest) ? currentDest : '';
+
       const dateFilter = document.getElementById('dateFilter').value;
-      const destFilter = document.getElementById('destFilter').value;
+      const destFilter = destSelect.value;
       const statusFilter = document.getElementById('statusFilter').value;
 
       const tbody = document.getElementById('tripsTableBody');

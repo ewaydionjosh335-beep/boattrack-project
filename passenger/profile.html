@@ -168,15 +168,15 @@
       const newPass = document.getElementById('newPassInput').value;
       const confirmPass = document.getElementById('confirmPassInput').value;
 
-      if (!currentPass || !newPass) throw new Error('Current and new password are required.');
-      if (newPass !== confirmPass) {
-        throw new Error('New passwords do not match.');
-      }
-      if (newPass.length < 8 || !/[a-zA-Z]/.test(newPass) || !/[0-9]/.test(newPass)) {
-        throw new Error('Password must be at least 8 characters and contain both letters and numbers.');
-      }
-
       try {
+        if (!currentPass || !newPass) throw new Error('Current and new password are required.');
+        if (newPass !== confirmPass) {
+          throw new Error('New passwords do not match.');
+        }
+        if (newPass.length < 8 || !/[a-zA-Z]/.test(newPass) || !/[0-9]/.test(newPass)) {
+          throw new Error('Password must be at least 8 characters and contain both letters and numbers.');
+        }
+
         await api.users.changePassword(currentPass, newPass);
         document.getElementById('passwordForm').reset();
         ui.showToast('Password updated successfully!', 'success');

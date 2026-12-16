@@ -153,6 +153,7 @@
   <script type="module">
     import { api } from '/js/api.js';
     import { auth } from '/js/auth.js';
+    import { exportToCSV } from '/admin/common.js';
     import { ReceptionistSidebar } from '/receptionist/_sidebar.js';
     import { ui } from '/js/ui.js';
 
@@ -220,7 +221,7 @@
         const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
         const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
         const time = new Date(t.departure_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        return `<option value="${t.id}">${boat.name} | ${origin} → ${dest} (${time}) [${t.trip_status}]</option>`;
+        return `<option value="${ui.escapeHtml(t.id)}">${ui.escapeHtml(boat.name)} | ${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)} (${time}) [${ui.escapeHtml(t.trip_status)}]</option>`;
       }).join('');
 
       // Preserve the user's selection across the 5s sync refreshes and re-render
@@ -304,16 +305,16 @@
 
         return `
           <tr>
-            <td data-label="Ticket" class="cell-stack"><strong>${m.ticket_no}</strong></td>
-            <td data-label="Passenger">${psg.full_name}</td>
-            <td data-label="Type"><span class="badge" style="background:#e2e8f0; color:#334155;">${m.discount_type || 'Adult'}</span></td>
+            <td data-label="Ticket" class="cell-stack"><strong>${ui.escapeHtml(m.ticket_no)}</strong></td>
+            <td data-label="Passenger">${ui.escapeHtml(psg.full_name)}</td>
+            <td data-label="Type"><span class="badge" style="background:#e2e8f0; color:#334155;">${ui.escapeHtml(m.discount_type || 'Adult')}</span></td>
             <td data-label="Fare">₱${(m.fare || 0).toFixed(2)}</td>
             <td data-label="Baggage">${m.baggage_weight_kg || 0} kg</td>
             <td data-label="Payment" class="cell-stack">${pay.status === 'Waived'
               ? '<span class="badge" style="background:#e2e8f0; color:#334155;">Waived (Private Booking)</span>'
-              : `<span class="badge badge-${pay.status.toLowerCase()}">${pay.status} (${pay.method})</span>`}</td>
+              : `<span class="badge badge-${ui.escapeHtml(pay.status.toLowerCase())}">${ui.escapeHtml(pay.status)} (${ui.escapeHtml(pay.method)})</span>`}</td>
             <td class="cell-action">
-              <button class="btn btn-outline btn-sm reprint-btn" data-manifest-id="${m.id}">Reprint Ticket</button>
+              <button class="btn btn-outline btn-sm reprint-btn" data-manifest-id="${ui.escapeHtml(m.id)}">Reprint Ticket</button>
             </td>
           </tr>
         `;
@@ -344,20 +345,20 @@
 
       const html = `
         <div style="margin-bottom: 4px; text-align: center; color: red; font-weight: bold;">[ REPRINTED TICKET ]</div>
-        <div><strong>Ticket No:</strong> ${man.ticket_no}</div>
-        <div><strong>Passenger:</strong> ${psg.full_name}</div>
-        <div><strong>Type:</strong> ${man.discount_type || 'Adult'}</div>
+        <div><strong>Ticket No:</strong> ${ui.escapeHtml(man.ticket_no)}</div>
+        <div><strong>Passenger:</strong> ${ui.escapeHtml(psg.full_name)}</div>
+        <div><strong>Type:</strong> ${ui.escapeHtml(man.discount_type || 'Adult')}</div>
         <div style="border-top: 1px dashed #000; margin: 4px 0; padding-top: 4px;"></div>
-        <div><strong>Boat:</strong> ${boat.name}</div>
-        <div><strong>Route:</strong> ${origin} → ${dest}</div>
-        <div><strong>Departure:</strong> ${timeStr}</div>
+        <div><strong>Boat:</strong> ${ui.escapeHtml(boat.name)}</div>
+        <div><strong>Route:</strong> ${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)}</div>
+        <div><strong>Departure:</strong> ${ui.escapeHtml(timeStr)}</div>
         <div style="border-top: 1px dashed #000; margin: 4px 0; padding-top: 4px;"></div>
         <div><strong>Fare Paid:</strong> ₱${(man.fare || 0).toFixed(2)}</div>
         <div><strong>Baggage:</strong> ${man.baggage_weight_kg || 0} kg</div>
-        <div><strong>Payment:</strong> ${pay.status === 'Waived' ? 'Waived (Private Booking)' : `${pay.method}${pay.reference_no ? ' ('+pay.reference_no+')' : ''}`}</div>
+        <div><strong>Payment:</strong> ${pay.status === 'Waived' ? 'Waived (Private Booking)' : `${ui.escapeHtml(pay.method)}${pay.reference_no ? ' (' + ui.escapeHtml(pay.reference_no) + ')' : ''}`}</div>
         <div style="border-top: 1px dashed #000; margin: 4px 0; padding-top: 4px;"></div>
-        <div><strong>Cashier:</strong> ${man.recorded_by || session.full_name}</div>
-        <div><strong>Printed:</strong> ${printedAt}</div>
+        <div><strong>Cashier:</strong> ${ui.escapeHtml(man.recorded_by || session.full_name)}</div>
+        <div><strong>Printed:</strong> ${ui.escapeHtml(printedAt)}</div>
       `;
 
       document.getElementById('receiptContent').innerHTML = html;
@@ -399,7 +400,7 @@
           recorded_at: m.created_at
         };
       });
-      ui.exportToCSV('trip_manifest.csv', rows);
+      exportToCSV('trip_manifest.csv', rows);
     };
 
     const dateFilterInput = document.getElementById('manifestDateFilter');

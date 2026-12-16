@@ -19,9 +19,6 @@ const STORAGE_KEYS = [
   'weather_records', 'risk_scans', 'departure_approvals', 'audit_logs'
 ];
 
-const CSRF_TOKEN_KEY = 'csrf_token';
-const CSRF_TOKEN_EXPIRY = 24 * 60 * 60 * 1000;
-
 function uiLocalDateStr(d = new Date()) {
   // Naive "YYYY-MM-DDTHH:mm" strings are PHT wall-clock in this app; parsing
   // them as device-local shifts the day on non-PHT devices.
@@ -29,44 +26,12 @@ function uiLocalDateStr(d = new Date()) {
   const date = d instanceof Date
     ? d
     : new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw) ? raw + '+08:00' : raw);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
-}
-
-function generateCSRFToken() {
-  const array = new Uint8Array(32);
-  crypto.getRandomValues(array);
-  return Array.from(array, b => b.toString(16).padStart(2, '0')).join('');
-}
-
-function getCSRFToken() {
-  const stored = localStorage.getItem(CSRF_TOKEN_KEY);
-  if (!stored) return null;
-  const { token, expires } = JSON.parse(stored);
-  if (Date.now() > expires) {
-    localStorage.removeItem(CSRF_TOKEN_KEY);
-    return null;
-  }
-  return token;
-}
-
-function setCSRFToken(token) {
-  localStorage.setItem(CSRF_TOKEN_KEY, JSON.stringify({
-    token,
-    expires: Date.now() + CSRF_TOKEN_EXPIRY
-  }));
+  const pht = new Date(date.getTime() + 8 * 60 * 60 * 1000);
+  return `${pht.getUTCFullYear()}-${String(pht.getUTCMonth() + 1).padStart(2, '0')}-${String(pht.getUTCDate()).padStart(2, '0')}`;
 }
 
 export function ensureCSRFToken() {
   return "prototype-csrf-disabled";
-}
-
-function validateCSRFToken(token) {
-  const stored = getCSRFToken();
-  return stored && stored === token;
-}
-
-function consumeCSRFToken() {
-  localStorage.removeItem(CSRF_TOKEN_KEY);
 }
 
 // Web Crypto's SubtleCrypto only exists in secure contexts (HTTPS or
@@ -454,6 +419,15 @@ if (typeof window !== 'undefined') {
 }
 
 export const api = {
+  _storageKeys: [...STORAGE_KEYS],
+
+  async _flushSync() {
+    const deadline = Date.now() + 5000;
+    while ((syncRunning.size > 0 || syncQueues.size > 0) && Date.now() < deadline) {
+      await new Promise(r => setTimeout(r, 20));
+    }
+  },
+
   // Helper for reading/writing storage
   _get(key) {
     const data = localStorage.getItem(key);
@@ -528,57 +502,65 @@ export const api = {
     return null;
   },
 
+  _nextDailyTicketNo(prefixCode, storageKey) {
+    // FUTURE: Backend sequence generation (bucketed by PHT business day)
+    const dateStr = uiLocalDateStr().replace(/-/g, '');
+    const prefix = `${prefixCode}-${dateStr}-`;
+    const records = api._get(storageKey) || [];
+    let maxSeq = 0;
+    for (const r of records) {
+      if (r.ticket_no && r.ticket_no.startsWith(prefix)) {
+        const parts = r.ticket_no.split('-');
+        const seq = parseInt(parts[parts.length - 1], 10);
+        if (!isNaN(seq) && seq > maxSeq) maxSeq = seq;
+      }
+    }
+    return `${prefix}${String(maxSeq + 1).padStart(4, '0')}`;
+  },
+
   // Ticket Number Generator Helper (unique and sequential per day, e.g., BT-20261017-0001)
   generateTicketNo() {
-    // FUTURE: Backend ticket sequence generation
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    const day = String(today.getDate()).padStart(2, '0');
-    const dateStr = `${year}${month}${day}`;
-    const prefix = `BT-${dateStr}-`;
-    
-    const manifests = api._get('manifests') || [];
-    let maxSeq = 0;
-    manifests.forEach(m => {
-      if (m.ticket_no && m.ticket_no.startsWith(prefix)) {
-        const parts = m.ticket_no.split('-');
-        const seq = parseInt(parts[parts.length - 1], 10);
-        if (!isNaN(seq) && seq > maxSeq) {
-          maxSeq = seq;
-        }
-      }
-    });
-    const nextSeq = maxSeq + 1;
-    return `${prefix}${String(nextSeq).padStart(4, '0')}`;
+    return api._nextDailyTicketNo('BT', 'manifests');
   },
 
   // E-Ticket Number Generator Helper (unique and sequential per day, e.g., ET-20261017-0001)
   generateEticketNo() {
-    // FUTURE: Backend e-ticket sequence generation
-    const today = new Date();
-    const year = today.getFullYear();
-    const month = String(today.getMonth() + 1).padStart(2, '0');
-    const day = String(today.getDate()).padStart(2, '0');
-    const dateStr = `${year}${month}${day}`;
-    const prefix = `ET-${dateStr}-`;
-    
-    const etickets = api._get('etickets') || [];
-    let maxSeq = 0;
-    etickets.forEach(e => {
-      if (e.ticket_no && e.ticket_no.startsWith(prefix)) {
-        const parts = e.ticket_no.split('-');
-        const seq = parseInt(parts[parts.length - 1], 10);
-        if (!isNaN(seq) && seq > maxSeq) {
-          maxSeq = seq;
-        }
-      }
-    });
-    const nextSeq = maxSeq + 1;
-    return `${prefix}${String(nextSeq).padStart(4, '0')}`;
+    return api._nextDailyTicketNo('ET', 'etickets');
   },
 
   // Amount Due Calculation Helper
+  _resolveDiscountRate(tripId, discountType = 'Adult') {
+    const discountKey = {
+      'Senior': 'senior',
+      'Senior Citizen': 'senior',
+      'PWD': 'pwd',
+      'Student': 'student'
+    }[discountType];
+    if (!discountKey) return 0;
+
+    const settings = api._get('settings') || {};
+    const trips = api._get('trips') || [];
+    const routes = api._get('routes') || [];
+    const boats = api._get('boats') || [];
+    const trip = trips.find(t => t.id === tripId);
+    const route = trip ? routes.find(r => r.id === trip.route_id) : null;
+    const boat = trip ? boats.find(b => b.id === trip.boat_id) : null;
+
+    // Priority: boat override > route override > global settings
+    if (boat?.discount_rates && boat.discount_rates[discountKey] !== undefined) {
+      return boat.discount_rates[discountKey];
+    }
+    if (route?.discount_rates && route.discount_rates[discountKey] !== undefined) {
+      return route.discount_rates[discountKey];
+    }
+    const globalKey = {
+      'senior': 'discount_rate_senior',
+      'pwd': 'discount_rate_pwd',
+      'student': 'discount_rate_student'
+    }[discountKey];
+    return globalKey ? (settings[globalKey] ?? 20) : 0;
+  },
+
   _calculateAmountDue(tripId, bookingType, passengerCount, cargoWeightKg, discountType = 'Adult') {
     const settings = api._get('settings') || { cargo_rate_per_kg: 2.00 };
     const ratePerKg = settings.cargo_rate_per_kg !== undefined ? settings.cargo_rate_per_kg : 2.00;
@@ -589,48 +571,16 @@ export const api = {
     } else {
       const trips = api._get('trips') || [];
       const routes = api._get('routes') || [];
-      const boats = api._get('boats') || [];
       const trip = trips.find(t => t.id === tripId);
       let fare = 100.00;
-      let routeDiscountRates = null;
-      let boatDiscountRates = null;
       if (trip) {
         const route = routes.find(r => r.id === trip.route_id);
         if (route && route.fare) {
           fare = parseFloat(route.fare);
         }
-        if (route && route.discount_rates) {
-          routeDiscountRates = route.discount_rates;
-        }
-        const boat = boats.find(b => b.id === trip.boat_id);
-        if (boat && boat.discount_rates) {
-          boatDiscountRates = boat.discount_rates;
-        }
       }
       const count = parseInt(passengerCount) || 1;
-      const discountKey = {
-        'Senior': 'senior',
-        'Senior Citizen': 'senior',
-        'PWD': 'pwd',
-        'Student': 'student'
-      }[discountType];
-      
-      // Priority: boat override > route override > global settings
-      let discountRate = 0;
-      if (discountKey) {
-        if (boatDiscountRates && boatDiscountRates[discountKey] !== undefined) {
-          discountRate = boatDiscountRates[discountKey];
-        } else if (routeDiscountRates && routeDiscountRates[discountKey] !== undefined) {
-          discountRate = routeDiscountRates[discountKey];
-        } else {
-          const globalKey = {
-            'senior': 'discount_rate_senior',
-            'pwd': 'discount_rate_pwd',
-            'student': 'discount_rate_student'
-          }[discountKey];
-          discountRate = globalKey ? (settings[globalKey] ?? 20) : 0;
-        }
-      }
+      const discountRate = api._resolveDiscountRate(tripId, discountType);
       return parseFloat((fare * count * (100 - discountRate) / 100).toFixed(2));
     }
   },
@@ -1122,7 +1072,8 @@ export const api = {
         if (!boat.max_load_kg || boat.max_load_kg <= 0) {
           throw new Error('Maximum load (kg) must be greater than 0.');
         }
-        if (!boat.registration_type || boat.registration_type.trim() === '') {
+        const regType = data.registration_type || boat.registration_type;
+        if (!regType || regType.trim() === '') {
           throw new Error('Registration type (Franchised/Licensed) is required before approval.');
         }
 
@@ -2140,6 +2091,10 @@ export const api = {
       return api._calculateAmountDue(tripId, bookingType, passengerCount, cargoWeightKg, discountType);
     },
 
+    resolveDiscountRate(tripId, discountType = 'Adult') {
+      return api._resolveDiscountRate(tripId, discountType);
+    },
+
     async list() {
       // FUTURE: GET /api/bookings
       return api._get('bookings') || [];
@@ -2169,7 +2124,7 @@ export const api = {
       if (duplicate) throw new Error('You already have an open booking for this trip.');
 
       const bookingType = data.booking_type || 'Passenger';
-      const passengerCount = parseInt(data.passenger_count) || 1;
+      const passengerCount = bookingType === 'Cargo' ? 0 : (parseInt(data.passenger_count) || 1);
       const cargoWeightKg = parseFloat(data.cargo_weight_kg) || 0;
       const discountType = data.discount_type || 'Adult';
       const amountDue = api._calculateAmountDue(data.trip_id, bookingType, passengerCount, cargoWeightKg, discountType);

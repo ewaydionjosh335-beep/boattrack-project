@@ -254,11 +254,13 @@
     }
 
     function startHold() {
-      if (sosBtn.disabled) return;
+      if (sosBtn.disabled || holdTimer) return;
       sosBtn.style.background = '#991b1b';
       holdFired = false;
       holdTimer = setTimeout(() => {
         holdFired = true;
+        holdTimer = null;
+        sosBtn.style.background = 'var(--danger)';
         triggerSos();
       }, 1500);
     }
@@ -282,25 +284,19 @@
     };
     sosBtn.ontouchend = endHold;
 
-    // Keyboard support: Enter or Space triggers SOS (accessible activation)
-    // Guard against key repeat: only start hold if one isn't already in progress
+    // Keyboard support: Enter or Space holds for 1.5s, quick tap confirms via click
     sosBtn.onkeydown = (e) => {
-      if ((e.key === 'Enter' || e.key === ' ') && !holdTimer) {
+      if ((e.key === 'Enter' || e.key === ' ') && !holdTimer && !e.repeat) {
         e.preventDefault();
         startHold();
-        // Simulate hold completion after 1.5s for keyboard users too
-        setTimeout(() => {
-          if (holdTimer) {
-            holdFired = true;
-            triggerSos();
-            endHold();
-          }
-        }, 1500);
       }
     };
     sosBtn.onkeyup = (e) => {
-      if ((e.key === 'Enter' || e.key === ' ') && holdTimer) {
-        endHold();
+      if (e.key === 'Enter' || e.key === ' ') {
+        if (holdTimer) {
+          endHold();
+          triggerSos();
+        }
       }
     };
 

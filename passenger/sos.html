@@ -80,7 +80,7 @@
       const terminals = await api.terminals.list();
       const alerts = await api.alerts.list();
 
-      const myManifests = manifests.filter(m => m.passenger_id === passenger.id);
+      const myManifests = passenger ? manifests.filter(m => m.passenger_id === passenger.id) : [];
       
       // Find a departed trip for this passenger
       const departedTripItem = myManifests.map(m => {
@@ -119,12 +119,12 @@
           <div class="card" style="border-left: 4px solid var(--danger);">
             <h3 style="color: var(--danger); margin-bottom: 0.5rem;">Active SOS Alert Sent</h3>
             <p style="color: var(--text-main); font-size: 0.95rem; margin-bottom: 1rem;">
-              You have already triggered an SOS alert for this trip (${boat ? boat.name : 'Vessel'}). Port authorities have been alerted.
+              You have already triggered an SOS alert for this trip (${boat ? ui.escapeHtml(boat.name) : 'Vessel'}). Port authorities have been alerted.
             </p>
             <div style="background: var(--bg-main); padding: 1rem; border-radius: var(--radius-md); font-size: 0.9rem;">
-              <div><strong>Status:</strong> <span class="badge badge-pending">${existingAlert.status}</span></div>
-              <div><strong>Trip:</strong> ${orig ? orig.name : ''} → ${dest ? dest.name : ''}</div>
-              <div><strong>Message:</strong> ${existingAlert.message}</div>
+              <div><strong>Status:</strong> <span class="badge badge-pending">${ui.escapeHtml(existingAlert.status)}</span></div>
+              <div><strong>Trip:</strong> ${orig ? ui.escapeHtml(orig.name) : ''} → ${dest ? ui.escapeHtml(dest.name) : ''}</div>
+              <div><strong>Message:</strong> ${ui.escapeHtml(existingAlert.message)}</div>
               <div><strong>Sent At:</strong> ${new Date(existingAlert.created_at).toLocaleString()}</div>
             </div>
           </div>
@@ -139,8 +139,8 @@
         <div class="card">
           <div style="margin-bottom: 1.5rem; background: var(--bg-main); padding: 1rem; border-radius: var(--radius-md); font-size: 0.9rem;">
             <strong>Active Trip Details:</strong><br>
-            Vessel: ${boat ? boat.name : 'Vessel'}<br>
-            Route: ${orig ? orig.name : ''} → ${dest ? dest.name : ''}<br>
+            Vessel: ${boat ? ui.escapeHtml(boat.name) : 'Vessel'}<br>
+            Route: ${orig ? ui.escapeHtml(orig.name) : ''} → ${dest ? ui.escapeHtml(dest.name) : ''}<br>
             Departure: ${new Date(trip.departure_time).toLocaleString()}
           </div>
 
@@ -159,6 +159,7 @@
       `;
 
       let pressTimer = null;
+      let holdFired = false;
       const sosBtn = document.getElementById('sosActionBtn');
 
       const triggerSos = async () => {
@@ -178,24 +179,40 @@
         loadSOS();
       };
 
-      sosBtn.onmousedown = () => {
+      const startHold = () => {
+        if (pressTimer) return;
+        holdFired = false;
         pressTimer = setTimeout(() => {
+          pressTimer = null;
+          holdFired = true;
           triggerSos();
         }, 1500);
       };
-      sosBtn.onmouseup = () => {
-        if (pressTimer) clearTimeout(pressTimer);
-      };
-      sosBtn.onmouseleave = () => {
-        if (pressTimer) clearTimeout(pressTimer);
+
+      const cancelHold = () => {
+        if (pressTimer) {
+          clearTimeout(pressTimer);
+          pressTimer = null;
+        }
       };
 
-      // Also allow confirmation dialog click
+      sosBtn.onmousedown = startHold;
+      sosBtn.onmouseup = cancelHold;
+      sosBtn.onmouseleave = cancelHold;
+      sosBtn.ontouchstart = (e) => {
+        e.preventDefault();
+        startHold();
+      };
+      sosBtn.ontouchend = cancelHold;
+
+      // Also allow confirmation dialog click (ignore release click after 1.5s hold)
       sosBtn.onclick = () => {
-        if (pressTimer) clearTimeout(pressTimer);
-        ui.confirm('Are you sure you want to send an SOS Emergency Alert?', () => {
-          triggerSos();
-        });
+        cancelHold();
+        if (holdFired) {
+          holdFired = false;
+          return;
+        }
+        ui.confirm('Are you sure you want to send an SOS Emergency Alert?', () => triggerSos());
       };
     }
 

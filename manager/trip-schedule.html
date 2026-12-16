@@ -239,7 +239,7 @@
       document.getElementById('modalRoute').innerHTML = '<option value="">-- Select Route --</option>' + allRoutes.map(r => {
         const origin = allTerminals.find(t => t.id === r.origin_terminal_id)?.name || 'Origin';
         const dest = allTerminals.find(t => t.id === r.destination_terminal_id)?.name || 'Dest';
-        return `<option value="${esc(r.id)}">${esc(origin)} &rarr; ${esc(dest)} (&#8369;${esc(r.fare)})</option>`;
+        return `<option value="${esc(r.id)}">${esc(origin)} &rarr; ${esc(dest)}</option>`;
       }).join('');
       if (modalRouteVal) document.getElementById('modalRoute').value = modalRouteVal;
 
@@ -248,14 +248,14 @@
       let modalBoatOptions = verifiedActiveBoats.map(b => {
         const oper = allUsers.find(u => u.id === b.operator_id) || {};
         const cl = oper.cluster ? ` [${oper.cluster}]` : '';
-        return `<option value="${esc(b.id)}">${esc(b.name)} (${esc(b.boat_type)}, Cap: ${b.passenger_capacity}, Max: ${b.max_load_kg}kg)${esc(cl)}</option>`;
+        return `<option value="${esc(b.id)}">${esc(b.name)} (${esc(b.boat_type)})${esc(cl)}</option>`;
       }).join('');
       if (editingTripBoatId) {
         const editingBoat = allBoats.find(b => b.id === editingTripBoatId);
         if (editingBoat && !verifiedActiveBoats.some(b => b.id === editingTripBoatId)) {
           const oper = allUsers.find(u => u.id === editingBoat.operator_id) || {};
           const cl = oper.cluster ? ` [${oper.cluster}]` : '';
-          modalBoatOptions = `<option value="${esc(editingBoat.id)}">${esc(editingBoat.name)} (${esc(editingBoat.boat_type)}, Cap: ${editingBoat.passenger_capacity}, Max: ${editingBoat.max_load_kg}kg)${esc(cl)}</option>` + modalBoatOptions;
+          modalBoatOptions = `<option value="${esc(editingBoat.id)}">${esc(editingBoat.name)} (${esc(editingBoat.boat_type)})${esc(cl)}</option>` + modalBoatOptions;
         }
       }
       document.getElementById('modalBoat').innerHTML = '<option value="">-- Select Boat --</option>' + modalBoatOptions;

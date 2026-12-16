@@ -1,29 +1,47 @@
-# BoatTrack: Enhanced Passenger and Vessel Monitoring System With Customized Ticketing System for Binangonan Port
+# BoatTrack
 
-BSIT Capstone Project — University of Rizal System
+A community bangka schedule, ticketing, and safety tracking web application for motorized passenger boats operating out of **Binangonan, Rizal** across Laguna de Bay and Talim Island terminals.
 
-## Project Overview
+## Roles
 
-BoatTrack is a maritime operations web system for motorized bangka boats running across Laguna de Bay between Binangonan Port, Rizal, and Talim Island terminals. It covers the full lifecycle of a port operation: vessel registration and verification, trip scheduling, passenger and cargo booking, walk-in boarding and ticketing, safety inspections, live tracking, payments, e-tickets, and emergency distress handling.
+- **Administrator** — Manages user accounts, vessel and crew verification, routes, fares, terminals, passenger manifests, bookings, and SOS alerts.
+- **Port Manager** — Oversees port operations, schedules and holds/releases trips, approves departures, monitors weather and maritime risk assessments, and tracks payments.
+- **Receptionist** — Registers walk-in guests, issues QR codes, handles boarding and ticketing, reviews private bookings, and reconciles daily remittances and manifests.
+- **Boat Owner** — Registers vessels with supporting documents, manages fleet records, and monitors assigned crew and notifications.
+- **Boat Operator** — Manages assigned boats, reviews crew applications, logs crew attendance, and tracks trip schedules.
+- **Crew** — Views assigned trips, manages passenger and cargo manifests with weight-load checks, completes pre-departure and post-arrival safety inspections, and triggers SOS alerts.
+- **Passenger** — Browses live schedules, books passenger and cargo trips, completes payments, views e-tickets and personal QR codes, receives trip notifications, and can send SOS alerts on active voyages.
 
-### Roles and what each does
+## Running Locally
 
-- **Administrator** — manages user accounts, verifies boat registrations and documents, configures routes, fares, terminals, Coast Guard personnel, passenger manifests, weight-load safety, bookings, payments, and SOS alerts; includes dev tools for seeding and simulation.
-- **Port Manager** — monitors the port dashboard and trip statistics, schedules and holds/releases trips, monitors boats and trips with latest inspection results, runs maritime risk assessments, tracks payments and remittances, and manages profile.
-- **Receptionist** — registers walk-in guests and generates QR codes, runs the boarding/ticketing station (QR scan, weight, fare, cash change), views today's manifests, groups walk-in remittances by vessel and crew, and reviews private bookings (approve/reject with amount due and notification).
-- **Boat Owner** — registers boats with documents, manages fleet, and views boat details.
-- **Boat Operator** — manages registered boats, recruits and assigns crew, logs crew attendance, and views trip schedules.
-- **Crew** — views assigned vessel trips, manages the passenger manifest with baggage/pax weights and load vs. max load, performs pre-departure and post-arrival safety inspections, and can trigger SOS distress alerts on departed trips.
-- **Passenger** — browses live trip schedules, books passenger and cargo trips, tracks booking status, pays via GCash simulation, prints e-tickets, generates a permanent QR code, receives notifications, triggers SOS distress alerts on departed trips, and manages profile and weight.
+Requires [Node.js](https://nodejs.org/) (v18+).
 
-### Core flows
+```bash
+npm install
+npm run dev
+```
 
-- **Vessel onboarding**: Boat Owner registers a boat with documents; Administrator verifies it before it can operate.
-- **Trip scheduling**: Port Manager creates and controls trip schedules (hold/release); Boat Operator and Crew view assigned trips.
-- **Booking**: Passengers book trips (passenger/cargo); Receptionist reviews private bookings and approves/rejects with amount due and notification. Approved bookings proceed to payment and e-ticket issuance.
-- **Walk-in boarding**: Receptionist registers guests, scans QR, records weight and fare, computes cash change, and generates tickets.
-- **Safety**: Crew complete pre-departure and post-arrival inspections (life jackets, engine, fuel, hull, passenger count) with pass/fail results and history.
-- **Payments**: GCash mock gateway simulates checkout; successful payment generates an e-ticket (ET-YYYYMMDD-XXXX) and notifies the passenger. PayMongo integration is guided for production.
-- **Monitoring and emergency**: Administrator and Port Manager monitor vessels, manifests, and weight-load safety; passengers and crew can raise SOS distress alerts on departed trips.
+Open `http://127.0.0.1:5500/login.html` in your browser. The server runs on port `5500` by default (configurable via the `PORT` environment variable) and persists state locally to `data/state.json`.
 
----
+## Folder Structure
+
+```text
+.
+├── index.html          # Public landing page and live schedule board
+├── login.html          # Authentication and passenger registration
+├── server.mjs          # Local Node HTTP server and /api/state store
+├── account/            # Shared account settings (password management)
+├── admin/              # Administrator portal pages and map/shared helpers
+├── assets/             # SVG icon sprite and static assets
+├── crew/               # Crew portal (trips, manifests, inspections, SOS)
+├── css/                # Design tokens, base styles, layout, and components
+├── js/                 # Data layer, auth, UI helpers, services, and Leaflet
+├── manager/            # Port Manager portal (schedules, risk, weather, approvals)
+├── operator/           # Boat Operator portal (boats, crew, attendance, trips)
+├── owner/              # Boat Owner portal (fleet registration and details)
+├── passenger/          # Passenger portal (schedules, booking, e-ticket, QR, SOS)
+├── receptionist/       # Receptionist portal (boarding, review, manifests, remittance)
+├── roles/              # Fallback role view
+├── scripts/            # Maintenance and verification utilities
+└── tests/              # Automated end-to-end and responsive test suite
+```

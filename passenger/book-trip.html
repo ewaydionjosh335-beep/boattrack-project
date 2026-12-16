@@ -183,6 +183,10 @@
 
     document.getElementById('bookForm').onsubmit = async (e) => {
       e.preventDefault();
+      if (!passenger) {
+        ui.showToast('Passenger profile not found. Please complete your profile first.', 'danger');
+        return;
+      }
       try {
         await api.bookings.create({
           passenger_id: passenger.id,

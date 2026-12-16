@@ -261,8 +261,34 @@
       let currentManifests = [];
       let currentTrip = null;
       let currentBoat = null;
+      let dropdownOpen = false;
+      const tripTriggerEl = document.getElementById("tripSelectTrigger");
+      const tripOptionsEl = document.getElementById("tripSelectOptions");
+
+      const closeDropdown = () => {
+        dropdownOpen = false;
+        tripTriggerEl.setAttribute("aria-expanded", "false");
+        tripOptionsEl.setAttribute("hidden", "");
+      };
+      const openDropdown = () => {
+        dropdownOpen = true;
+        tripTriggerEl.setAttribute("aria-expanded", "true");
+        tripOptionsEl.removeAttribute("hidden");
+      };
+      tripTriggerEl.onclick = () => (dropdownOpen ? closeDropdown() : openDropdown());
+
+      // Bind global dismiss listeners once so reloading dates does not leak listeners
+      document.addEventListener("click", (e) => {
+        if (dropdownOpen && !tripTriggerEl.contains(e.target) && !tripOptionsEl.contains(e.target)) {
+          closeDropdown();
+        }
+      });
+      document.addEventListener("keydown", (e) => {
+        if (dropdownOpen && e.key === "Escape") closeDropdown();
+      });
 
       async function loadData() {
+        closeDropdown();
         allTrips = await api.trips.list();
         allBoats = await api.boats.list();
         allRoutes = await api.routes.list();
@@ -339,22 +365,6 @@
           optionsHtml ||
           `<div class="custom-select-optgroup">No trips for this date.</div>`;
 
-        // Custom dropdown interactions
-        let isOpen = false;
-        const closeDropdown = () => {
-          isOpen = false;
-          trigger.setAttribute("aria-expanded", "false");
-          optionsContainer.setAttribute("hidden", "");
-        };
-        const openDropdown = () => {
-          isOpen = true;
-          trigger.setAttribute("aria-expanded", "true");
-          optionsContainer.removeAttribute("hidden");
-        };
-        const toggleDropdown = () => (isOpen ? closeDropdown() : openDropdown());
-
-        trigger.onclick = toggleDropdown;
-
         // Option selection
         optionsContainer.querySelectorAll(".custom-select-option").forEach((btn) => {
           btn.onclick = async () => {
@@ -376,18 +386,6 @@
             currentManifests = await api.manifests.listByTrip(tripId);
             renderManifestDetails();
           };
-        });
-
-        // Close on outside click
-        document.addEventListener("click", (e) => {
-          if (isOpen && !trigger.contains(e.target) && !optionsContainer.contains(e.target)) {
-            closeDropdown();
-          }
-        });
-
-        // Close on Escape
-        document.addEventListener("keydown", (e) => {
-          if (isOpen && e.key === "Escape") closeDropdown();
         });
 
         // Keep native select in sync (for any legacy code)

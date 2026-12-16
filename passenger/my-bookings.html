@@ -162,8 +162,13 @@
     };
 
     async function loadBookings() {
+      if (!passenger) {
+        document.getElementById('bookingsTableBody').innerHTML = '<tr><td colspan="6" class="table-message">Passenger profile not found.</td></tr>';
+        return;
+      }
       const bookings = await api.bookings.list();
       const payments = await api.payments.list();
+      const manifests = await api.manifests.list();
       const myBookings = bookings.filter(b => b.passenger_id === passenger.id);
       const trips = await api.trips.list();
       const boats = await api.boats.list();
@@ -181,26 +186,29 @@
         const paidPayment = payments.some(p => p.booking_id === b.id && p.status === 'Paid');
         const isEffectivelyPaid = b.status === 'Paid' || paidPayment;
         const tripNotDeparted = trip && new Date(trip.departure_time) > new Date();
+        const isManifested = manifests.some(m => m.booking_id === b.id);
 
         if (b.status === 'Reviewing') {
-          actionHtml = `<button class="btn btn-outline btn-sm" onclick="window.cancelBooking('${b.id}')">Cancel</button>`;
+          actionHtml = `<button class="btn btn-outline btn-sm" onclick="window.cancelBooking('${ui.escapeHtml(b.id)}')">Cancel</button>`;
         } else if (b.status === 'Approved' && !isEffectivelyPaid) {
-          actionHtml = `<a href="/passenger/payment.html?booking_id=${b.id}" class="btn btn-primary btn-sm">Pay</a>`;
-        } else if (b.status === 'Approved' && isEffectivelyPaid && tripNotDeparted) {
-          actionHtml = `<button class="btn btn-outline btn-sm" onclick="window.cancelBooking('${b.id}')">Cancel</button>`;
+          actionHtml = `<a href="/passenger/payment.html?booking_id=${ui.escapeHtml(b.id)}" class="btn btn-primary btn-sm">Pay</a>`;
         } else if (b.status === 'Rejected') {
-          actionHtml = `<span>${b.review_remarks}</span>`;
-        } else if (isEffectivelyPaid) {
-          actionHtml = `<a href="/passenger/eticket.html?booking_id=${b.id}" class="btn btn-primary btn-sm">E-Ticket</a>`;
+          actionHtml = `<span>${ui.escapeHtml(b.review_remarks || '')}</span>`;
+        } else if (isEffectivelyPaid && b.status !== 'Cancelled') {
+          const actions = [`<a href="/passenger/eticket.html?booking_id=${ui.escapeHtml(b.id)}" class="btn btn-primary btn-sm">E-Ticket</a>`];
+          if (tripNotDeparted && !isManifested) {
+            actions.push(`<button class="btn btn-outline btn-sm" onclick="window.cancelBooking('${ui.escapeHtml(b.id)}')">Cancel</button>`);
+          }
+          actionHtml = `<div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">${actions.join('')}</div>`;
         }
 
         return `
           <tr>
-            <td data-label="Booking ID"><code>${b.id}</code></td>
-            <td data-label="Type">${b.booking_type}</td>
-            <td data-label="Trip">${boat ? boat.name : 'Vessel'}</td>
+            <td data-label="Booking ID"><code>${ui.escapeHtml(b.id)}</code></td>
+            <td data-label="Type">${ui.escapeHtml(b.booking_type)}</td>
+            <td data-label="Trip">${boat ? ui.escapeHtml(boat.name) : 'Vessel'}</td>
             <td data-label="Amount">₱${b.amount_due.toFixed(2)}</td>
-            <td data-label="Status"><span class="badge badge-${b.status.toLowerCase()}">${b.status}</span></td>
+            <td data-label="Status"><span class="badge badge-${ui.escapeHtml(b.status.toLowerCase())}">${ui.escapeHtml(b.status)}</span></td>
             <td class="cell-action">${actionHtml}</td>
           </tr>
         `;
@@ -293,6 +301,10 @@
     addBookForm.onsubmit = async (e) => {
       e.preventDefault();
       bookFormError.textContent = '';
+      if (!passenger) {
+        bookFormError.textContent = 'Passenger profile not found.';
+        return;
+      }
       if (!bookTripSelect.value) {
         bookFormError.textContent = 'Please select a trip.';
         return;

@@ -119,7 +119,8 @@
 
       // Next Trip
       const myManifests = manifests.filter(m => m.passenger_id === passenger.id);
-      const upcomingManifestTrips = allTrips.filter(t => myManifests.some(m => m.trip_id === t.id) && new Date(t.departure_time) > new Date());
+      const manifestedTrips = allTrips.filter(t => myManifests.some(m => m.trip_id === t.id));
+      const upcomingManifestTrips = manifestedTrips.filter(t => new Date(t.departure_time) > new Date());
       const paidBookingsTrips = allTrips.filter(t => myBookings.some(b => b.trip_id === t.id && api.bookings.isApproved(b)) && new Date(t.departure_time) > new Date());
       
       // Next Upcoming Trip card shows only boarded (manifested) trips,
@@ -146,20 +147,31 @@
           </div>
         `;
         document.getElementById('nextTripCard').style.display = 'block';
+      } else {
+        document.getElementById('nextTripCard').style.display = 'none';
+      }
 
-        // SOS Button: only enabled for trips the passenger is actually on (manifested)
-        const sosBtn = document.getElementById('sosBtn');
-        const sosExp = document.getElementById('sosExplanation');
-        const manifestedDepartedTrip = upcomingManifestTrips.find(t => t.trip_status === 'Departed');
-        if (manifestedDepartedTrip) {
-          sosBtn.disabled = false;
-          sosBtn.onclick = () => ui.confirm('Trigger SOS Alert?', () => {
-             api.alerts.create({trip_id: manifestedDepartedTrip.id, boat_id: manifestedDepartedTrip.boat_id, message: 'SOS from passenger on trip ' + manifestedDepartedTrip.id});
-             ui.showToast('SOS Alert sent to port authority', 'danger');
+      // SOS Button: enabled for any departed trip the passenger has actually boarded (manifested)
+      const sosBtn = document.getElementById('sosBtn');
+      const sosExp = document.getElementById('sosExplanation');
+      const manifestedDepartedTrip = manifestedTrips.find(t => t.trip_status === 'Departed');
+      if (manifestedDepartedTrip) {
+        sosBtn.disabled = false;
+        sosExp.textContent = '';
+        sosBtn.onclick = () => ui.confirm('Trigger SOS Alert?', async () => {
+          await api.alerts.create({
+            trip_id: manifestedDepartedTrip.id,
+            boat_id: manifestedDepartedTrip.boat_id,
+            sent_by_user_id: session.user_id,
+            sender_role: 'Passenger',
+            message: 'SOS from passenger on trip ' + manifestedDepartedTrip.id,
           });
-        } else {
-          sosExplanation.textContent = 'SOS is only enabled after your boarded trip has departed.';
-        }
+          ui.showToast('SOS Alert sent to port authority', 'danger');
+        });
+      } else {
+        sosBtn.disabled = true;
+        sosBtn.onclick = null;
+        sosExp.textContent = 'SOS is only enabled after your boarded trip has departed.';
       }
     }
 

@@ -413,7 +413,7 @@
     function populatePassengerSelect() {
       const select = document.getElementById('passengerSelect');
       select.innerHTML = '<option value="">-- Select registered passenger --</option>' + allPassengers.map(p => `
-        <option value="${p.id}">${p.full_name} (${p.weight_kg} kg)</option>
+        <option value="${ui.escapeHtml(p.id)}">${ui.escapeHtml(p.full_name)} (${p.weight_kg} kg)</option>
       `).join('');
 
       select.onchange = (e) => {
@@ -426,7 +426,7 @@
 
     function selectPassenger(p) {
       selectedPassenger = p;
-      document.getElementById('passengerDetailsText').innerHTML = `<strong>${p.full_name}</strong> — Weight: <strong>${p.weight_kg} kg</strong> (ID: ${p.id})`;
+      document.getElementById('passengerDetailsText').innerHTML = `<strong>${ui.escapeHtml(p.full_name)}</strong> — Weight: <strong>${p.weight_kg} kg</strong> (ID: ${ui.escapeHtml(p.id)})`;
       document.getElementById('selectedPassengerCard').style.display = 'block';
       // Keep the dropdown in step with QR scans and ?passenger_id= deep links.
       const select = document.getElementById('passengerSelect');
@@ -582,32 +582,60 @@
     };
 
     // Step 3: Populate Trip Assignment
+    function resetTripSelection() {
+      selectedTrip = null;
+      document.getElementById('tripInfoBox').style.display = 'none';
+      document.getElementById('tripBlockReason').style.display = 'none';
+      document.getElementById('toStep4Btn').disabled = true;
+    }
+
     function populateTripAssignment() {
       const select = document.getElementById('tripAssignmentSelect');
       // Same PHT day-bucketing the rest of the module and admin/manager use.
       const todayStr = ui.localDateStr();
-      const todayTrips = allTrips.filter(t => t.departure_time && t.departure_time.startsWith(todayStr) && t.trip_status === 'Scheduled');
+      const todayTrips = allTrips.filter(t => t.departure_time && ui.localDateStr(t.departure_time) === todayStr && t.trip_status === 'Scheduled');
 
       if (todayTrips.length === 0) {
+        resetTripSelection();
         select.innerHTML = '<option value="">No scheduled trips available for today.</option>';
         return;
       }
 
-      select.innerHTML = todayTrips.map(t => {
+      const prevTripId = selectedTrip ? selectedTrip.id : '';
+      select.innerHTML = '<option value="">-- Choose a scheduled trip --</option>' + todayTrips.map(t => {
         const boat = allBoats.find(b => b.id === t.boat_id) || { name: 'Boat' };
         const route = allRoutes.find(r => r.id === t.route_id) || {};
         const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
         const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
         const time = new Date(t.departure_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        return `<option value="${t.id}">${boat.name} | ${origin} → ${dest} (${time}) [Req: ${t.required_passengers}]</option>`;
+        return `<option value="${ui.escapeHtml(t.id)}">${ui.escapeHtml(boat.name)} | ${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)} (${time}) [Req: ${t.required_passengers}]</option>`;
       }).join('');
 
       select.onchange = (e) => {
         const tId = e.target.value;
-        if (!tId) return;
-        selectedTrip = allTrips.find(x => x.id === tId);
+        if (!tId) {
+          resetTripSelection();
+          return;
+        }
+        selectedTrip = allTrips.find(x => x.id === tId) || null;
+        if (!selectedTrip) {
+          resetTripSelection();
+          return;
+        }
         inspectSelectedTrip();
       };
+
+      const autoSelectTrip = todayTrips.length === 1
+        ? todayTrips[0]
+        : todayTrips.find(t => t.id === prevTripId);
+
+      if (autoSelectTrip) {
+        select.value = autoSelectTrip.id;
+        selectedTrip = autoSelectTrip;
+        inspectSelectedTrip();
+      } else {
+        resetTripSelection();
+      }
     }
 
     function inspectSelectedTrip() {
@@ -635,8 +663,8 @@
 
       document.getElementById('tripInfoBox').style.display = 'block';
       document.getElementById('tripInfoDetails').innerHTML = `
-        <div><strong>Boat:</strong> ${boat.name} (${boat.registration_status} / ${boat.boat_status})</div>
-        <div><strong>Route:</strong> ${origin} → ${dest}</div>
+        <div><strong>Boat:</strong> ${ui.escapeHtml(boat.name)} (${ui.escapeHtml(boat.registration_status)} / ${ui.escapeHtml(boat.boat_status)})</div>
+        <div><strong>Route:</strong> ${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)}</div>
         <div><strong>Current Booked Passengers:</strong> ${paxCount} / Capacity: ${boat.passenger_capacity}</div>
         <div><strong>Current Total Load:</strong> ${currentLoad.toFixed(1)} kg / Max Load: ${boat.max_load_kg} kg</div>
         <div><strong>Required Passengers Indicator:</strong> ${paxCount} vs ${selectedTrip.required_passengers} required</div>
@@ -732,20 +760,14 @@
           selectedPassenger._computedFare = due;
           selectedPassenger._discountType = approvedBooking.discount_type || 'Adult';
         } else {
-          // Calculate fare
-          const regularFare = route.fare || 100.00;
+          // Calculate fare using shared boat > route > global discount priority
+          const regularFare = parseFloat(route.fare) || 100.00;
           const pType = document.getElementById('passengerTypeSelect').value;
           const idChecked = document.getElementById('idVerifiedCheckbox').checked;
-
-          let discountRate = 0;
-          if (pType !== 'Adult' && idChecked) {
-            if (pType === 'Senior Citizen') discountRate = settings.discount_rate_senior ?? 20;
-            else if (pType === 'PWD') discountRate = settings.discount_rate_pwd ?? 20;
-            else if (pType === 'Student') discountRate = settings.discount_rate_student ?? 20;
-          }
-
-          const discountAmt = (regularFare * discountRate) / 100;
-          const finalFare = Math.max(0, regularFare - discountAmt);
+          const effectiveType = (pType !== 'Adult' && idChecked) ? pType : 'Adult';
+          const discountRate = api.bookings.resolveDiscountRate(selectedTrip.id, effectiveType);
+          const finalFare = api.bookings.calculateAmountDue(selectedTrip.id, 'Passenger', 1, 0, effectiveType);
+          const discountAmt = Math.max(0, regularFare - finalFare);
 
           document.getElementById('summaryRouteFare').textContent = `₱${regularFare.toFixed(2)}`;
           document.getElementById('summaryDiscountLabel').textContent = `${discountRate}%`;
@@ -882,20 +904,20 @@
       const printedAt = new Date().toLocaleString();
 
       const html = `
-        <div><strong>Ticket No:</strong> ${ticketNo}</div>
-        <div><strong>Passenger:</strong> ${selectedPassenger.full_name}</div>
-        <div><strong>Type:</strong> ${manifest.discount_type}</div>
+        <div><strong>Ticket No:</strong> ${ui.escapeHtml(ticketNo)}</div>
+        <div><strong>Passenger:</strong> ${ui.escapeHtml(selectedPassenger.full_name)}</div>
+        <div><strong>Type:</strong> ${ui.escapeHtml(manifest.discount_type)}</div>
         <div style="border-top: 1px dashed #000; margin: 4px 0; padding-top: 4px;"></div>
-        <div><strong>Boat:</strong> ${boat.name}</div>
-        <div><strong>Route:</strong> ${origin} → ${dest}</div>
-        <div><strong>Departure:</strong> ${timeStr}</div>
+        <div><strong>Boat:</strong> ${ui.escapeHtml(boat.name)}</div>
+        <div><strong>Route:</strong> ${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)}</div>
+        <div><strong>Departure:</strong> ${ui.escapeHtml(timeStr)}</div>
         <div style="border-top: 1px dashed #000; margin: 4px 0; padding-top: 4px;"></div>
         <div><strong>Fare Paid:</strong> ₱${fareAmt.toFixed(2)}</div>
         <div><strong>Baggage:</strong> ${baggageKg} kg</div>
-        <div><strong>Payment:</strong> ${paymentInfo}</div>
+        <div><strong>Payment:</strong> ${ui.escapeHtml(paymentInfo)}</div>
         <div style="border-top: 1px dashed #000; margin: 4px 0; padding-top: 4px;"></div>
-        <div><strong>Cashier:</strong> ${session.full_name}</div>
-        <div><strong>Printed:</strong> ${printedAt}</div>
+        <div><strong>Cashier:</strong> ${ui.escapeHtml(session.full_name)}</div>
+        <div><strong>Printed:</strong> ${ui.escapeHtml(printedAt)}</div>
       `;
 
       document.getElementById('receiptContent').innerHTML = html;

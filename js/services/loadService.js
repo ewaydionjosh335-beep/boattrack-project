@@ -22,7 +22,7 @@ export const loadService = {
       .filter(b => b.trip_id === tripId
         && b.status !== 'Cancelled' && b.status !== 'Rejected'
         && !manifestedBookingIds.has(b.id))
-      .reduce((sum, b) => sum + (parseInt(b.passenger_count, 10) || (b.booking_type === 'Cargo' ? 0 : 1)), 0);
+      .reduce((sum, b) => sum + (b.booking_type === 'Cargo' ? 0 : (parseInt(b.passenger_count, 10) || 1)), 0);
     return tripManifests.length + extraBooked;
   },
 

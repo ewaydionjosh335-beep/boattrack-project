@@ -107,7 +107,7 @@
         return;
       }
 
-      if (booking.passenger_id !== passenger.id) {
+      if (!passenger || booking.passenger_id !== passenger.id) {
         ui.showToast('Unauthorized access to booking', 'danger');
         window.location.href = '/passenger/my-bookings.html';
         return;

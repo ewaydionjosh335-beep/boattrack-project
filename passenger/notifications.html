@@ -99,10 +99,10 @@
         }
 
         container.innerHTML = userNotifs.map(n => `
-          <div class="notification-item ${n.is_read ? '' : 'unread'}" role="button" tabindex="0" aria-label="${n.type}: ${n.message}" onclick="window.handleNotificationClick('${n.id}', '${n.link || '/passenger/my-bookings.html'}')" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();window.handleNotificationClick('${n.id}', '${n.link || '/passenger/my-bookings.html'}')}">
+          <div class="notification-item ${n.is_read ? '' : 'unread'}" role="button" tabindex="0" aria-label="${ui.escapeHtml(n.type)}: ${ui.escapeHtml(n.message)}" data-notif-id="${ui.escapeHtml(n.id)}" data-notif-link="${ui.escapeHtml(n.link || '/passenger/my-bookings.html')}">
             <div>
-              <div style="font-weight: 600; color: var(--primary); margin-bottom: 0.25rem;">${n.type}</div>
-              <div style="color: var(--text-main); font-size: 0.95rem;">${n.message}</div>
+              <div style="font-weight: 600; color: var(--primary); margin-bottom: 0.25rem;">${ui.escapeHtml(n.type)}</div>
+              <div style="color: var(--text-main); font-size: 0.95rem;">${ui.escapeHtml(n.message)}</div>
               <div style="color: var(--text-muted); font-size: 0.75rem; margin-top: 0.35rem;">${new Date(n.created_at).toLocaleString()}</div>
             </div>
             <div>
@@ -110,6 +110,17 @@
             </div>
           </div>
         `).join('');
+
+        container.querySelectorAll('.notification-item').forEach(el => {
+          const activate = () => window.handleNotificationClick(el.dataset.notifId, el.dataset.notifLink);
+          el.addEventListener('click', activate);
+          el.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' || event.key === ' ') {
+              event.preventDefault();
+              activate();
+            }
+          });
+        });
       } catch (err) {
         container.innerHTML = `<p style="color: var(--danger); text-align: center; padding: 2rem 0; margin: 0;">Failed to load notifications: ${ui.escapeHtml(err.message || err)}</p>`;
       }
