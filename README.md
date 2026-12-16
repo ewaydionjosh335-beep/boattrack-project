@@ -12,17 +12,6 @@ A community bangka schedule, ticketing, and safety tracking web application for 
 - **Crew** — Views assigned trips, manages passenger and cargo manifests with weight-load checks, completes pre-departure and post-arrival safety inspections, and triggers SOS alerts.
 - **Passenger** — Browses live schedules, books passenger and cargo trips, completes payments, views e-tickets and personal QR codes, receives trip notifications, and can send SOS alerts on active voyages.
 
-## Running Locally
-
-Requires [Node.js](https://nodejs.org/) (v18+).
-
-```bash
-npm install
-npm run dev
-```
-
-Open `http://127.0.0.1:5500/login.html` in your browser. The server runs on port `5500` by default (configurable via the `PORT` environment variable) and persists state locally to `data/state.json`.
-
 ## Folder Structure
 
 ```text
