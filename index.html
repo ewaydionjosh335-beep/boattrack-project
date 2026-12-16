@@ -318,10 +318,10 @@
     const BANNER_ROTATE_MS = 4000;
 
     // How often live schedule data is refreshed from the shared backend (/api/public/schedules).
-    const DATA_POLL_MS = 10000;
+    const DATA_POLL_MS = 4000;
 
-    // Manual / terminal statuses that auto-status logic must never overwrite.
-    const PROTECTED_STATUSES = new Set(['cancelled', 'delayed', 'held', 'arrived', 'departed']);
+    // Manual / terminal statuses that never get overridden to Departing / Departed.
+    const MANUAL_LOCKED_STATUSES = new Set(['cancelled', 'delayed', 'held', 'arrived']);
 
     // Built-in sample trips. They keep a fresh install from looking empty; once a
     // real trip is scheduled for today, the board shows only the real schedule.
@@ -379,29 +379,34 @@
 
     /**
      * Compute the display status for a trip at `nowMs` (UTC epoch ms, timezone-independent).
-     * Never overrides manual/terminal statuses (Cancelled, Delayed, Held, Arrived, Departed).
+     * - Never overrides manual/terminal statuses (Cancelled, Delayed, Held, Arrived).
+     * - "Departing" (and the RTL announcement banner) only activates when the vessel's
+     *   crew clicks "Departing Now" (`trip.departing_announced === true`).
      */
     function computeTripStatus(trip, nowMs) {
       const rawStatus = String(trip.trip_status || 'Scheduled').trim();
       const normalized = rawStatus.toLowerCase();
-      if (PROTECTED_STATUSES.has(normalized)) {
-        return { status: rawStatus, diffMs: null };
+      if (MANUAL_LOCKED_STATUSES.has(normalized)) {
+        return { status: rawStatus, diffMs: null, crewAnnounced: false };
       }
 
       const targetValue = trip[COUNTDOWN_FIELD] || trip.departure_time;
       const targetMs = parseManilaMs(targetValue);
-      if (!Number.isFinite(targetMs)) {
-        return { status: rawStatus, diffMs: null };
+      const diffMs = Number.isFinite(targetMs) ? targetMs - nowMs : null;
+
+      if (trip.departing_announced) {
+        return { status: 'Departing', diffMs, crewAnnounced: true };
       }
 
-      const diffMs = targetMs - nowMs;
-      if (diffMs <= 0) {
-        return { status: 'Departed', diffMs };
+      if (normalized === 'departed') {
+        return { status: 'Departed', diffMs, crewAnnounced: false };
       }
-      if (diffMs <= DEPARTING_MINS * 60 * 1000) {
-        return { status: 'Departing', diffMs };
+
+      if (diffMs !== null && diffMs <= 0) {
+        return { status: 'Departed', diffMs, crewAnnounced: false };
       }
-      return { status: rawStatus, diffMs };
+
+      return { status: rawStatus, diffMs, crewAnnounced: false };
     }
 
     function latestLogsByBoat(logs) {
@@ -438,7 +443,7 @@
       const etaData = { routes: allRoutes, terminals: allTerminals, logs: allLogs };
       await Promise.all(allTrips.map(async (trip) => {
         const { status } = computeTripStatus(trip, nowMs);
-        if (status !== 'Departed') return;
+        if (status !== 'Departed' && status !== 'Departing') return;
         const lastLog = latestLogByBoat.get(trip.boat_id);
         const ageMs = lastLog ? nowMs - new Date(lastLog.recorded_at).getTime() : Infinity;
         if (ageMs < 0 || ageMs > LIVE_GPS_WINDOW_MS) return;
@@ -626,18 +631,21 @@
         const originName = origin ? origin.name : 'Origin';
         const destName = dest ? dest.name : 'Dest';
         const depTime = formatManilaTime(trip.departure_time);
-        const { status, diffMs } = computeTripStatus(trip, nowMs);
+        const { status, diffMs, crewAnnounced } = computeTripStatus(trip, nowMs);
 
-        const liveEta = status === 'Departed' ? liveEtaByTripId.get(trip.id) : null;
+        const liveEta = (status === 'Departed' || status === 'Departing') ? liveEtaByTripId.get(trip.id) : null;
         const etaTime = liveEta || formatManilaTime(trip.eta);
         const etaLive = Boolean(liveEta);
 
-        if (status === 'Departing' && diffMs !== null) {
-          const minsLeft = Math.max(1, Math.ceil(diffMs / 60000));
+        if (crewAnnounced && status === 'Departing') {
+          const withinCountdown = diffMs !== null && diffMs > 0 && diffMs <= DEPARTING_MINS * 60 * 1000;
+          const timingPhrase = withinCountdown
+            ? `is departing in ${Math.max(1, Math.ceil(diffMs / 60000))} min`
+            : 'is departing now';
           departingItems.push({
             id: trip.id,
-            diffMs,
-            message: `${boat.name} is departing in ${minsLeft} min: ${originName} → ${destName}`
+            sortMs: trip.departing_announced_at ? Date.parse(trip.departing_announced_at) : nowMs,
+            message: `${boat.name} ${timingPhrase}: ${originName} → ${destName}`
           });
         }
 
@@ -660,8 +668,8 @@
         lastTableHtml = rowsHtml;
       }
 
-      // Show soonest departing vessel first in the banner.
-      departingItems.sort((a, b) => a.diffMs - b.diffMs);
+      // Show earliest crew-announced departure first in the banner.
+      departingItems.sort((a, b) => a.sortMs - b.sortMs);
       updateDepartingBanner(departingItems);
     }
 

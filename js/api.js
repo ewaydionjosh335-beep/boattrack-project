@@ -1708,6 +1708,12 @@ export const api = {
       // A hold invalidates any earlier coast guard clearance.
       if (trip_status === 'Held') {
         trip.approval_revision = (trip.approval_revision || 0) + 1;
+        trip.departing_announced = false;
+        trip.departing_announced_at = null;
+      }
+      if (trip_status === 'Cancelled' || trip_status === 'Delayed') {
+        trip.departing_announced = false;
+        trip.departing_announced_at = null;
       }
       if (trip_status === 'Departed') {
         trip.departed_at = new Date().toISOString();
@@ -1725,6 +1731,8 @@ export const api = {
           throw new Error('Trip cannot arrive immediately after departure. Please allow transit time.');
         }
         trip.arrived_at = new Date().toISOString();
+        trip.departing_announced = false;
+        trip.departing_announced_at = null;
       } else if (trip_status === 'Scheduled') {
         // Trip released from hold - notify with previous hold reason
         if (previousStatus === 'Held') {
@@ -1895,9 +1903,76 @@ export const api = {
       }
       trips[idx].trip_status = 'Arrived';
       trips[idx].arrived_at = new Date().toISOString();
+      trips[idx].departing_announced = false;
+      trips[idx].departing_announced_at = null;
       trips[idx].updated_at = new Date().toISOString();
       api._set('trips', trips);
       return trips[idx];
+    },
+    // Crew-triggered "Departing Now" announcement for the public Live Departure Board.
+    // Toggles `departing_announced` on the crew's active trip today (PHT) so the RTL
+    // departure banner only appears after the crew explicitly initiates departure.
+    async setDepartingAnnouncement(active = true) {
+      const session = api._requireRole('crew');
+      api._assertCrewActive();
+      const member = (api._get('crew_members') || []).find(m => m.user_id === session.user_id);
+      if (!member || !member.boat_id) throw new Error('No vessel is assigned to your crew account.');
+      if (active) {
+        api._assertBoatActive(member.boat_id, 'announcing departure');
+      }
+
+      const trips = api._get('trips') || [];
+      const today = uiLocalDateStr();
+      const blocked = new Set(['Cancelled', 'Delayed', 'Held', 'Arrived']);
+
+      if (!active) {
+        let changed = false;
+        const nowIso = new Date().toISOString();
+        trips.forEach(t => {
+          if (t.boat_id === member.boat_id && t.departing_announced) {
+            t.departing_announced = false;
+            t.departing_announced_at = null;
+            t.updated_at = nowIso;
+            changed = true;
+          }
+        });
+        if (changed) {
+          api._set('trips', trips);
+          logAuditAction(session, 'STOP_DEPARTING_ANNOUNCEMENT', 'boat', member.boat_id);
+        }
+        return { active: false, trip: null };
+      }
+
+      const todaysTrips = trips
+        .filter(t => t.boat_id === member.boat_id && t.departure_time && uiLocalDateStr(t.departure_time) === today)
+        .filter(t => !blocked.has(t.trip_status))
+        .sort((a, b) => {
+          // Prefer Scheduled trips first (next upcoming departure), then Departed.
+          const aSched = a.trip_status === 'Scheduled' ? 0 : 1;
+          const bSched = b.trip_status === 'Scheduled' ? 0 : 1;
+          if (aSched !== bSched) return aSched - bSched;
+          return new Date(a.departure_time) - new Date(b.departure_time);
+        });
+
+      const target = todaysTrips[0];
+      if (!target) {
+        throw new Error('No active trip scheduled for your vessel today.');
+      }
+
+      const nowIso = new Date().toISOString();
+      trips.forEach(t => {
+        if (t.boat_id === member.boat_id && t.id !== target.id && t.departing_announced) {
+          t.departing_announced = false;
+          t.departing_announced_at = null;
+          t.updated_at = nowIso;
+        }
+      });
+      target.departing_announced = true;
+      target.departing_announced_at = nowIso;
+      target.updated_at = nowIso;
+      api._set('trips', trips);
+      logAuditAction(session, 'ANNOUNCE_DEPARTING', 'trip', target.id, { boat_id: member.boat_id });
+      return { active: true, trip: target };
     }
   },
 

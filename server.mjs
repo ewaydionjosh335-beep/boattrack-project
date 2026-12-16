@@ -225,6 +225,8 @@ function buildPublicSchedules() {
       eta: t.eta,
       trip_status: t.trip_status,
       held_reason: t.held_reason || null,
+      departing_announced: Boolean(t.departing_announced),
+      departing_announced_at: t.departing_announced_at || null,
       updated_at: t.updated_at || null
     }));
 
