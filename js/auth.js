@@ -1,8 +1,10 @@
 import { api } from './api.js';
 
+/**
+ * @deprecated Pass raw passwords directly to api.users.* / api.auth.*, which
+ * hash with salted PBKDF2-HMAC-SHA256. Kept temporarily for legacy callers.
+ */
 export async function hashPassword(password) {
-  // PROTOTYPE ONLY: replace with PBKDF2/argon2 (server-side) in production.
-  // This is a no-op that returns the plaintext password.
   return password;
 }
 
@@ -104,21 +106,35 @@ export const auth = {
   // suspension) changes the account after the page loaded.
   watchCrewStatus(intervalMs = 5000) {
     if (auth._crewStatusTimer) return;
+    const stop = () => {
+      if (auth._crewStatusTimer) {
+        clearInterval(auth._crewStatusTimer);
+        auth._crewStatusTimer = null;
+      }
+      if (auth._crewStatusHandler) {
+        window.removeEventListener('storage', auth._crewStatusHandler);
+        auth._crewStatusHandler = null;
+      }
+    };
     const check = () => {
-      auth.enforceActiveCrew()
-        .then(active => {
-          if (!active && auth._crewStatusTimer) {
-            clearInterval(auth._crewStatusTimer);
-            auth._crewStatusTimer = null;
+      api.auth.getSession()
+        .then(session => {
+          if (!session || session.role !== 'crew') {
+            stop();
+            return false;
           }
+          return auth.enforceActiveCrew(session);
+        })
+        .then(active => {
+          if (!active) stop();
         })
         .catch(() => {});
     };
+    auth._crewStatusHandler = check;
     auth._crewStatusTimer = setInterval(check, intervalMs);
     window.addEventListener('storage', check);
   },
 
-  async initNavbarAuth() {
-    // Shortcuts removed per administrator request.
-  }
+  /** @deprecated No-op kept until index.html removes its call in Round 10. */
+  async initNavbarAuth() {}
 };

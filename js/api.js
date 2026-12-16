@@ -19,15 +19,42 @@ const STORAGE_KEYS = [
   'weather_records', 'risk_scans', 'departure_approvals', 'audit_logs'
 ];
 
+const NAIVE_ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
+function parsePhtMs(value) {
+  if (value instanceof Date) return value.getTime();
+  const raw = String(value ?? '').trim();
+  if (!raw) return NaN;
+  return Date.parse(NAIVE_ISO_RE.test(raw) ? raw + '+08:00' : raw);
+}
+
 function uiLocalDateStr(d = new Date()) {
-  // Naive "YYYY-MM-DDTHH:mm" strings are PHT wall-clock in this app; parsing
-  // them as device-local shifts the day on non-PHT devices.
-  const raw = d instanceof Date ? null : String(d ?? '');
-  const date = d instanceof Date
-    ? d
-    : new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw) ? raw + '+08:00' : raw);
-  const pht = new Date(date.getTime() + 8 * 60 * 60 * 1000);
+  const ms = parsePhtMs(d);
+  if (!Number.isFinite(ms)) return '';
+  const pht = new Date(ms + 8 * 60 * 60 * 1000);
   return `${pht.getUTCFullYear()}-${String(pht.getUTCMonth() + 1).padStart(2, '0')}-${String(pht.getUTCDate()).padStart(2, '0')}`;
+}
+
+function hasHttpOrigin() {
+  return typeof location !== 'undefined' && /^https?:/.test(location.protocol);
+}
+
+function getValidLocalSession() {
+  try {
+    const s = JSON.parse(localStorage.getItem('session') || 'null');
+    if (!s || !s.user_id) return null;
+    if (s.expires_at && Date.parse(s.expires_at) <= Date.now()) return null;
+    return s;
+  } catch {
+    return null;
+  }
+}
+
+function syncHeaders(extra = {}) {
+  const headers = { ...extra };
+  const s = getValidLocalSession();
+  if (s?.token) headers.Authorization = `Bearer ${s.token}`;
+  return headers;
 }
 
 export function ensureCSRFToken() {
@@ -272,24 +299,34 @@ function syncMergeValues(baseRaw, localRaw, serverRaw) {
 
 function syncPush(key, rawValue) {
   if (SYNC_EXCLUDED.has(key)) return;
-  // A forced reseed (dev-tools) replaces the shared dataset instead of merging
-  // with the records it intentionally wiped. The marker self-expires.
+  // A forced reseed/wipe (dev-tools) clears localStorage (including the local
+  // session copy) before replacing the shared dataset; the browser still sends
+  // the HttpOnly session cookie via credentials:'same-origin' so server auth holds.
   const forceUntil = Number(localStorage.getItem('__syncForceSeed') || 0);
-  syncQueues.set(key, { raw: rawValue, overwrite: Date.now() < forceUntil });
+  const overwrite = Date.now() < forceUntil;
+  if (!hasHttpOrigin() || (!overwrite && !getValidLocalSession())) return;
+  syncQueues.set(key, { raw: rawValue, overwrite });
   syncFlush(key);
 }
 
 async function syncFetchState() {
+  if (!hasHttpOrigin() || !getValidLocalSession()) return null;
+  const ctrl = new AbortController();
+  // 8s allows mobile data and waking free-tier cloud servers (e.g. Render) to respond.
+  const timer = setTimeout(() => ctrl.abort(), 8000);
   try {
-    const ctrl = new AbortController();
-    // 8s allows mobile data and waking free-tier cloud servers (e.g. Render) to respond.
-    const timer = setTimeout(() => ctrl.abort(), 8000);
-    const res = await fetch(SYNC_URL, { cache: 'no-store', signal: ctrl.signal });
-    clearTimeout(timer);
+    const res = await fetch(SYNC_URL, {
+      cache: 'no-store',
+      credentials: 'same-origin',
+      headers: syncHeaders(),
+      signal: ctrl.signal
+    });
     if (!res.ok) return null;
     return await res.json();
   } catch {
     return null;
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -299,7 +336,8 @@ async function syncFlushOne(key, raw, overwrite) {
     try {
       const res = await fetch(SYNC_URL, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers: syncHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ key, value: raw })
       });
       if (res.ok) {
@@ -326,7 +364,8 @@ async function syncFlushOne(key, raw, overwrite) {
     try {
       const res = await fetch(SYNC_URL, {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers: syncHeaders({ 'Content-Type': 'application/json' }),
         body: JSON.stringify({ key, value: raw })
       });
       if (!res.ok) return;
@@ -405,6 +444,8 @@ function syncApplyState(serverState, seqAtFetch) {
 }
 
 async function syncHydrate() {
+  // Never poll private /api/state without an authenticated session.
+  if (!getValidLocalSession()) return;
   // A forced reseed is replacing the shared dataset; polling now would pull
   // the records it is wiping back into localStorage.
   if (Date.now() < Number(localStorage.getItem('__syncForceSeed') || 0)) return;
@@ -414,7 +455,9 @@ async function syncHydrate() {
 }
 
 if (typeof window !== 'undefined') {
-  await syncHydrate();
+  if (getValidLocalSession()) {
+    await syncHydrate();
+  }
   const syncTimer = setInterval(syncHydrate, 4000);
   if (typeof syncTimer === 'object' && syncTimer?.unref) syncTimer.unref();
 }
@@ -570,17 +613,17 @@ export const api = {
       const weight = parseFloat(cargoWeightKg) || 0;
       return parseFloat((weight * ratePerKg).toFixed(2));
     } else {
+      if (!tripId) return 0;
       const trips = api._get('trips') || [];
       const routes = api._get('routes') || [];
       const trip = trips.find(t => t.id === tripId);
+      if (!trip) return 0;
       let fare = 100.00;
-      if (trip) {
-        const route = routes.find(r => r.id === trip.route_id);
-        if (route && route.fare) {
-          fare = parseFloat(route.fare);
-        }
+      const route = routes.find(r => r.id === trip.route_id);
+      if (route && route.fare) {
+        fare = parseFloat(route.fare);
       }
-      const count = parseInt(passengerCount) || 1;
+      const count = parseInt(passengerCount, 10) || 1;
       const discountRate = api._resolveDiscountRate(tripId, discountType);
       return parseFloat((fare * count * (100 - discountRate) / 100).toFixed(2));
     }
@@ -589,18 +632,47 @@ export const api = {
   // --- Auth & Session ---
   auth: {
     async login(identifier, passwordHash) {
-      // FUTURE: POST /api/auth/login
+      const cleanId = String(identifier || '').trim();
+      if (hasHttpOrigin() && typeof fetch === 'function') {
+        try {
+          const res = await fetch('/api/auth/login', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ identifier: cleanId, password: passwordHash })
+          });
+          if (res.ok) {
+            const data = await res.json().catch(() => null);
+            if (data && data.session && data.session.user_id) {
+              localStorage.setItem('session', JSON.stringify(data.session));
+              await syncHydrate();
+              return data.session;
+            }
+          } else if (res.status === 400 || res.status === 401 || res.status === 403) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error || 'Invalid email/username or password.');
+          }
+        } catch (err) {
+          if (err && err.name !== 'TypeError' && !/fetch/i.test(err.message)) throw err;
+        }
+      }
+
+      const idLower = cleanId.toLowerCase();
       const users = api._get('users') || [];
-      let user = users.find(u => (u.email === identifier || u.username === identifier));
-      
+      const user = users.find(u =>
+        String(u.email || '').trim().toLowerCase() === idLower ||
+        String(u.username || '').trim().toLowerCase() === idLower
+      );
+
       if (!user) throw new Error('Invalid email/username or password.');
       if (user.status === 'Suspended') throw new Error('Account is suspended. Please contact administrator.');
-      
+      if (user.status !== 'Active') throw new Error('Account is not active.');
+
       const valid = await verifyPasswordServerSide(passwordHash, user.password_hash, user.password_salt);
       if (!valid) {
         throw new Error('Invalid email/username or password.');
       }
-      
+
       const session = {
         token: 'mock_jwt_token_' + Math.random().toString(36).substring(2),
         user_id: user.id,
@@ -609,12 +681,20 @@ export const api = {
         expires_at: new Date(Date.now() + 86400000).toISOString()
       };
       api._set('session', session);
-      logAuditAction(session, 'LOGIN', 'user', user.id, { identifier });
+      logAuditAction(session, 'LOGIN', 'user', user.id, { identifier: cleanId });
       return session;
     },
 
     async logout() {
-      // FUTURE: POST /api/auth/logout
+      if (hasHttpOrigin() && typeof fetch === 'function') {
+        try {
+          await fetch('/api/auth/logout', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: syncHeaders()
+          });
+        } catch {}
+      }
       localStorage.removeItem('session');
       return true;
     },
@@ -622,6 +702,29 @@ export const api = {
     async impersonate(userId, csrfToken) {
       const session = api._requireRole('administrator');
       api._requireCSRF(csrfToken);
+      if (hasHttpOrigin() && typeof fetch === 'function') {
+        try {
+          const res = await fetch('/api/auth/impersonate', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: syncHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ userId })
+          });
+          if (res.ok) {
+            const data = await res.json().catch(() => null);
+            if (data && data.session && data.session.user_id) {
+              localStorage.setItem('session', JSON.stringify(data.session));
+              await syncHydrate();
+              return data.session;
+            }
+          } else if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error || 'Impersonation failed.');
+          }
+        } catch (err) {
+          if (err && err.name !== 'TypeError' && !/fetch/i.test(err.message)) throw err;
+        }
+      }
       const users = api._get('users') || [];
       const user = users.find(u => u.id === userId);
       if (!user) throw new Error('User not found.');
@@ -659,21 +762,50 @@ export const api = {
     },
 
     async registerUser(userData) {
-      // FUTURE: POST /api/auth/register
-      const users = api._get('users') || [];
-      if (users.some(u => u.email === userData.email)) throw new Error('Email is already registered.');
-      if (users.some(u => u.username === userData.username)) throw new Error('Username is already taken.');
+      const email = String(userData.email || '').trim();
+      const username = String(userData.username || '').trim();
+      if (hasHttpOrigin() && typeof fetch === 'function') {
+        try {
+          const res = await fetch('/api/auth/register', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              full_name: userData.full_name,
+              email,
+              username,
+              password: userData.password ?? userData.password_hash,
+              weight_kg: userData.weight_kg
+            })
+          });
+          if (res.ok) {
+            const data = await res.json().catch(() => null);
+            if (data && data.user) return data;
+          } else if (res.status === 400 || res.status === 409 || res.status === 503) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error || 'Registration failed.');
+          }
+        } catch (err) {
+          if (err && err.name !== 'TypeError' && !/fetch/i.test(err.message)) throw err;
+        }
+      }
 
-      const { hash, salt } = await hashPasswordServerSide(userData.password_hash);
+      const users = api._get('users') || [];
+      const emailLower = email.toLowerCase();
+      const usernameLower = username.toLowerCase();
+      if (users.some(u => String(u.email || '').trim().toLowerCase() === emailLower)) throw new Error('Email is already registered.');
+      if (users.some(u => String(u.username || '').trim().toLowerCase() === usernameLower)) throw new Error('Username is already taken.');
+
+      const { hash, salt } = await hashPasswordServerSide(userData.password ?? userData.password_hash);
       const newUser = {
         id: 'usr_' + Math.random().toString(36).substring(2, 9),
         full_name: userData.full_name,
-        email: userData.email,
-        username: userData.username,
+        email,
+        username,
         password: null,
         password_hash: hash,
         password_salt: salt,
-        role: userData.role || 'passenger',
+        role: 'passenger',
         status: 'Active',
         created_at: new Date().toISOString()
       };
@@ -712,10 +844,38 @@ export const api = {
       return users[idx];
     },
     async changePassword(currentPassword, newPassword) {
-      // Self-service password change. Verify against the same hash login uses,
-      // then hash the raw new password exactly once (here).
+      // Self-service password change. Verify against the server when running
+      // behind server.mjs (where password hashes stay server-side), or fall
+      // back to local PBKDF2 verification in offline/test mode.
       const session = api._getSession();
       if (!session) throw new Error('Unauthorized: login required.');
+      if (hasHttpOrigin() && typeof fetch === 'function') {
+        try {
+          const res = await fetch('/api/auth/change-password', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: syncHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ currentPassword, newPassword })
+          });
+          if (res.ok) {
+            const data = await res.json().catch(() => null);
+            if (data && data.user) {
+              const localUsers = api._get('users') || [];
+              const lIdx = localUsers.findIndex(u => u.id === data.user.id);
+              if (lIdx !== -1) {
+                localUsers[lIdx] = { ...localUsers[lIdx], ...data.user, must_change_password: false };
+                localStorage.setItem('users', JSON.stringify(localUsers));
+              }
+              return data.user;
+            }
+          } else if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404 || res.status === 503) {
+            const errData = await res.json().catch(() => ({}));
+            throw new Error(errData.error || 'Failed to change password.');
+          }
+        } catch (err) {
+          if (err && err.name !== 'TypeError' && !/fetch/i.test(err.message)) throw err;
+        }
+      }
       const users = api._get('users') || [];
       const idx = users.findIndex(u => u.id === session.user_id);
       if (idx === -1) throw new Error('User not found.');
@@ -748,7 +908,7 @@ export const api = {
       const suffix = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       let email = `${cleanBase}_${suffix}@boattrack.local`;
       let counter = 1;
-      while (users.some(u => u.email === email)) {
+      while (users.some(u => String(u.email || '').trim().toLowerCase() === email.toLowerCase())) {
         email = `${cleanBase}_${suffix}${counter++}@boattrack.local`;
       }
       return email;
@@ -761,7 +921,7 @@ export const api = {
       const suffix = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
       let username = `crew_${cleanBase}_${suffix}`;
       let counter = 1;
-      while (users.some(u => u.username === username)) {
+      while (users.some(u => String(u.username || '').trim().toLowerCase() === username.toLowerCase())) {
         username = `crew_${cleanBase}_${suffix}${counter++}`;
       }
       return username;
@@ -771,15 +931,17 @@ export const api = {
       const session = api._requireRole('administrator');
       api._requireCSRF(csrfToken);
       const users = api._get('users') || [];
-      if (users.some(u => u.email === data.email)) throw new Error('Email already exists.');
-      if (users.some(u => u.username === data.username)) throw new Error('Username already exists.');
+      const email = data.email !== undefined && data.email !== null ? String(data.email).trim() : '';
+      const username = data.username !== undefined && data.username !== null ? String(data.username).trim() : '';
+      if (email && users.some(u => String(u.email || '').trim().toLowerCase() === email.toLowerCase())) throw new Error('Email already exists.');
+      if (username && users.some(u => String(u.username || '').trim().toLowerCase() === username.toLowerCase())) throw new Error('Username already exists.');
 
       const { hash, salt } = await hashPasswordServerSide(data.password_hash);
       const newUser = {
         id: 'usr_' + Math.random().toString(36).substring(2, 9),
         full_name: data.full_name,
-        email: data.email,
-        username: data.username,
+        email: email || data.email,
+        username: username || data.username,
         password: null,
         password_hash: hash,
         password_salt: salt,
@@ -802,8 +964,8 @@ export const api = {
       const users = api._get('users') || [];
       const idx = users.findIndex(u => u.id === id);
       if (idx === -1) throw new Error('User not found.');
-      if (data.email && users.some(u => u.id !== id && u.email === data.email)) throw new Error('Email already exists.');
-      if (data.username && users.some(u => u.id !== id && u.username === data.username)) throw new Error('Username already exists.');
+      if (data.email && users.some(u => u.id !== id && String(u.email || '').trim().toLowerCase() === String(data.email).trim().toLowerCase())) throw new Error('Email already exists.');
+      if (data.username && users.some(u => u.id !== id && String(u.username || '').trim().toLowerCase() === String(data.username).trim().toLowerCase())) throw new Error('Username already exists.');
 
       if (data.status === 'Suspended' && session && session.user_id === id) {
         throw new Error('You cannot suspend your own account.');
@@ -939,17 +1101,30 @@ export const api = {
       const passengers = api._get('passengers') || [];
       return passengers.find(p => p.user_id === userId);
     },
-    async update(id, data, session) {
+    async update(id, data, sessionArg) {
       // FUTURE: PUT /api/passengers/:id
+      const session = api._requireAnyRole(['passenger', 'receptionist']);
       const passengers = api._get('passengers') || [];
       const idx = passengers.findIndex(p => p.id === id);
       if (idx === -1) throw new Error('Passenger not found.');
+      if (session.role === 'passenger' && passengers[idx].user_id !== session.user_id) {
+        throw new Error('Forbidden: you can only update your own passenger profile.');
+      }
       const oldData = { ...passengers[idx] };
 
       const changes = {};
-      ['full_name', 'weight_kg'].forEach(key => {
-        if (key in data) changes[key] = data[key];
-      });
+      if ('full_name' in data) {
+        const name = String(data.full_name ?? '').trim();
+        if (!name) throw new Error('Full name is required.');
+        changes.full_name = name;
+      }
+      if ('weight_kg' in data) {
+        const w = Number(data.weight_kg);
+        if (!Number.isFinite(w) || w <= 0 || w > 300) {
+          throw new Error('Weight must be between 1 and 300 kg.');
+        }
+        changes.weight_kg = w;
+      }
 
       passengers[idx] = { ...passengers[idx], ...changes };
 
@@ -964,7 +1139,7 @@ export const api = {
       }
 
       api._set('passengers', passengers);
-      if (session) logAuditAction(session, 'UPDATE', 'passenger', id, { changes, previous: oldData });
+      logAuditAction(session || sessionArg, 'UPDATE', 'passenger', id, { changes, previous: oldData });
       return passengers[idx];
     }
   },
@@ -1140,6 +1315,13 @@ export const api = {
       if (boat_status === 'Suspended') {
         const holdReason = reason || 'Boat suspended';
         trips.forEach(t => {
+          // Clear any live departure announcement on a suspended boat.
+          if (t.boat_id === id && t.departing_announced) {
+            t.departing_announced = false;
+            t.departing_announced_at = null;
+            t.updated_at = new Date().toISOString();
+            tripsChanged = true;
+          }
           // Only trips that were actually scheduled (not already manually held) are
           // marked as suspension-held, so reactivation releases only these.
           // A manually held trip keeps its manual hold_reason and stays Held.
@@ -1148,6 +1330,8 @@ export const api = {
             t.held_reason = holdReason;
             // Marker so reactivation releases only trips this suspension held.
             t.held_by_boat_suspension = true;
+            t.departing_announced = false;
+            t.departing_announced_at = null;
             t.updated_at = new Date().toISOString();
             t.approval_revision = (t.approval_revision || 0) + 1;
             tripsChanged = true;
@@ -1287,13 +1471,32 @@ export const api = {
     async create(data) {
       // FUTURE: POST /api/boats/:boatId/documents
       const session = api._requireAnyRole(['administrator', 'boat_owner']);
+      const boat = (api._get('boats') || []).find(b => b.id === data.boat_id);
       if (session.role === 'boat_owner') {
-        const boat = (api._get('boats') || []).find(b => b.id === data.boat_id);
         if (!boat || boat.owner_id !== session.user_id) {
           throw new Error('Forbidden: you can only attach documents to your own boats.');
         }
+        if (!['Pending', 'Rejected'].includes(boat.registration_status)) {
+          throw new Error('Verified boats are locked for editing.');
+        }
       }
       const docs = api._get('boat_documents') || [];
+      if (docs.filter(d => d.boat_id === data.boat_id).length >= 6) {
+        throw new Error('Maximum of 6 documents per boat allowed.');
+      }
+      if (data.data_url !== undefined && data.data_url !== null && data.data_url !== '') {
+        const rawUrl = String(data.data_url);
+        const match = /^data:(image\/jpeg|image\/png|image\/webp|application\/pdf);base64,([A-Za-z0-9+/=\s]*)$/i.exec(rawUrl);
+        if (!match) {
+          throw new Error('Unsupported document file type. Only JPG, PNG, WebP, and PDF are allowed.');
+        }
+        const b64 = match[2].replace(/\s+/g, '');
+        const padding = b64.endsWith('==') ? 2 : (b64.endsWith('=') ? 1 : 0);
+        const byteSize = Math.floor((b64.length * 3) / 4) - padding;
+        if (byteSize > 1024 * 1024) {
+          throw new Error('Document file exceeds the 1 MB size limit.');
+        }
+      }
       const newDoc = {
         id: 'doc_' + Math.random().toString(36).substring(2, 9),
         boat_id: data.boat_id,
@@ -1463,14 +1666,42 @@ export const api = {
       )) {
         throw new Error('Route already exists (including reverse direction).');
       }
+      const fare = data.fare !== undefined && data.fare !== '' ? parseFloat(data.fare) : 100.00;
+      if (!Number.isFinite(fare) || fare <= 0) {
+        throw new Error('Fare must be a positive number.');
+      }
+      const validRouteTypes = ['Passenger', 'Cargo', 'Mixed'];
+      const routeType = data.route_type || 'Passenger';
+      if (!validRouteTypes.includes(routeType)) {
+        throw new Error('Route type must be Passenger, Cargo, or Mixed.');
+      }
+      const estDuration = data.est_duration_min !== undefined && data.est_duration_min !== ''
+        ? parseInt(data.est_duration_min, 10)
+        : 30;
+      if (!Number.isFinite(estDuration) || estDuration <= 0) {
+        throw new Error('Estimated duration must be a positive number of minutes.');
+      }
+      const discountRates = data.discount_rates ?? null;
+      if (discountRates !== null && discountRates !== undefined) {
+        const validKeys = ['senior', 'pwd', 'student'];
+        for (const key of Object.keys(discountRates)) {
+          if (!validKeys.includes(key)) {
+            throw new Error(`Invalid discount key: ${key}. Valid keys: senior, pwd, student`);
+          }
+          const val = discountRates[key];
+          if (typeof val !== 'number' || !Number.isFinite(val) || val < 0 || val > 100) {
+            throw new Error(`Discount rate for ${key} must be a number between 0 and 100.`);
+          }
+        }
+      }
       const newRoute = {
         id: 'rte_' + Math.random().toString(36).substring(2, 9),
         origin_terminal_id: data.origin_terminal_id,
         destination_terminal_id: data.destination_terminal_id,
-        route_type: data.route_type || 'Passenger',
-        fare: parseFloat(data.fare) || 100.00,
-        est_duration_min: parseInt(data.est_duration_min) || 30,
-        discount_rates: data.discount_rates || null
+        route_type: routeType,
+        fare,
+        est_duration_min: estDuration,
+        discount_rates: discountRates
       };
       routes.push(newRoute);
       api._set('routes', routes);
@@ -1587,8 +1818,8 @@ export const api = {
       throw new Error('Cannot assign an unverified or suspended boat to a trip.');
     }
 
-    const newTime = new Date(departureTime).getTime();
-    if (isNaN(newTime)) throw new Error('Invalid departure time.');
+    const newTime = parsePhtMs(departureTime);
+    if (!Number.isFinite(newTime)) throw new Error('Invalid departure time.');
     // No trips scheduled in the past (matching booking validation).
     if (newTime < Date.now()) throw new Error('Cannot schedule a trip in the past.');
 
@@ -1598,8 +1829,8 @@ export const api = {
       // Include Held trips in conflict check: a held trip may be released later,
       // creating a conflict if a new trip is scheduled too close.
       if (t.boat_id === boatId && t.trip_status !== 'Cancelled' && t.trip_status !== 'Arrived') {
-        const existingTime = new Date(t.departure_time).getTime();
-        if (Math.abs(newTime - existingTime) < 60 * 60 * 1000) {
+        const existingTime = parsePhtMs(t.departure_time);
+        if (Number.isFinite(existingTime) && Math.abs(newTime - existingTime) < 60 * 60 * 1000) {
           throw new Error(`Conflict: Same boat cannot have two trips within 60 minutes (${t.departure_time}).`);
         }
       }
@@ -1629,12 +1860,31 @@ export const api = {
       throw new Error(`Fast Craft "${boat.name}" cannot be assigned to a Cargo-only route.`);
     }
 },
+  // Shared Haversine distance (km) and scheduled route travel time (minutes)
+  // so api._estimateRouteEta and etaService.estimateRouteMinutes never drift.
+  _haversineKm(lat1, lng1, lat2, lng2) {
+    const R = 6371;
+    const dLat = (lat2 - lat1) * Math.PI / 180;
+    const dLng = (lng2 - lng1) * Math.PI / 180;
+    const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+    return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  },
+
+  _estimateRouteMinutes(origin, dest) {
+    if (!origin || !dest) return 45;
+    const lat1 = Number(origin.lat), lng1 = Number(origin.lng);
+    const lat2 = Number(dest.lat), lng2 = Number(dest.lng);
+    if (![lat1, lng1, lat2, lng2].every(Number.isFinite)) return 45;
+    const km = api._haversineKm(lat1, lng1, lat2, lng2);
+    if (km <= 0.1) return 45;
+    return Math.max(15, Math.round((km / 15) * 60 + 5));
+  },
+
   // Compute a realistic scheduled arrival timestamp (Asia/Manila naive ISO) from
   // route terminal coordinates (~15 km/h bangka cruising speed + 5 min buffer).
   _estimateRouteEta(departureTime, routeId) {
     if (!departureTime) return departureTime;
-    const raw = String(departureTime).trim();
-    const depMs = Date.parse(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw) ? `${raw}+08:00` : raw);
+    const depMs = parsePhtMs(departureTime);
     if (!Number.isFinite(depMs)) return departureTime;
 
     let mins = 45;
@@ -1643,18 +1893,7 @@ export const api = {
       const terminals = api._get('terminals') || [];
       const origin = terminals.find(t => t.id === route.origin_terminal_id);
       const dest = terminals.find(t => t.id === route.destination_terminal_id);
-      if (origin && dest) {
-        const lat1 = Number(origin.lat), lng1 = Number(origin.lng);
-        const lat2 = Number(dest.lat), lng2 = Number(dest.lng);
-        if ([lat1, lng1, lat2, lng2].every(Number.isFinite)) {
-          const R = 6371;
-          const dLat = (lat2 - lat1) * Math.PI / 180;
-          const dLng = (lng2 - lng1) * Math.PI / 180;
-          const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
-          const km = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-          if (km > 0.1) mins = Math.max(15, Math.round((km / 15) * 60 + 5));
-        }
-      }
+      mins = api._estimateRouteMinutes(origin, dest);
     }
 
     const pht = new Date(depMs + mins * 60000 + 8 * 60 * 60 * 1000);
@@ -1676,7 +1915,12 @@ export const api = {
       api._validateBoatRouteCompatibility(data.boat_id, data.route_id);
       const boats = api._get('boats') || [];
       const boat = boats.find(b => b.id === data.boat_id);
-      const requiredPassengers = parseInt(data.required_passengers) || 10;
+      const requiredPassengers = (data.required_passengers === undefined || data.required_passengers === null || data.required_passengers === '')
+        ? 10
+        : parseInt(data.required_passengers, 10);
+      if (!Number.isFinite(requiredPassengers) || requiredPassengers < 1) {
+        throw new Error('Required passengers must be at least 1.');
+      }
       if (boat && requiredPassengers > boat.passenger_capacity) {
         throw new Error(`Required passengers (${requiredPassengers}) exceeds boat capacity (${boat.passenger_capacity}).`);
       }
@@ -1689,7 +1933,7 @@ export const api = {
         boat_id: data.boat_id,
         route_id: data.route_id,
         departure_time: data.departure_time,
-        required_passengers: parseInt(data.required_passengers) || 10,
+        required_passengers: requiredPassengers,
         eta: resolvedEta,
         trip_status: data.trip_status || 'Scheduled',
         held_reason: data.held_reason || null,
@@ -1713,6 +1957,7 @@ export const api = {
       
       const trip = trips[idx];
       const previousStatus = trip.trip_status;
+      const previousHeldReason = trip.held_reason;
 
       // Suspension is a hard stop for releasing a held trip or departing. Checked
       // in the shared transition so every caller (pages, markDeparted) is covered.
@@ -1778,7 +2023,7 @@ export const api = {
           const manifests = api._get('manifests') || [];
           const passengers = api._get('passengers') || [];
           const notifs = api._get('notifications') || [];
-          const reason = trip.held_reason || 'No reason provided';
+          const reason = previousHeldReason || 'No reason provided';
           manifests.filter(m => m.trip_id === id).forEach(m => {
             const p = passengers.find(x => x.id === m.passenger_id);
             if (p && p.user_id) notifs.push({ id: 'notif_' + Math.random().toString(36).substring(2, 9), user_id: p.user_id, type: 'Trip', message: 'Your trip has been released from hold. Reason for hold: ' + reason, link: '/passenger/my-trips.html', is_read: false, created_at: new Date().toISOString() });
@@ -1825,12 +2070,10 @@ export const api = {
       const oldData = { ...trips[idx] };
       const targetBoatId = data.boat_id !== undefined ? data.boat_id : trips[idx].boat_id;
       const targetRouteId = data.route_id !== undefined ? data.route_id : trips[idx].route_id;
+      const targetDepartureTime = data.departure_time !== undefined ? data.departure_time : trips[idx].departure_time;
 
-      if (data.boat_id !== undefined) {
-        api._validateTrip(targetBoatId, trips[idx].departure_time, id);
-      }
-      if (data.departure_time !== undefined) {
-        api._validateTrip(targetBoatId, data.departure_time, id);
+      if (data.boat_id !== undefined || data.departure_time !== undefined) {
+        api._validateTrip(targetBoatId, targetDepartureTime, id);
       }
       // Validate boat-route compatibility if either changes
       if (data.boat_id !== undefined || data.route_id !== undefined) {
@@ -1840,10 +2083,14 @@ export const api = {
       if (data.required_passengers !== undefined) {
         const boats = api._get('boats') || [];
         const boat = boats.find(b => b.id === targetBoatId);
-        const requiredPassengers = parseInt(data.required_passengers) || 10;
+        const requiredPassengers = parseInt(data.required_passengers, 10);
+        if (!Number.isFinite(requiredPassengers) || requiredPassengers < 1) {
+          throw new Error('Required passengers must be at least 1.');
+        }
         if (boat && requiredPassengers > boat.passenger_capacity) {
           throw new Error(`Required passengers (${requiredPassengers}) exceeds boat capacity (${boat.passenger_capacity}).`);
         }
+        data = { ...data, required_passengers: requiredPassengers };
       }
 
       const scheduleChanged =
@@ -1918,8 +2165,10 @@ export const api = {
       if (filteredRiskScans.length !== riskScans.length) {
         api._set('risk_scans', filteredRiskScans);
       }
+      const deletedTrip = trips[idx];
       trips.splice(idx, 1);
       api._set('trips', trips);
+      logAuditAction(session, 'DELETE', 'trip', id, { boat_id: deletedTrip.boat_id, route_id: deletedTrip.route_id, departure_time: deletedTrip.departure_time });
       return true;
     },
     async markDeparted(id) {
@@ -1933,7 +2182,7 @@ export const api = {
       return api.trips.updateStatus(id, 'Departed');
     },
     async markArrived(id) {
-      api._requireRole('port_manager');
+      const session = api._requireRole('port_manager');
       const trips = api._get('trips') || [];
       const idx = trips.findIndex(t=>t.id===id);
       if (idx === -1) throw new Error('Trip not found.');
@@ -1948,6 +2197,7 @@ export const api = {
       trips[idx].departing_announced_at = null;
       trips[idx].updated_at = new Date().toISOString();
       api._set('trips', trips);
+      logAuditAction(session, 'UPDATE_STATUS', 'trip', id, { oldStatus: 'Departed', newStatus: 'Arrived' });
       return trips[idx];
     },
     // Crew-triggered "Departing Now" announcement for the public Live Departure Board.
@@ -1992,7 +2242,7 @@ export const api = {
           const aSched = a.trip_status === 'Scheduled' ? 0 : 1;
           const bSched = b.trip_status === 'Scheduled' ? 0 : 1;
           if (aSched !== bSched) return aSched - bSched;
-          return new Date(a.departure_time) - new Date(b.departure_time);
+          return parsePhtMs(a.departure_time) - parsePhtMs(b.departure_time);
         });
 
       const target = todaysTrips[0];
@@ -2030,10 +2280,14 @@ export const api = {
     },
     async create(data) {
       // FUTURE: POST /api/manifests
+      const session = api._requireAnyRole(['receptionist']);
       const manifests = api._get('manifests') || [];
       const trips = api._get('trips') || [];
       const trip = trips.find(t => t.id === data.trip_id);
       if (!trip) throw new Error('Trip not found.');
+      if (['Cancelled', 'Departed', 'Arrived'].includes(trip.trip_status)) {
+        throw new Error(`Cannot board passengers on a ${trip.trip_status} trip.`);
+      }
 
       // Require booking_id unless explicitly marked as walk-in
       const isWalkIn = data.is_walk_in === true;
@@ -2041,7 +2295,7 @@ export const api = {
         throw new Error('booking_id is required for non-walk-in manifests. Use is_walk_in: true for walk-in passengers.');
       }
 
-      // If booking_id provided, validate it matches the trip
+      // If booking_id provided, validate it matches the trip and still has unboarded seats
       if (data.booking_id) {
         const bookings = api._get('bookings') || [];
         const booking = bookings.find(b => b.id === data.booking_id);
@@ -2051,6 +2305,11 @@ export const api = {
         }
         if (booking.status !== 'Approved' && booking.status !== 'Paid') {
           throw new Error('Booking must be approved or paid to create manifest.');
+        }
+        const expectedSeats = booking.booking_type === 'Cargo' ? 0 : Math.max(1, parseInt(booking.passenger_count, 10) || 1);
+        const alreadyBoarded = manifests.filter(m => m.booking_id === booking.id).length;
+        if (expectedSeats > 0 && alreadyBoarded >= expectedSeats) {
+          throw new Error('All passengers on this booking have already been boarded.');
         }
       }
 
@@ -2065,27 +2324,33 @@ export const api = {
         baggage_weight_kg: parseFloat(data.baggage_weight_kg) || 0.0,
         booking_id: data.booking_id || null,
         is_walk_in: isWalkIn,
-        recorded_by: data.recorded_by || null,
+        recorded_by: data.recorded_by || session.user_id || null,
         created_at: data.created_at || new Date().toISOString()
       };
       manifests.push(newMan);
       api._set('manifests', manifests);
+      logAuditAction(session, 'CREATE', 'manifest', newMan.id, { trip_id: newMan.trip_id, passenger_id: newMan.passenger_id, booking_id: newMan.booking_id });
       return newMan;
     },
     async update(id, data) {
       // FUTURE: PUT /api/manifests/:id
+      const session = api._requireAnyRole(['receptionist']);
       const manifests = api._get('manifests') || [];
       const idx = manifests.findIndex(m => m.id === id);
       if (idx === -1) throw new Error('Manifest entry not found.');
+      const oldData = { ...manifests[idx] };
       manifests[idx] = { ...manifests[idx], ...data };
       api._set('manifests', manifests);
+      logAuditAction(session, 'UPDATE', 'manifest', id, { changes: data, previous: oldData });
       return manifests[idx];
     },
     async delete(id) {
       // FUTURE: DELETE /api/manifests/:id
+      const session = api._requireAnyRole(['receptionist']);
       let manifests = api._get('manifests') || [];
       manifests = manifests.filter(m => m.id !== id);
       api._set('manifests', manifests);
+      logAuditAction(session, 'DELETE', 'manifest', id);
       return true;
     }
   },
@@ -2118,38 +2383,74 @@ export const api = {
     },
     async create(data) {
       // FUTURE: POST /api/payments
+      const session = api._requireAnyRole(['receptionist', 'passenger']);
+      const method = data.method || 'GCash';
+      if (!['Cash', 'GCash'].includes(method)) {
+        throw new Error('Invalid payment method.');
+      }
+      const status = data.status || 'Pending';
+      if (!['Pending', 'Paid', 'Failed', 'Refunded'].includes(status)) {
+        throw new Error('Invalid payment status.');
+      }
+      const amount = parseFloat(data.amount);
+      if (data.amount !== undefined && (!Number.isFinite(amount) || amount < 0)) {
+        throw new Error('Payment amount must be 0 or greater.');
+      }
+      if (session.role === 'passenger') {
+        if (!data.booking_id) {
+          throw new Error('Forbidden: passengers can only submit payments for a booking.');
+        }
+        const booking = (api._get('bookings') || []).find(b => b.id === data.booking_id);
+        if (!booking) throw new Error('Booking not found.');
+        const passengers = api._get('passengers') || [];
+        const ownPsg = passengers.find(p => p.user_id === session.user_id);
+        const bookPsg = passengers.find(p => p.id === booking.passenger_id);
+        if ((bookPsg && bookPsg.user_id && bookPsg.user_id !== session.user_id) ||
+            (ownPsg && booking.passenger_id && booking.passenger_id !== ownPsg.id)) {
+          throw new Error('Forbidden: you can only pay for your own bookings.');
+        }
+        if (booking.status !== 'Approved') {
+          throw new Error('Booking must be Approved before payment.');
+        }
+      }
       const payments = api._get('payments') || [];
       const newPay = {
         id: 'pay_' + Math.random().toString(36).substring(2, 9),
         manifest_id: data.manifest_id || null,
         booking_id: data.booking_id || null,
         boat_id: data.boat_id || null,
-        method: data.method || 'GCash', // Cash | GCash
-        amount: parseFloat(data.amount) || 0.0,
-        status: data.status || 'Pending', // Pending | Paid | Failed
+        method, // Cash | GCash
+        amount: Number.isFinite(amount) ? amount : 0.0,
+        status, // Pending | Paid | Failed | Refunded
         reference_no: data.reference_no || null,
-        recorded_by: data.recorded_by || null,
-        remittance_id: data.remittance_id || null, // null until remitted
+        recorded_by: data.recorded_by || (session.role === 'receptionist' || session.role === 'administrator' ? session.user_id : null),
+        remittance_id: session.role === 'passenger' ? null : (data.remittance_id || null), // null until remitted
         created_at: data.created_at || new Date().toISOString()
       };
       payments.push(newPay);
       api._set('payments', payments);
+      logAuditAction(session, 'CREATE', 'payment', newPay.id, { booking_id: newPay.booking_id, manifest_id: newPay.manifest_id, amount: newPay.amount, status: newPay.status });
       return newPay;
     },
     async update(id, data) {
       // FUTURE: PUT /api/payments/:id
+      const session = api._requireAnyRole(['receptionist']);
       const payments = api._get('payments') || [];
       const idx = payments.findIndex(p => p.id === id);
       if (idx === -1) throw new Error('Payment not found.');
+      const oldData = { ...payments[idx] };
       payments[idx] = { ...payments[idx], ...data };
       api._set('payments', payments);
+      logAuditAction(session, 'UPDATE', 'payment', id, { changes: data, previous: oldData });
       return payments[idx];
     },
     async delete(id) {
       // FUTURE: DELETE /api/payments/:id
+      const session = api._requireAnyRole(['receptionist']);
       let payments = api._get('payments') || [];
       payments = payments.filter(p => p.id !== id);
       api._set('payments', payments);
+      logAuditAction(session, 'DELETE', 'payment', id);
       return true;
     }
   },
@@ -2167,35 +2468,46 @@ export const api = {
     },
     async create(data) {
       // FUTURE: POST /api/remittances
+      const session = api._requireAnyRole(['receptionist']);
+      const totalAmount = parseFloat(data.total_amount);
+      if (data.total_amount !== undefined && (!Number.isFinite(totalAmount) || totalAmount < 0)) {
+        throw new Error('Remittance total amount must be 0 or greater.');
+      }
       const remittances = api._get('remittances') || [];
       const newRem = {
         id: 'rem_' + Math.random().toString(36).substring(2, 9),
         boat_id: data.boat_id || null,
         date: data.date || uiLocalDateStr(),
-        total_amount: parseFloat(data.total_amount) || 0.0,
+        total_amount: Number.isFinite(totalAmount) ? totalAmount : 0.0,
         received_by_crew_id: data.received_by_crew_id || null,
-        recorded_by: data.recorded_by || null,
+        recorded_by: data.recorded_by || session.user_id || null,
         remitted_at: data.remitted_at || new Date().toISOString(),
         created_at: data.created_at || new Date().toISOString()
       };
       remittances.push(newRem);
       api._set('remittances', remittances);
+      logAuditAction(session, 'CREATE', 'remittance', newRem.id, { boat_id: newRem.boat_id, total_amount: newRem.total_amount });
       return newRem;
     },
     async update(id, data) {
       // FUTURE: PUT /api/remittances/:id
+      const session = api._requireAnyRole(['receptionist']);
       const remittances = api._get('remittances') || [];
       const idx = remittances.findIndex(r => r.id === id);
       if (idx === -1) throw new Error('Remittance not found.');
+      const oldData = { ...remittances[idx] };
       remittances[idx] = { ...remittances[idx], ...data };
       api._set('remittances', remittances);
+      logAuditAction(session, 'UPDATE', 'remittance', id, { changes: data, previous: oldData });
       return remittances[idx];
     },
     async delete(id) {
       // FUTURE: DELETE /api/remittances/:id
+      const session = api._requireAnyRole(['receptionist']);
       let remittances = api._get('remittances') || [];
       remittances = remittances.filter(r => r.id !== id);
       api._set('remittances', remittances);
+      logAuditAction(session, 'DELETE', 'remittance', id);
       return true;
     }
   },
@@ -2222,33 +2534,76 @@ export const api = {
     },
     async create(data) {
       // FUTURE: POST /api/bookings
+      const session = api._requireAnyRole(['passenger', 'receptionist']);
       const trips = api._get('trips') || [];
       const trip = trips.find(t => t.id === data.trip_id);
       if (!trip) throw new Error('Trip not found.');
-      // Held and full trips still go to the receptionist, who approves or rejects
-      // them on review. Only a trip that has already sailed is blocked outright.
-      if (trip.trip_status === 'Departed' || trip.trip_status === 'Arrived') {
+      // Cancelled, Departed, and Arrived trips cannot be booked.
+      if (trip.trip_status === 'Cancelled' || trip.trip_status === 'Departed' || trip.trip_status === 'Arrived') {
         throw new Error('Trip is no longer available for booking.');
       }
-      if (new Date(trip.departure_time) < new Date()) throw new Error('Cannot book past trips.');
+      if (trip.boat_id) {
+        const boat = (api._get('boats') || []).find(b => b.id === trip.boat_id);
+        if (!boat || boat.registration_status !== 'Verified' || boat.boat_status !== 'Active') {
+          throw new Error('This vessel is currently unavailable for booking.');
+        }
+      }
+      const depMs = parsePhtMs(trip.departure_time);
+      if (!Number.isFinite(depMs) || depMs < Date.now()) throw new Error('Cannot book past trips.');
       const routes = api._get('routes') || [];
       if (!routes.some(r => r.id === trip.route_id)) {
         throw new Error('This trip has no valid route. Please contact the operator.');
       }
 
-      const bookings = api._get('bookings') || [];
-      const duplicate = bookings.find(b => b.passenger_id === data.passenger_id && b.trip_id === data.trip_id && b.booking_type === data.booking_type && (b.status === 'Reviewing' || b.status === 'Approved' || b.status === 'Paid'));
-      if (duplicate) throw new Error('You already have an open booking for this trip.');
+      let passengerId = data.passenger_id || null;
+      if (session.role === 'passenger') {
+        const passengers = api._get('passengers') || [];
+        const ownPsg = passengers.find(p => p.user_id === session.user_id);
+        if (ownPsg) {
+          if (passengerId && passengerId !== ownPsg.id) {
+            throw new Error('Forbidden: you can only create bookings for yourself.');
+          }
+          passengerId = ownPsg.id;
+        }
+      }
 
       const bookingType = data.booking_type || 'Passenger';
-      const passengerCount = bookingType === 'Cargo' ? 0 : (parseInt(data.passenger_count) || 1);
-      const cargoWeightKg = parseFloat(data.cargo_weight_kg) || 0;
+      if (!['Passenger', 'Cargo'].includes(bookingType)) {
+        throw new Error('Invalid booking type.');
+      }
+
+      const bookings = api._get('bookings') || [];
+      const duplicate = bookings.find(b => b.passenger_id === passengerId && b.trip_id === data.trip_id && b.booking_type === bookingType && (b.status === 'Reviewing' || b.status === 'Approved' || b.status === 'Paid'));
+      if (duplicate) throw new Error('You already have an open booking for this trip.');
+
+      let passengerCount;
+      if (bookingType === 'Cargo') {
+        passengerCount = 0;
+      } else if (data.passenger_count === undefined || data.passenger_count === null || data.passenger_count === '') {
+        passengerCount = 1;
+      } else {
+        passengerCount = parseInt(data.passenger_count, 10);
+        if (!Number.isFinite(passengerCount) || passengerCount < 1) {
+          throw new Error('Passenger count must be at least 1.');
+        }
+      }
+
+      const cargoWeightKg = (data.cargo_weight_kg === undefined || data.cargo_weight_kg === null || data.cargo_weight_kg === '')
+        ? 0
+        : parseFloat(data.cargo_weight_kg);
+      if (!Number.isFinite(cargoWeightKg) || cargoWeightKg < 0) {
+        throw new Error('Cargo weight must be 0 or greater.');
+      }
+      if (bookingType === 'Cargo' && cargoWeightKg <= 0) {
+        throw new Error('Cargo weight must be greater than 0 kg for Cargo bookings.');
+      }
+
       const discountType = data.discount_type || 'Adult';
       const amountDue = api._calculateAmountDue(data.trip_id, bookingType, passengerCount, cargoWeightKg, discountType);
 
       const newBook = {
         id: 'bok_' + Math.random().toString(36).substring(2, 9),
-        passenger_id: data.passenger_id || null,
+        passenger_id: passengerId,
         trip_id: data.trip_id,
         booking_type: bookingType,
         passenger_count: passengerCount,
@@ -2257,11 +2612,11 @@ export const api = {
         cargo_area_sqm: parseFloat(data.cargo_area_sqm) || 0,
         cargo_crowding: data.cargo_crowding || 'Low',
         notes: data.notes || '',
-        status: data.status || 'Reviewing',
+        status: session.role === 'passenger' ? 'Reviewing' : (data.status || 'Reviewing'),
         amount_due: amountDue,
-        reviewed_by: data.reviewed_by || null,
-        reviewed_at: data.reviewed_at || null,
-        review_remarks: data.review_remarks || '',
+        reviewed_by: session.role === 'passenger' ? null : (data.reviewed_by || null),
+        reviewed_at: session.role === 'passenger' ? null : (data.reviewed_at || null),
+        review_remarks: session.role === 'passenger' ? '' : (data.review_remarks || ''),
         created_at: data.created_at || new Date().toISOString(),
         updated_at: data.updated_at || new Date().toISOString()
       };
@@ -2271,9 +2626,40 @@ export const api = {
     },
     async updateStatus(id, status) {
       // FUTURE: PATCH /api/bookings/:id/status
+      const session = api._requireAnyRole(['passenger', 'receptionist']);
+      const VALID_STATUSES = ['Reviewing', 'Approved', 'Paid', 'Rejected', 'Cancelled'];
+      if (!VALID_STATUSES.includes(status)) {
+        throw new Error(`Invalid booking status: ${status}`);
+      }
       const bookings = api._get('bookings') || [];
       const idx = bookings.findIndex(b => b.id === id);
       if (idx === -1) throw new Error('Booking not found.');
+      const booking = bookings[idx];
+      const prevStatus = booking.status;
+
+      if (session.role === 'passenger') {
+        const passengers = api._get('passengers') || [];
+        const ownPsg = passengers.find(p => p.user_id === session.user_id);
+        const bookPsg = passengers.find(p => p.id === booking.passenger_id);
+        if ((bookPsg && bookPsg.user_id && bookPsg.user_id !== session.user_id) ||
+            (ownPsg && booking.passenger_id && booking.passenger_id !== ownPsg.id)) {
+          throw new Error('Forbidden: you can only modify your own bookings.');
+        }
+        const allowedForPassenger =
+          (status === 'Cancelled' && ['Reviewing', 'Approved', 'Paid'].includes(prevStatus)) ||
+          (status === 'Paid' && prevStatus === 'Approved');
+        if (!allowedForPassenger) {
+          throw new Error(`Forbidden: passengers cannot change booking status from ${prevStatus} to ${status}.`);
+        }
+      } else {
+        if ((prevStatus === 'Cancelled' || prevStatus === 'Rejected') && status !== prevStatus) {
+          throw new Error(`Cannot change booking status from ${prevStatus} to ${status}.`);
+        }
+        if (status === 'Paid' && prevStatus !== 'Approved' && prevStatus !== 'Paid') {
+          throw new Error('Booking must be Approved before it can be marked Paid.');
+        }
+      }
+
       bookings[idx].status = status;
       bookings[idx].updated_at = new Date().toISOString();
       api._set('bookings', bookings);
@@ -2292,15 +2678,23 @@ export const api = {
         }
         if (changed) api._set('payments', payments);
       }
+      logAuditAction(session, 'UPDATE_STATUS', 'booking', id, { oldStatus: prevStatus, newStatus: status });
       return bookings[idx];
     },
     async updateReview(id, data) {
       // FUTURE: PATCH /api/bookings/:id/review
+      const session = api._requireAnyRole(['receptionist']);
       const bookings = api._get('bookings') || [];
       const idx = bookings.findIndex(b => b.id === id);
       if (idx === -1) throw new Error('Booking not found.');
-      
+      if (['Cancelled', 'Paid'].includes(bookings[idx].status)) {
+        throw new Error(`Cannot review a booking that is already ${bookings[idx].status}.`);
+      }
+
       const newStatus = data.status || bookings[idx].status;
+      if (!['Reviewing', 'Approved', 'Rejected'].includes(newStatus)) {
+        throw new Error(`Invalid review status: ${newStatus}`);
+      }
       const amountDue = api._calculateAmountDue(
         bookings[idx].trip_id,
         bookings[idx].booking_type,
@@ -2313,12 +2707,13 @@ export const api = {
         ...bookings[idx],
         status: newStatus,
         amount_due: amountDue,
-        reviewed_by: data.reviewed_by || bookings[idx].reviewed_by,
+        reviewed_by: data.reviewed_by || session.user_id || bookings[idx].reviewed_by,
         reviewed_at: data.reviewed_at || new Date().toISOString(),
         review_remarks: data.review_remarks !== undefined ? data.review_remarks : bookings[idx].review_remarks,
         updated_at: new Date().toISOString()
       };
       api._set('bookings', bookings);
+      logAuditAction(session, 'REVIEW', 'booking', id, { status: newStatus, amount_due: amountDue });
 
       // Create notification for passenger if user_id exists
       const passengers = api._get('passengers') || [];
@@ -2357,6 +2752,21 @@ export const api = {
     },
     async create(data) {
       // FUTURE: POST /api/etickets
+      const session = api._requireAnyRole(['passenger', 'receptionist']);
+      if (session.role === 'passenger' && data.booking_id) {
+        const booking = (api._get('bookings') || []).find(b => b.id === data.booking_id);
+        if (!booking) throw new Error('Booking not found.');
+        const passengers = api._get('passengers') || [];
+        const ownPsg = passengers.find(p => p.user_id === session.user_id);
+        const bookPsg = passengers.find(p => p.id === booking.passenger_id);
+        if ((bookPsg && bookPsg.user_id && bookPsg.user_id !== session.user_id) ||
+            (ownPsg && booking.passenger_id && booking.passenger_id !== ownPsg.id)) {
+          throw new Error('Forbidden: you can only issue e-tickets for your own bookings.');
+        }
+        if (booking.status !== 'Paid') {
+          throw new Error('E-ticket can only be issued for a Paid booking.');
+        }
+      }
       const etickets = api._get('etickets') || [];
       const newEticket = {
         id: 'etk_' + Math.random().toString(36).substring(2, 9),
@@ -2385,6 +2795,8 @@ export const api = {
     },
     async create(data) {
       // FUTURE: POST /api/notifications
+      const session = api._getSession();
+      if (!session) throw new Error('Unauthorized: login required.');
       const notifs = api._get('notifications') || [];
       const newNotif = {
         id: 'notif_' + Math.random().toString(36).substring(2, 9),
@@ -2401,13 +2813,32 @@ export const api = {
     },
     async markAsRead(id) {
       // FUTURE: PATCH /api/notifications/:id/read
+      const session = api._getSession();
+      if (!session) throw new Error('Unauthorized: login required.');
       const notifs = api._get('notifications') || [];
       const idx = notifs.findIndex(n => n.id === id);
-      if (idx !== -1) {
-        notifs[idx].is_read = true;
-        api._set('notifications', notifs);
+      if (idx === -1) return null;
+      if (session.role !== 'administrator' && notifs[idx].user_id !== session.user_id) {
+        throw new Error('Forbidden: you can only mark your own notifications as read.');
       }
+      notifs[idx].is_read = true;
+      api._set('notifications', notifs);
       return notifs[idx];
+    },
+    async markAllAsRead() {
+      // FUTURE: PATCH /api/notifications/read-all
+      const session = api._getSession();
+      if (!session) throw new Error('Unauthorized: login required.');
+      const notifs = api._get('notifications') || [];
+      let changed = false;
+      for (const n of notifs) {
+        if (n.user_id === session.user_id && !n.is_read) {
+          n.is_read = true;
+          changed = true;
+        }
+      }
+      if (changed) api._set('notifications', notifs);
+      return true;
     }
   },
 
@@ -2429,7 +2860,14 @@ export const api = {
     },
     async create(data) {
       // FUTURE: POST /api/inspections
+      const session = api._requireAnyRole(['crew']);
       api._assertCrewActive();
+      if (session.role === 'crew') {
+        const member = await api.crewMembers.getByUser(session.user_id);
+        if (member?.boat_id && data.boat_id && data.boat_id !== member.boat_id) {
+          throw new Error('Forbidden: you can only submit inspections for your assigned vessel.');
+        }
+      }
       const inspections = api._get('inspections') || [];
       const newInsp = {
         id: 'insp_' + Math.random().toString(36).substring(2, 9),
@@ -2441,7 +2879,7 @@ export const api = {
         manifest_count: parseInt(data.manifest_count) || 0,
         overall: data.overall || 'Passed', // Passed | Failed
         remarks: data.remarks || '',
-        inspected_by: data.inspected_by || null,
+        inspected_by: data.inspected_by || session.user_id || null,
         inspected_at: data.inspected_at || new Date().toISOString()
       };
       inspections.push(newInsp);
@@ -2499,17 +2937,31 @@ export const api = {
       const inWater = p.lat >= 14.395 && p.lat <= 14.413 && p.lng >= 121.195 && p.lng <= 121.210;
       return inWater ? p : api.gpsLogs.demoPosition();
     },
-    async simulateMovement() {
+    async simulateMovement(boatId = null) {
+      const session = api._requireAnyRole(['crew', 'administrator']);
+      let targetBoatId = boatId || null;
+      if (session.role === 'crew') {
+        api._assertCrewActive();
+        const member = await api.crewMembers.getByUser(session.user_id);
+        if (!member || !member.boat_id) {
+          throw new Error('No vessel is assigned to your crew account.');
+        }
+        if (targetBoatId && targetBoatId !== member.boat_id) {
+          throw new Error('Forbidden: crew can only simulate GPS for their assigned vessel.');
+        }
+        targetBoatId = member.boat_id;
+      }
+
       const trips = api._get('trips') || [];
       // Move boats on Scheduled and Departed trips (not Held, Arrived, Cancelled).
       // A boat can hold several active trips (e.g. today's Departed run plus a
       // Scheduled one tomorrow); it must still get exactly one position per tick,
       // otherwise duplicate near-simultaneous logs break the speed-based ETA.
       const activeTrips = trips
-        .filter(t => t.trip_status === 'Scheduled' || t.trip_status === 'Departed')
+        .filter(t => (t.trip_status === 'Scheduled' || t.trip_status === 'Departed') && (!targetBoatId || t.boat_id === targetBoatId))
         .sort((a, b) => {
           if ((a.trip_status === 'Departed') !== (b.trip_status === 'Departed')) return a.trip_status === 'Departed' ? -1 : 1;
-          return new Date(a.departure_time || 0) - new Date(b.departure_time || 0);
+          return (parsePhtMs(a.departure_time) || 0) - (parsePhtMs(b.departure_time) || 0);
         });
       const boats = api._get('boats') || [];
       const routes = api._get('routes') || [];
@@ -2558,6 +3010,7 @@ export const api = {
     },
     async create(data) {
       // FUTURE: POST /api/alerts
+      const session = api._requireAnyRole(['crew', 'passenger']);
       api._assertCrewActive();
       const alerts = api._get('alerts') || [];
 
@@ -2566,11 +3019,9 @@ export const api = {
       let boatId = data.boat_id;
 
       if (!tripId || !boatId) {
-        const session = api._get('session');
         if (session && session.user_id) {
           // Check if sender is a crew member
-          const crewMembers = api._get('crew_members') || [];
-          const crewMember = crewMembers.find(m => m.user_id === session.user_id);
+          const crewMember = await api.crewMembers.getByUser(session.user_id);
           if (crewMember && crewMember.boat_id) {
             // Find the active trip for this boat
             const trips = api._get('trips') || [];
@@ -2586,20 +3037,24 @@ export const api = {
         }
       }
 
+      const derivedRole = session.role === 'crew'
+        ? 'Crew'
+        : (session.role === 'passenger' ? 'Passenger' : (data.sender_role || 'Crew'));
       const newAlert = {
         id: 'alt_' + Math.random().toString(36).substring(2, 9),
         trip_id: tripId || null,
         boat_id: boatId || null,
-        sent_by_user_id: data.sent_by_user_id || null,
-        sender_role: data.sender_role || 'Crew',
+        sent_by_user_id: session.role === 'administrator' ? (data.sent_by_user_id || session.user_id) : session.user_id,
+        sender_role: derivedRole,
         message: data.message || 'SOS Emergency Alert triggered!',
-        status: data.status || 'Open',
+        status: session.role === 'administrator' ? (data.status || 'Open') : 'Open',
         created_at: new Date().toISOString(),
-        acknowledged_at: data.acknowledged_at || null
+        acknowledged_at: session.role === 'administrator' ? (data.acknowledged_at || null) : null
       };
       alerts.push(newAlert);
       api._set('alerts', alerts);
       api._broadcastAlertsChanged();
+      logAuditAction(session, 'CREATE', 'alert', newAlert.id, { trip_id: newAlert.trip_id, boat_id: newAlert.boat_id, sender_role: newAlert.sender_role });
       return newAlert;
     },
     async acknowledge(id, acknowledgedBy = null, csrfToken) {
@@ -2782,17 +3237,16 @@ export const api = {
         throw new Error('Crew application is not awaiting admin verification.');
       }
 
-      // Re-check uniqueness at submission time in case another admin claimed it.
+      // Re-check uniqueness case-insensitively at submission time in case another admin claimed it.
       const users = api._get('users') || [];
       const applicantUserId = app.applicant_user_id || null;
-      if (data.email && users.some(u => u.id !== applicantUserId && u.email === data.email)) {
+      if (data.email && users.some(u => u.id !== applicantUserId && String(u.email || '').trim().toLowerCase() === String(data.email).trim().toLowerCase())) {
         throw new Error('Email already exists.');
       }
-      if (data.username && users.some(u => u.id !== applicantUserId && u.username === data.username)) {
+      if (data.username && users.some(u => u.id !== applicantUserId && String(u.username || '').trim().toLowerCase() === String(data.username).trim().toLowerCase())) {
         throw new Error('Username already exists.');
       }
 
-      const { hashPassword } = await import('./auth.js');
       let userId = app.applicant_user_id;
       if (userId) {
         // Reuse the applicant's existing login, but promote it: otherwise they keep
@@ -2801,7 +3255,7 @@ export const api = {
         const updates = {
           role: 'crew',
           must_change_password: true,
-          password_hash: await hashPassword(data.password || '123')
+          password_hash: data.password || '123'
         };
         if (data.email) updates.email = data.email;
         if (data.username) updates.username = data.username;
@@ -2810,13 +3264,12 @@ export const api = {
         const email = data.email || `${app.full_name.toLowerCase().replace(/[^a-z0-9]/g, '')}@boattrack.local`;
         const username = data.username || `crew_${Math.random().toString(36).substring(2, 7)}`;
         const password = data.password || '123';
-        // Store a real hash: login and change-password compare hashes only, so a
-        // plaintext value here would lock the crew member out of the forced change.
+        // api.users.create hashes password_hash with salted PBKDF2-HMAC-SHA256.
         const newUser = await api.users.create({
           full_name: app.full_name,
           email,
           username,
-          password_hash: await hashPassword(password),
+          password_hash: password,
           role: 'crew',
           must_change_password: true
         }, csrfToken);
@@ -2954,20 +3407,26 @@ export const api = {
       return members[idx];
     },
     async updateSelf(userId, data) {
-      // Crew member updates their own linked record (name only; contact goes to users)
+      // Crew member updates their own linked record(s) (name + contact synced to users)
       const session = api._getSession();
       if (!session || session.user_id !== userId) {
         throw new Error('Unauthorized: you can only update your own crew profile.');
       }
       api._assertCrewActive();
       const members = api._get('crew_members') || [];
-      const idx = members.findIndex(m => m.user_id === userId);
-      if (idx === -1) return null;
+      const matchIndices = [];
+      for (let i = 0; i < members.length; i++) {
+        if (members[i].user_id === userId) matchIndices.push(i);
+      }
+      if (matchIndices.length === 0) return null;
       const allowed = {};
       if (data.full_name !== undefined) allowed.full_name = data.full_name;
       if (data.contact !== undefined) allowed.contact = data.contact;
-      if (Object.keys(allowed).length === 0) return members[idx];
-      members[idx] = { ...members[idx], ...allowed };
+      const preferredIdx = matchIndices.find(i => members[i].boat_id) ?? matchIndices[0];
+      if (Object.keys(allowed).length === 0) return members[preferredIdx];
+      for (const i of matchIndices) {
+        members[i] = { ...members[i], ...allowed };
+      }
       api._set('crew_members', members);
       // Also sync contact to users table
       if (allowed.contact !== undefined) {
@@ -2978,7 +3437,7 @@ export const api = {
           api._set('users', users);
         }
       }
-      return members[idx];
+      return members[preferredIdx];
     },
     async delete(id, csrfToken) {
       // FUTURE: DELETE /api/crew_members/:id
@@ -3025,6 +3484,9 @@ export const api = {
         }
       }
       const records = api._get('crew_attendance') || [];
+      if (records.some(r => r.crew_member_id === data.crew_member_id && r.date === data.date)) {
+        throw new Error('Attendance for this crew member on this date already exists.');
+      }
       const newRecord = {
         id: 'att_' + Math.random().toString(36).substring(2, 9),
         crew_member_id: data.crew_member_id,
@@ -3057,6 +3519,11 @@ export const api = {
           throw new Error('Forbidden: you can only update attendance for crew on your boats.');
         }
       }
+      const nextCrewId = data.crew_member_id !== undefined ? data.crew_member_id : records[idx].crew_member_id;
+      const nextDate = data.date !== undefined ? data.date : records[idx].date;
+      if (records.some(r => r.id !== id && r.crew_member_id === nextCrewId && r.date === nextDate)) {
+        throw new Error('Attendance for this crew member on this date already exists.');
+      }
       records[idx] = { ...records[idx], ...data };
       api._set('crew_attendance', records);
       return records[idx];
@@ -3088,36 +3555,47 @@ export const api = {
   weatherRecords: {
     async list() { return api._get('weather_records') || []; },
     async create(data) {
+      api._requireRole('port_manager');
       const recs = api._get('weather_records') || [];
-      const r = { id: 'wr_' + Math.random().toString(36).substring(2,9), ...data };
+      const r = { id: 'wr_' + Math.random().toString(36).substring(2, 9), ...data };
       recs.push(r); api._set('weather_records', recs); return r;
     }
   },
   // --- Risk Scans ---
   riskScans: {
     async list() { return api._get('risk_scans') || []; },
-    async listByTrip(tripId) { return (api._get('risk_scans')||[]).filter(r=>r.trip_id===tripId); },
+    async listByTrip(tripId) { return (api._get('risk_scans') || []).filter(r => r.trip_id === tripId); },
     async create(data) {
       api._requireRole('port_manager');
       const recs = api._get('risk_scans') || [];
-      const r = { id: 'rs_' + Math.random().toString(36).substring(2,9), ...data };
+      const r = { id: 'rs_' + Math.random().toString(36).substring(2, 9), ...data };
       recs.push(r); api._set('risk_scans', recs); return r;
     },
-    async update(id,data){ const recs=api._get('risk_scans')||[]; const i=recs.findIndex(r=>r.id===id); if(i>-1){recs[i]={...recs[i],...data};api._set('risk_scans',recs);return recs[i];} return null;}
+    async update(id, data) {
+      api._requireRole('port_manager');
+      const recs = api._get('risk_scans') || [];
+      const i = recs.findIndex(r => r.id === id);
+      if (i > -1) { recs[i] = { ...recs[i], ...data }; api._set('risk_scans', recs); return recs[i]; }
+      return null;
+    }
   },
   // --- Departure Approvals ---
   departureApprovals: {
     async list() { return api._get('departure_approvals') || []; },
-    async listByTrip(tripId) { return (api._get('departure_approvals')||[]).filter(a=>a.trip_id===tripId); },
+    async listByTrip(tripId) { return (api._get('departure_approvals') || []).filter(a => a.trip_id === tripId); },
     async create(data) {
-      api._requireRole('port_manager');
+      const session = api._requireRole('port_manager');
       const recs = api._get('departure_approvals') || [];
       const trip = (api._get('trips') || []).find(t => t.id === data.trip_id);
+      if (!trip) throw new Error('Trip not found.');
+      if (['Departed', 'Arrived', 'Cancelled'].includes(trip.trip_status)) {
+        throw new Error(`Cannot record departure approval for a ${trip.trip_status} trip.`);
+      }
       // Suspended boats cannot be cleared for departure.
-      if (data.decision === 'Approved' && trip) {
+      if (data.decision === 'Approved') {
         api._assertBoatActive(trip.boat_id, 'approving its departure');
       }
-      const tripRev = trip ? (trip.approval_revision || 0) : 0;
+      const tripRev = trip.approval_revision || 0;
       // Idempotency check: avoid appending duplicate identical decisions for the same trip revision
       const tripApprovals = recs.filter(a => a.trip_id === data.trip_id);
       if (tripApprovals.length > 0) {
@@ -3127,25 +3605,25 @@ export const api = {
           return last;
         }
       }
-      const r = { id: 'da_' + Math.random().toString(36).substring(2,9), ...data, trip_revision: tripRev };
+      const r = { id: 'da_' + Math.random().toString(36).substring(2, 9), ...data, trip_revision: tripRev };
       recs.push(r); api._set('departure_approvals', recs);
+      logAuditAction(session, 'CREATE', 'departure_approval', r.id, { trip_id: data.trip_id, decision: data.decision });
 
-      // A Held departure approval is the single source of truth for holding a trip:
-      // it drives the trip to Held status so the approval record owns the transition.
-      if (data.decision === 'Held' && trip && trip.trip_status !== 'Held') {
-        const allTrips = api._get('trips') || [];
-        const tIdx = allTrips.findIndex(t => t.id === data.trip_id);
-        if (tIdx !== -1) {
-          allTrips[tIdx].trip_status = 'Held';
-          allTrips[tIdx].held_reason = data.remarks || null;
-          allTrips[tIdx].updated_at = new Date().toISOString();
-          allTrips[tIdx].approval_revision = (allTrips[tIdx].approval_revision || 0) + 1;
-          api._set('trips', allTrips);
-        }
+      // A Held departure approval drives the trip to Held through the shared
+      // trips.updateStatus helper so banner clearing, revision bump,
+      // notifications, and audit log stay consistent.
+      if (data.decision === 'Held' && trip.trip_status !== 'Held') {
+        await api.trips.updateStatus(data.trip_id, 'Held', data.remarks || null);
       }
       return r;
     },
-    async update(id,data){ const recs=api._get('departure_approvals')||[]; const i=recs.findIndex(a=>a.id===id); if(i>-1){recs[i]={...recs[i],...data};api._set('departure_approvals',recs);return recs[i];} return null;}
+    async update(id, data) {
+      api._requireRole('port_manager');
+      const recs = api._get('departure_approvals') || [];
+      const i = recs.findIndex(a => a.id === id);
+      if (i > -1) { recs[i] = { ...recs[i], ...data }; api._set('departure_approvals', recs); return recs[i]; }
+      return null;
+    }
   },
   // --- Role guard helper ---
   // Administrators intentionally bypass every role check (full-access role).
@@ -3182,7 +3660,8 @@ export const api = {
   _assertCrewActive() {
     const session = api._getSession();
     if (!session || session.role !== 'crew') return;
-    const member = (api._get('crew_members') || []).find(m => m.user_id === session.user_id);
+    const matches = (api._get('crew_members') || []).filter(m => m.user_id === session.user_id);
+    const member = matches.find(m => m.boat_id) || matches[0];
     if (member && member.status !== 'Active') {
       throw new Error('Crew account is inactive. Contact your boat operator or owner.');
     }

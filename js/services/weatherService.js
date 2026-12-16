@@ -1,17 +1,32 @@
 // js/services/weatherService.js
+const NAIVE_ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
+
+function parsePhtMs(value) {
+  if (value instanceof Date) return value.getTime();
+  const raw = String(value ?? '').trim();
+  if (!raw) return NaN;
+  return Date.parse(NAIVE_ISO_RE.test(raw) ? raw + '+08:00' : raw);
+}
+
 export const weatherService = {
   async fetchForTerminal(terminal, targetTime = null, { force = false } = {}) {
     const cacheKey = 'weather_cache_' + terminal.id;
     if (!force) {
       try {
         const cached = JSON.parse(localStorage.getItem(cacheKey) || 'null');
-        if (cached && Date.now() - cached.fetched_at < 30*60*1000) {
+        const cachedAt = typeof cached?.cached_at === 'number'
+          ? cached.cached_at
+          : (typeof cached?.fetched_at === 'number' ? cached.fetched_at : Date.parse(cached?.fetched_at));
+        if (cached && !cached.is_offline && Number.isFinite(cachedAt) && Date.now() - cachedAt < 30 * 60 * 1000) {
           // The cached record holds the whole hourly forecast, so re-select the
           // hour that matches this caller's targetTime instead of reusing whatever
           // hour (usually "now") the previous caller asked for.
-          return cached.hourly ? { ...cached, ...pickHour(cached.hourly, targetTime) } : cached;
+          const base = cached.hourly ? { ...cached, ...pickHour(cached.hourly, targetTime) } : { ...cached };
+          // Normalize fetched_at to ISO string even if a legacy cache entry stored a number.
+          if (typeof base.fetched_at === 'number') base.fetched_at = new Date(base.fetched_at).toISOString();
+          return base;
         }
-      } catch(e){}
+      } catch (e) {}
     }
     let source = 'Open-Meteo';
     let data = null;
@@ -23,23 +38,30 @@ export const weatherService = {
       if (!res.ok) throw new Error('bad');
       data = await res.json();
     } catch (e) {
-      source = 'Offline sample';
+      source = 'Weather Unavailable';
       data = null;
     } finally {
       clearTimeout(timer);
     }
     const record = buildRecord(terminal, source, data, targetTime);
-    try { localStorage.setItem(cacheKey, JSON.stringify({ ...record, fetched_at: Date.now() })); } catch(e){}
+    // Never cache offline fallback data — retry live Open-Meteo on the next request.
+    if (!record.is_offline) {
+      try {
+        localStorage.setItem(cacheKey, JSON.stringify({ ...record, cached_at: Date.now() }));
+      } catch (e) {}
+    }
     return record;
   }
 };
 
 function pickHour(hourly, targetTime = null) {
-  const target = targetTime ? new Date(targetTime).getTime() : Date.now();
+  const target = targetTime ? parsePhtMs(targetTime) : Date.now();
+  const targetMs = Number.isFinite(target) ? target : Date.now();
   let best = hourly[0];
   let bestDiff = Infinity;
   for (const h of hourly) {
-    const diff = Math.abs(new Date(h.for_time).getTime() - target);
+    const hMs = parsePhtMs(h.for_time);
+    const diff = Number.isFinite(hMs) ? Math.abs(hMs - targetMs) : Infinity;
     if (diff < bestDiff) {
       bestDiff = diff;
       best = h;
@@ -51,8 +73,9 @@ function pickHour(hourly, targetTime = null) {
 function buildRecord(terminal, source, data, targetTime = null) {
   const now = new Date();
   const hourly = [];
-  if (data && data.hourly) {
-    for (let i=0;i<data.hourly.time.length;i++){
+  let isOffline = false;
+  if (data && data.hourly && Array.isArray(data.hourly.time) && data.hourly.time.length > 0) {
+    for (let i = 0; i < data.hourly.time.length; i++) {
       hourly.push({
         for_time: data.hourly.time[i],
         temperature_c: data.hourly.temperature_2m[i],
@@ -65,18 +88,30 @@ function buildRecord(terminal, source, data, targetTime = null) {
       });
     }
   } else {
-    // Offline fallback covers the same 3-day window as the API request.
-    for (let i=0;i<72;i++){
-      const t = new Date(now.getTime()+i*3600000);
-      hourly.push({ for_time: t.toISOString(), temperature_c: 28, precipitation_probability: 20, precipitation_mm: 0, weather_code: 1, wind_speed_kmh: 12, wind_gust_kmh: 18, visibility_m: 10000 });
+    isOffline = true;
+    source = 'Weather Unavailable';
+    // Offline fallback explicitly flagged as unavailable so risk scans never
+    // mistake missing live weather data for confirmed safe conditions.
+    for (let i = 0; i < 72; i++) {
+      const t = new Date(now.getTime() + i * 3600000);
+      hourly.push({
+        for_time: t.toISOString(),
+        temperature_c: null,
+        precipitation_probability: null,
+        precipitation_mm: null,
+        weather_code: null,
+        wind_speed_kmh: null,
+        wind_gust_kmh: null,
+        visibility_m: null
+      });
     }
-    source = source === 'Open-Meteo' ? 'Offline sample' : source;
   }
   // Find the hourly entry closest to targetTime (or now if not provided)
   const best = pickHour(hourly, targetTime);
   return {
     terminal_id: terminal.id,
     source,
+    is_offline: isOffline,
     fetched_at: now.toISOString(),
     for_time: best.for_time,
     temperature_c: best.temperature_c,

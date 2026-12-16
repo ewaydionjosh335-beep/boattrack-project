@@ -1,5 +1,4 @@
 import { api } from './api.js';
-import { hashPassword } from './auth.js';
 
 // Port positions shared by the seed data and the localStorage sync below.
 const TERMINAL_COORDS = {
@@ -636,7 +635,7 @@ export async function seedDatabase(force = false) {
       id: 'att_1',
       crew_member_id: 'cm_1',
       date: todayStr,
-      time_in: `${todayStr}T05:45:00`,
+      time_in: '05:45',
       time_out: null,
       status: 'Present',
       remarks: '',

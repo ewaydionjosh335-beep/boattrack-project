@@ -13,18 +13,26 @@ export const ui = {
     };
   },
 
+  parsePhtMs(value) {
+    if (value instanceof Date) return value.getTime();
+    const raw = String(value ?? '').trim();
+    if (!raw) return NaN;
+    const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw)
+      ? raw + '+08:00'
+      : raw;
+    return Date.parse(normalized);
+  },
+
   localDateStr(value = new Date()) {
     // Naive "YYYY-MM-DDTHH:mm" strings parse as device-local time, which
     // silently shifts the day for times near midnight on non-PHT devices.
     // Departure times in this app are PHT wall-clock, so pin the offset.
-    const raw = value instanceof Date ? value : String(value ?? '');
-    const d = value instanceof Date
-      ? value
-      : new Date(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw) ? raw + '+08:00' : raw);
+    const ms = ui.parsePhtMs(value);
+    if (!Number.isFinite(ms)) return '';
     // Convert to PHT (UTC+8) for consistency with admin/common.js, so UTC
     // departure times near midnight are bucketed to the correct local day.
     const phtOffset = 8 * 60 * 60 * 1000;
-    const phtDate = new Date(d.getTime() + phtOffset);
+    const phtDate = new Date(ms + phtOffset);
     return `${phtDate.getUTCFullYear()}-${String(phtDate.getUTCMonth() + 1).padStart(2, '0')}-${String(phtDate.getUTCDate()).padStart(2, '0')}`;
   },
 
@@ -39,7 +47,7 @@ export const ui = {
         && t.trip_status === 'Departed'
         && t.departure_time
         && ui.localDateStr(t.departure_time) === today)
-      .sort((a, b) => new Date(b.departure_time) - new Date(a.departure_time))[0] || null;
+      .sort((a, b) => (ui.parsePhtMs(b.departure_time) || 0) - (ui.parsePhtMs(a.departure_time) || 0))[0] || null;
   },
 
   // Escape untrusted values before inserting them into innerHTML.
@@ -54,29 +62,41 @@ export const ui = {
   // because contact is optional for both owners and crew.
   isValidContact(value) {
     const v = String(value ?? '').trim();
-    return v === '' || /^[+()\d][\d\s()\-]{6,19}$/.test(v);
+    if (v === '') return true;
+    if (!/^[+()\d\s\-]+$/.test(v)) return false;
+    const digits = v.replace(/\D/g, '');
+    return digits.length >= 7 && digits.length <= 20;
   },
 
   // Display dates formatted in Philippine Time (PHT, UTC+8)
   formatDisplayDate(value, options = {}) {
     if (!value) return '';
-    const d = value instanceof Date ? value : new Date(value);
-    return isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { timeZone: 'Asia/Manila', ...options });
+    const ms = ui.parsePhtMs(value);
+    if (!Number.isFinite(ms)) return '';
+    return new Date(ms).toLocaleDateString(undefined, { timeZone: 'Asia/Manila', ...options });
   },
 
   setupPasswordToggle(passwordInput, toggleBtn) {
     if (!passwordInput || !toggleBtn) return;
-    const isHidden = passwordInput.type === 'password';
-    toggleBtn.innerHTML = `<svg aria-hidden="true"><use href="/assets/icons.svg#i-${isHidden ? 'eye' : 'eye-off'}"></use></svg>`;
-    toggleBtn.setAttribute('aria-label', isHidden ? 'Show password' : 'Hide password');
-    toggleBtn.setAttribute('aria-pressed', isHidden ? 'false' : 'true');
+    const initialLabel = (toggleBtn.getAttribute('aria-label') || '').trim();
+    const showLabel = initialLabel
+      ? (/^hide\b/i.test(initialLabel) ? initialLabel.replace(/^hide\b/i, 'Show') : initialLabel)
+      : 'Show password';
+    const hideLabel = initialLabel
+      ? (/^show\b/i.test(initialLabel) ? initialLabel.replace(/^show\b/i, 'Hide') : (/^hide\b/i.test(initialLabel) ? initialLabel : `Hide ${initialLabel}`))
+      : 'Hide password';
+
+    const sync = () => {
+      const isHidden = passwordInput.type === 'password';
+      toggleBtn.innerHTML = `<svg aria-hidden="true"><use href="/assets/icons.svg#i-${isHidden ? 'eye' : 'eye-off'}"></use></svg>`;
+      toggleBtn.setAttribute('aria-label', isHidden ? showLabel : hideLabel);
+      toggleBtn.setAttribute('aria-pressed', isHidden ? 'false' : 'true');
+    };
+    sync();
 
     toggleBtn.onclick = () => {
-      const show = passwordInput.type === 'password';
-      passwordInput.type = show ? 'text' : 'password';
-      toggleBtn.innerHTML = `<svg aria-hidden="true"><use href="/assets/icons.svg#i-${show ? 'eye-off' : 'eye'}"></use></svg>`;
-      toggleBtn.setAttribute('aria-label', show ? 'Hide password' : 'Show password');
-      toggleBtn.setAttribute('aria-pressed', show ? 'true' : 'false');
+      passwordInput.type = passwordInput.type === 'password' ? 'text' : 'password';
+      sync();
     };
   },
 
@@ -178,10 +198,22 @@ export const ui = {
 
     return new Promise((resolve) => {
       let settled = false;
+      let inFlight = false;
       const settle = (val) => { if (!settled) { settled = true; resolve(val); } };
       const dialog = ui.modal(backdrop, { onClose: () => { backdrop.remove(); settle(false); } });
-      backdrop.querySelector('#cancelModal').onclick = () => { dialog.close(); settle(false); };
-      backdrop.querySelector('#confirmModal').onclick = async () => {
+      const cancelBtn = backdrop.querySelector('#cancelModal');
+      const confirmBtn = backdrop.querySelector('#confirmModal');
+      cancelBtn.onclick = () => {
+        if (inFlight) return;
+        dialog.close();
+        settle(false);
+      };
+      confirmBtn.onclick = async () => {
+        if (inFlight || settled) return;
+        inFlight = true;
+        confirmBtn.disabled = true;
+        cancelBtn.disabled = true;
+        if (confirmBtn.classList) confirmBtn.classList.add('is-loading');
         try {
           if (onConfirm) await onConfirm();
         } catch (err) {

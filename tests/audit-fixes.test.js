@@ -107,6 +107,17 @@ function memoryServer(initial = {}) {
 
 async function openDevice(browser, handler) {
   const context = await browser.newContext({ timezoneId: 'UTC' });
+  await context.addInitScript((exp) => {
+    if (!localStorage.getItem('session')) {
+      localStorage.setItem('session', JSON.stringify({
+        user_id: 'usr_admin_t',
+        role: 'administrator',
+        full_name: 'Admin Test',
+        token: 'mock_token',
+        expires_at: exp,
+      }));
+    }
+  }, FAR_FUTURE);
   await context.route('**/api/state', handler);
   const page = await context.newPage();
   await page.goto(`${BASE}/login.html`, { waitUntil: 'domcontentloaded', timeout: 30000 });
