@@ -95,6 +95,8 @@
       overflow: hidden;
     }
     .departing-banner-text {
+      display: inline-block;
+      max-width: 100%;
       margin: 0;
       color: #f8fafc;
       font-size: 0.95rem;
@@ -103,7 +105,8 @@
       overflow-wrap: break-word;
     }
     .departing-banner-text.is-revealing {
-      animation: rtlTextReveal 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+      /* Slow 2.5s right-to-left text reveal, readable hold, gentle left sweep, repeat. */
+      animation: rtlTextReveal 5.5s linear infinite;
       will-change: clip-path, transform, opacity;
     }
     .departing-banner-counter {
@@ -117,15 +120,30 @@
       font-variant-numeric: tabular-nums;
     }
     @keyframes rtlTextReveal {
-      from {
+      0% {
         clip-path: inset(0 0 0 100%);
-        transform: translateX(18px);
-        opacity: 0.25;
+        transform: translateX(48px);
+        opacity: 0.35;
       }
-      to {
+      45% {
         clip-path: inset(0 0 0 0);
         transform: translateX(0);
         opacity: 1;
+      }
+      88% {
+        clip-path: inset(0 0 0 0);
+        transform: translateX(0);
+        opacity: 1;
+      }
+      98% {
+        clip-path: inset(0 100% 0 0);
+        transform: translateX(-24px);
+        opacity: 0.15;
+      }
+      100% {
+        clip-path: inset(0 0 0 100%);
+        transform: translateX(48px);
+        opacity: 0;
       }
     }
     @media (prefers-reduced-motion: reduce) {
@@ -314,8 +332,9 @@
     // Default: 'departure_time' (the Time column). Switch to 'eta' to count down to ETA instead.
     const COUNTDOWN_FIELD = 'departure_time';
 
-    // How often the announcement banner rotates when multiple trips are Departing.
-    const BANNER_ROTATE_MS = 4000;
+    // How often the announcement banner rotates when multiple trips are Departing
+    // (synced with the 5.5s slow RTL reveal -> hold -> exit cycle).
+    const BANNER_ROTATE_MS = 5500;
 
     // How often live schedule data is refreshed from the shared backend (/api/public/schedules).
     const DATA_POLL_MS = 4000;

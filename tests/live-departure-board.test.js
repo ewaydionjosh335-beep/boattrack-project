@@ -225,7 +225,7 @@ test('Feature 2: multiple crew-announced departing trips rotate every ~4s and re
   const animName = await textEl.evaluate((el) => getComputedStyle(el).animationName);
   expect(animName).toBe('none');
 
-  await expect(textEl).toContainText('M/B Laguna Star is departing in 2 min', { timeout: 6000 });
+  await expect(textEl).toContainText('M/B Laguna Star is departing in 2 min', { timeout: 8000 });
   await expect(page.locator('#departingBannerCounter')).toHaveText('2 / 2');
 
   await context.close();
