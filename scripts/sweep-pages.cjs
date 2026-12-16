@@ -15,7 +15,7 @@ const ROLES = {
 };
 
 const PAGES = {
-  administrator: ['dashboard', 'accounts', 'boat-verification', 'crew-verification', 'bookings', 'manifests', 'routes-fares', 'terminals', 'sos-alerts', 'dev-tools'],
+  administrator: ['dashboard', 'accounts', 'boat-verification', 'crew-verification', 'bookings', 'manifests', 'routes-fares', 'terminals', 'sos-alerts'],
   port_manager: ['dashboard', 'trip-schedule', 'departure-approval', 'monitoring', 'payments', 'risk-assessment', 'weather', 'profile'],
   receptionist: ['dashboard', 'boarding', 'booking-review', 'manifests', 'register-guest', 'remittance', 'profile'],
   boat_owner: ['dashboard', 'my-boats', 'register-boat', 'boat-details?id=boat_1', 'crew-list', 'notifications', 'profile'],

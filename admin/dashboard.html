@@ -100,57 +100,15 @@
 
     <script type="module">
       import { api } from "/js/api.js";
-      import { auth } from "/js/auth.js";
       import { ui } from "/js/ui.js";
-      import { AdminSidebar } from "/admin/_sidebar.js";
       import { initAdminPage } from "/admin/init.js";
-import { handleApiError, handleApiSuccess, uiLocalDateStr } from "/admin/common.js";
+      import { handleApiError, handleApiSuccess, setupButtonLoading, uiLocalDateStr } from "/admin/common.js";
       import { refreshSosBadge } from "/js/utils/sosBadge.js";
-      import { initDashboardMap, refreshMap, simulateGpsMovement } from "/admin/dashboardMap.js";
+      import { initDashboardMap, simulateGpsMovement } from "/admin/dashboardMap.js";
 
       await initAdminPage({ activePage: "dashboard" });
 
-      async function refreshStats() {
-        try {
-          const users = await api.users.list();
-          const boats = await api.boats.list();
-          const crewApps = await api.crewApplications.list();
-          const trips = await api.trips.list();
-          const bookings = await api.bookings.list();
-          const alerts = await api.alerts.list();
-
-          document.getElementById("statUsers").textContent = users.length;
-          document.getElementById("statBoats").textContent = boats.filter(
-            (b) =>
-              b.registration_status === "Verified" &&
-              b.boat_status === "Active",
-          ).length;
-          document.getElementById("statPendingBoats").textContent =
-            boats.filter((b) => b.registration_status === "Pending").length;
-          document.getElementById("statPendingCrew").textContent =
-            crewApps.filter(
-              (a) => a.stage === "Pending Admin Verification",
-            ).length;
-          const todayStr = uiLocalDateStr();
-          const todaysTrips = trips.filter(
-            (t) => uiLocalDateStr(t.departure_time) === todayStr,
-          );
-          document.getElementById("statTrips").textContent = todaysTrips.length;
-          document.getElementById("statSos").textContent = alerts.filter(
-            (a) => a.status === "Open",
-          ).length;
-          await refreshSosBadge();
-          document.getElementById("statBookings").textContent = bookings.filter(
-            (b) => api.bookings.isApproved(b),
-          ).length;
-        } catch (err) {
-          handleApiError(err, { toast: false, fallbackMessage: "Failed to refresh dashboard stats" });
-        }
-      }
-
-      await refreshStats();
-      const stopStatsSync = ui.setupSync(refreshStats, 10000);
-      window.addEventListener("pagehide", stopStatsSync, { once: true });
+      const vesselListEl = document.getElementById("vesselListContainer");
 
       // Initialize map using the extracted module
       let mapClickTimer = null;
@@ -166,30 +124,86 @@ import { handleApiError, handleApiSuccess, uiLocalDateStr } from "/admin/common.
         },
       });
 
-      // Initial map load
-      if (mapController) {
-        await mapController.refresh({ listContainer: document.getElementById("vesselListContainer") });
+      async function refreshMapSafe() {
+        if (!mapController) return;
+        try {
+          await mapController.refresh({ listContainer: vesselListEl });
+        } catch (err) {
+          handleApiError(err, { toast: false, fallbackMessage: "Failed to refresh vessel map" });
+          if (vesselListEl) {
+            vesselListEl.innerHTML = '<p class="text-danger text-sm">Failed to load vessel map data.</p>';
+          }
+        }
       }
 
-      // Simulate GPS button
-      document.getElementById("simulateGpsBtn").onclick = async () => {
+      async function refreshStats() {
+        try {
+          const [users, boats, crewApps, trips, bookings, alerts] = await Promise.all([
+            api.users.list(),
+            api.boats.list(),
+            api.crewApplications.list(),
+            api.trips.list(),
+            api.bookings.list(),
+            api.alerts.list(),
+          ]);
+
+          document.getElementById("statUsers").textContent = users.length;
+          document.getElementById("statBoats").textContent = boats.filter(
+            (b) =>
+              b.registration_status === "Verified" &&
+              b.boat_status === "Active",
+          ).length;
+          document.getElementById("statPendingBoats").textContent =
+            boats.filter((b) => b.registration_status === "Pending").length;
+          document.getElementById("statPendingCrew").textContent =
+            crewApps.filter(
+              (a) => a.stage === "Pending Admin Verification",
+            ).length;
+          const todayStr = uiLocalDateStr();
+          const todaysTrips = trips.filter(
+            (t) => t.departure_time && uiLocalDateStr(t.departure_time) === todayStr,
+          );
+          document.getElementById("statTrips").textContent = todaysTrips.length;
+          document.getElementById("statSos").textContent = alerts.filter(
+            (a) => a.status === "Open",
+          ).length;
+          await refreshSosBadge("sosBadge", true);
+          document.getElementById("statBookings").textContent = bookings.filter(
+            (b) => api.bookings.isApproved(b),
+          ).length;
+        } catch (err) {
+          handleApiError(err, { toast: false, fallbackMessage: "Failed to refresh dashboard stats" });
+        }
+      }
+
+      // Bind Simulate GPS button before async map refresh so map errors cannot block it
+      const simBtn = document.getElementById("simulateGpsBtn");
+      simBtn.onclick = async () => {
+        const resetBtn = setupButtonLoading(simBtn, "Simulating...");
         try {
           const activeCount = await simulateGpsMovement();
           if (activeCount === 0) {
             handleApiError("No active trips to simulate GPS movement for.", { toast: true });
             return;
           }
-          if (mapController) {
-            await mapController.refresh({ listContainer: document.getElementById("vesselListContainer") });
-          }
+          await refreshMapSafe();
           await refreshStats();
           handleApiSuccess(
             `GPS vessel movement simulated for ${activeCount} active trip(s) in Laguna de Bay.`,
           );
         } catch (err) {
           handleApiError(err, { fallbackMessage: "Simulation failed." });
+        } finally {
+          resetBtn();
         }
       };
+
+      await Promise.all([refreshStats(), refreshMapSafe()]);
+      const stopDashboardSync = ui.setupSync(async () => {
+        await refreshStats();
+        await refreshMapSafe();
+      }, 10000);
+      window.addEventListener("pagehide", stopDashboardSync, { once: true });
     </script>
   </body>
 </html>

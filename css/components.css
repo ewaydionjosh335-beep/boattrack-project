@@ -768,7 +768,7 @@
   max-width: 950px;
 }
 .settings-grid > .btn {
-  height: 35px;
+  min-height: 44px;
 }
 
 .form-group.compact {

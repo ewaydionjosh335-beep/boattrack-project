@@ -8,36 +8,6 @@
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/components.css" />
     <link rel="stylesheet" href="/css/layout.css" />
-    <style>
-      /* Page-scoped mobile fixes (crew-verification only). Desktop untouched. */
-      @media (pointer: coarse) {
-        /* 44px touch targets */
-        .modal-close {
-          width: 44px;
-          height: 44px;
-          line-height: 44px;
-          font-size: 1.5rem;
-        }
-        .btn {
-          min-height: 44px;
-          min-width: 44px;
-        }
-      }
-
-      /* Full-width modal with safe-area padding on phones */
-      @media (max-width: 600px) {
-        .modal {
-          width: 100%;
-          max-width: none;
-          margin-left: max(1rem, env(safe-area-inset-left));
-          margin-right: max(1rem, env(safe-area-inset-right));
-        }
-        .modal-body {
-          padding-left: max(1.25rem, env(safe-area-inset-left));
-          padding-right: max(1.25rem, env(safe-area-inset-right));
-        }
-      }
-    </style>
   </head>
   <body class="admin-layout admin-portal">
     <!-- SIDEBAR -->
@@ -53,13 +23,17 @@
             id="searchInput"
             class="form-control filter-input"
             placeholder="Search name or contact..."
+            aria-label="Search applicant name or contact"
           />
-          <select id="stageFilter" class="form-control filter-input">
+          <select id="stageFilter" class="form-control filter-input" aria-label="Filter by application stage">
             <option value="">All Stages</option>
+            <option value="Requested">Requested</option>
+            <option value="Form Pending">Form Pending</option>
+            <option value="Operator Review">Operator Review</option>
             <option value="Pending Admin Verification" selected>
               Pending Admin Verification
             </option>
-            <option value="Accepted">Accepted & Verified</option>
+            <option value="Accepted">Accepted &amp; Verified</option>
             <option value="Rejected">Rejected</option>
           </select>
         </div>
@@ -103,9 +77,9 @@
             <input type="hidden" id="modalAppId" />
 
             <div class="form-group">
-              <label class="form-label"
+              <label class="form-label" for="crewEmail"
                 >Crew Email (Login ID)
-                <span class="generated-badge">Generated</span></label
+                <span class="generated-badge" id="emailGeneratedBadge">Generated</span></label
               >
               <input
                 type="email"
@@ -115,9 +89,9 @@
               />
             </div>
             <div class="form-group">
-              <label class="form-label"
+              <label class="form-label" for="crewUsername"
                 >Username
-                <span class="generated-badge">Generated</span></label
+                <span class="generated-badge" id="usernameGeneratedBadge">Generated</span></label
               >
               <input
                 type="text"
@@ -127,7 +101,7 @@
               />
             </div>
             <div class="form-group">
-              <label class="form-label">Assigned Role</label>
+              <label class="form-label" for="crewRole">Assigned Role</label>
               <select id="crewRole" class="form-control">
                 <option value="Crew" selected>Crew</option>
                 <option value="Captain">Captain</option>
@@ -135,7 +109,7 @@
               </select>
             </div>
             <div class="form-group">
-              <label class="form-label"
+              <label class="form-label" for="crewPassword"
                 >Initial Password
                 <span class="generated-badge">Generated</span></label
               >
@@ -208,7 +182,7 @@
               Cancel
             </button>
             <button type="submit" class="btn btn-primary">
-              Verify & Create Account
+              Verify &amp; Create Account
             </button>
           </div>
         </form>
@@ -217,9 +191,7 @@
 
     <script type="module">
       import { api } from "/js/api.js";
-      import { auth } from "/js/auth.js";
       import { ui } from "/js/ui.js";
-      import { AdminSidebar } from "/admin/_sidebar.js";
       import { initAdminPage } from "/admin/init.js";
       import { refreshSosBadge } from "/js/utils/sosBadge.js";
       import {
@@ -236,7 +208,7 @@
         formatDisplayDate,
       } from "/admin/common.js";
 
-      const session = await initAdminPage({ activePage: "crew-verification" });
+      await initAdminPage({ activePage: "crew-verification" });
 
       let apps = [];
       let boats = [];
@@ -253,16 +225,28 @@
 
       const STAGE_BADGE = {
         Requested: "badge-pending",
+        "Form Pending": "badge-pending",
+        "Operator Review": "badge-info",
         "Pending Admin Verification": "badge-pending",
         Accepted: "badge-verified",
         Rejected: "badge-rejected",
       };
 
       async function loadData() {
-        apps = await api.crewApplications.list();
-        boats = await api.boats.list();
-        render();
-        await refreshSosBadge();
+        try {
+          const [loadedApps, loadedBoats] = await Promise.all([
+            api.crewApplications.list(),
+            api.boats.list(),
+          ]);
+          apps = loadedApps;
+          boats = loadedBoats;
+          render();
+          await refreshSosBadge();
+        } catch (err) {
+          handleApiError(err, { fallbackMessage: "Failed to load crew applications." });
+          document.getElementById("crewAppTableBody").innerHTML =
+            '<tr><td colspan="6" class="table-message text-danger">Failed to load crew applications. Please refresh.</td></tr>';
+        }
       }
 
       function render() {
@@ -299,12 +283,12 @@
                   ${
                     canVerify
                       ? `
-                    <button class="btn btn-primary btn-sm" data-action="verify" data-id="${a.id}">Verify & Provision</button>
-                    <button class="btn btn-danger btn-sm" data-action="reject" data-id="${a.id}">Reject</button>
+                    <button type="button" class="btn btn-primary btn-sm" data-action="verify" data-id="${ui.escapeHtml(a.id)}">Verify &amp; Provision</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-action="reject" data-id="${ui.escapeHtml(a.id)}">Reject</button>
                   `
                       : `
-                    <span style="font-size:0.85rem; color:var(--text-muted);">${ui.escapeHtml(a.stage)}</span>
-                    ${canReset ? `<button class="btn btn-sm btn-outline" data-action="reset" data-id="${a.id}">Reset to Pending</button>` : ""}
+                    <span class="text-sm text-muted">${ui.escapeHtml(a.stage)}</span>
+                    ${canReset ? `<button type="button" class="btn btn-sm btn-outline" data-action="reset" data-id="${ui.escapeHtml(a.id)}">Reset to Pending</button>` : ""}
                   `
                   }
                 </div>
@@ -350,20 +334,41 @@
           handleApiError(new Error("Application is not awaiting admin verification."), { toast: true });
           return;
         }
+        const boat = boats.find((b) => b.id === app.boat_id);
+        if (!boat || boat.registration_status !== "Verified" || boat.boat_status !== "Active") {
+          handleApiError(
+            new Error("Cannot provision crew: the assigned vessel must be Verified and Active."),
+            { toast: true },
+          );
+          return;
+        }
 
         document.getElementById("modalAppId").value = app.id;
+        document.getElementById("crewRole").value = "Crew";
 
-        // Generate collision-resistant credentials; the API re-checks uniqueness on submit.
-        const uniqueEmail = await api.users.generateUniqueEmail(app.full_name);
-        document.getElementById("crewEmail").value = uniqueEmail;
-        const uniqueUsername = await api.users.generateUniqueUsername(
-          app.full_name,
-        );
-        document.getElementById("crewUsername").value = uniqueUsername;
+        const existingUser = app.applicant_user_id
+          ? (await api.users.list()).find((u) => u.id === app.applicant_user_id)
+          : null;
+        const emailBadge = document.getElementById("emailGeneratedBadge");
+        const userBadge = document.getElementById("usernameGeneratedBadge");
+
+        if (existingUser) {
+          document.getElementById("crewEmail").value = existingUser.email || "";
+          document.getElementById("crewUsername").value = existingUser.username || "";
+          emailBadge.classList.add("hidden");
+          userBadge.classList.add("hidden");
+        } else {
+          // Generate collision-resistant credentials; the API re-checks uniqueness on submit.
+          const uniqueEmail = await api.users.generateUniqueEmail(app.full_name);
+          document.getElementById("crewEmail").value = uniqueEmail;
+          const uniqueUsername = await api.users.generateUniqueUsername(app.full_name);
+          document.getElementById("crewUsername").value = uniqueUsername;
+          emailBadge.classList.remove("hidden");
+          userBadge.classList.remove("hidden");
+        }
+
         crewPassInput.value = generateTempPassword();
         crewPassInput.type = "password";
-        // Modal may reopen after a previous toggle left the icon showing "Hide";
-        // re-sync the toggle icon/label with the hidden input.
         setupPasswordToggle(crewPassInput, crewPassToggle);
         crewPassValidation.textContent = "";
         crewPassValidation.classList.add("hidden");
@@ -372,15 +377,10 @@
         openModal();
       };
 
-      // Real-time password validation for crew modal
+      // Unified password policy (matches accounts.html and api.users.changePassword)
       function crewPasswordIssue(value) {
-        if (value.length < 8) return "Password must be at least 8 characters.";
-        if (
-          !/[a-zA-Z]/.test(value) ||
-          !/[0-9]/.test(value) ||
-          !/[!@#$%^&*]/.test(value)
-        ) {
-          return "Password must be 8+ chars with a letter, a number, and a symbol.";
+        if (value.length < 8 || !/[a-zA-Z]/.test(value) || !/[0-9]/.test(value)) {
+          return "Password must be at least 8 characters and contain a letter and a number.";
         }
         return "";
       }
@@ -390,7 +390,7 @@
         crewPassValidation.classList.toggle("hidden", !val);
         if (!val) return;
         const issue = crewPasswordIssue(val);
-        crewPassValidation.textContent = issue;
+        crewPassValidation.textContent = issue || "Password meets requirements.";
         crewPassValidation.classList.toggle("ok", !issue);
         crewPassValidation.classList.toggle("error", !!issue);
       }
@@ -415,6 +415,10 @@
         const username = document.getElementById("crewUsername").value.trim();
         const role = document.getElementById("crewRole").value;
         const password = document.getElementById("crewPassword").value;
+        if (!email || !username) {
+          handleApiError(new Error("Email and username are required."), { toast: true });
+          return;
+        }
         const passIssue = crewPasswordIssue(password);
         if (passIssue) {
           handleApiError(new Error(passIssue), { toast: true });
@@ -424,24 +428,30 @@
         const submitBtn = document
           .getElementById("verifyCrewForm")
           .querySelector('button[type="submit"]');
+        if (submitBtn.disabled) return;
         const originalText = submitBtn.textContent;
         submitBtn.disabled = true;
+        submitBtn.classList.add("is-loading");
         submitBtn.textContent = "Checking availability...";
 
         try {
           const app = apps.find((a) => a.id === id);
+          const boat = boats.find((b) => b.id === app?.boat_id);
+          if (!boat || boat.registration_status !== "Verified" || boat.boat_status !== "Active") {
+            throw new Error("Cannot provision crew: the assigned vessel must be Verified and Active.");
+          }
           const applicantUserId = app?.applicant_user_id || null;
           const existingUsers = await api.users.list();
           if (
             existingUsers.some(
-              (u) => u.id !== applicantUserId && u.email === email,
+              (u) => u.id !== applicantUserId && String(u.email || "").trim().toLowerCase() === email.toLowerCase(),
             )
           ) {
             throw new Error("Email is already in use.");
           }
           if (
             existingUsers.some(
-              (u) => u.id !== applicantUserId && u.username === username,
+              (u) => u.id !== applicantUserId && String(u.username || "").trim().toLowerCase() === username.toLowerCase(),
             )
           ) {
             throw new Error("Username is already in use.");
@@ -461,6 +471,7 @@
           handleApiError(err);
         } finally {
           submitBtn.disabled = false;
+          submitBtn.classList.remove("is-loading");
           submitBtn.textContent = originalText;
         }
       };

@@ -8,36 +8,6 @@
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/components.css" />
     <link rel="stylesheet" href="/css/layout.css" />
-    <style>
-      /* Page-scoped mobile fixes (terminals only). Desktop untouched. */
-      @media (pointer: coarse) {
-        /* 44px touch targets */
-        .modal-close {
-          width: 44px;
-          height: 44px;
-          line-height: 44px;
-          font-size: 1.5rem;
-        }
-        .btn {
-          min-height: 44px;
-          min-width: 44px;
-        }
-      }
-
-      /* Full-width modal with safe-area padding on phones */
-      @media (max-width: 600px) {
-        .modal {
-          width: 100%;
-          max-width: none;
-          margin-left: max(1rem, env(safe-area-inset-left));
-          margin-right: max(1rem, env(safe-area-inset-right));
-        }
-        .modal-body {
-          padding-left: max(1.25rem, env(safe-area-inset-left));
-          padding-right: max(1.25rem, env(safe-area-inset-right));
-        }
-      }
-    </style>
   </head>
   <body class="admin-layout admin-portal">
     <!-- SIDEBAR -->
@@ -88,7 +58,7 @@
           <div class="modal-body">
             <input type="hidden" id="editTermId" />
             <div class="form-group">
-              <label class="form-label">Terminal Name</label>
+              <label class="form-label" for="termName">Terminal Name</label>
               <input
                 type="text"
                 id="termName"
@@ -98,7 +68,7 @@
               />
             </div>
             <div class="form-group">
-              <label class="form-label">Location / Address</label>
+              <label class="form-label" for="termLocation">Location / Address</label>
               <input
                 type="text"
                 id="termLocation"
@@ -109,7 +79,7 @@
             </div>
             <div class="form-row">
               <div class="form-group">
-                <label class="form-label">Latitude</label>
+                <label class="form-label" for="termLat">Latitude</label>
                 <input
                   type="number"
                   step="any"
@@ -118,12 +88,12 @@
                   id="termLat"
                   class="form-control"
                   placeholder="14.3950"
-                  title="Required for weather and risk assessment"
+                  title="Optional - Used for weather and risk assessment"
                   aria-describedby="coordWarning"
                 />
               </div>
               <div class="form-group">
-                <label class="form-label">Longitude</label>
+                <label class="form-label" for="termLng">Longitude</label>
                 <input
                   type="number"
                   step="any"
@@ -138,7 +108,7 @@
               </div>
             </div>
             <div class="form-group">
-              <label class="form-label">Coast Guard Personnel Name</label>
+              <label class="form-label" for="termCoastGuard">Coast Guard Personnel Name</label>
               <input
                 type="text"
                 id="termCoastGuard"
@@ -178,7 +148,7 @@
                   <th>Boat Name</th>
                   <th>Type</th>
                   <th>Status</th>
-                  <th>Assigned</th>
+                  <th>Home Terminal</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -206,41 +176,50 @@
 
     <script type="module">
       import { api } from "/js/api.js";
-      import { auth } from "/js/auth.js";
       import { ui } from "/js/ui.js";
-      import { AdminSidebar } from "/admin/_sidebar.js";
       import { initAdminPage } from "/admin/init.js";
       import {
         paginate,
         updatePagination,
         initPagination,
+        setupModalSubmit,
+        setupButtonLoading,
         handleApiError,
         handleApiSuccess,
       } from "/admin/common.js";
       import { refreshSosBadge } from "/js/utils/sosBadge.js";
 
-const session = await initAdminPage({ activePage: "terminals" });
+      await initAdminPage({ activePage: "terminals" });
 
       let allTerminals = [];
       let currentPage = 1;
       const pageSize = 25;
 
       async function loadTerminals() {
-        allTerminals = await api.terminals.list();
-        // One boats fetch, grouped by home terminal instead of one call per terminal.
-        const boatsByTerminal = new Map();
-        for (const boat of await api.boats.list()) {
-          if (!boat.home_terminal_id) continue;
-          if (!boatsByTerminal.has(boat.home_terminal_id)) {
-            boatsByTerminal.set(boat.home_terminal_id, []);
+        try {
+          const [terminals, boats] = await Promise.all([
+            api.terminals.list(),
+            api.boats.list(),
+          ]);
+          allTerminals = terminals;
+          const boatsByTerminal = new Map();
+          for (const boat of boats) {
+            if (!boat.home_terminal_id) continue;
+            if (!boatsByTerminal.has(boat.home_terminal_id)) {
+              boatsByTerminal.set(boat.home_terminal_id, []);
+            }
+            boatsByTerminal.get(boat.home_terminal_id).push(boat);
           }
-          boatsByTerminal.get(boat.home_terminal_id).push(boat);
+          allTerminals.forEach((term) => {
+            term.assignedBoats = boatsByTerminal.get(term.id) || [];
+          });
+          renderTable();
+          await refreshSosBadge();
+        } catch (err) {
+          handleApiError(err, { fallbackMessage: "Failed to load terminals." });
+          document.getElementById("terminalsTableBody").innerHTML =
+            '<tr><td colspan="5" class="table-message text-danger">Failed to load terminals. Please refresh.</td></tr>';
         }
-        allTerminals.forEach((term) => {
-          term.assignedBoats = boatsByTerminal.get(term.id) || [];
-        });
-        renderTable();
-        await refreshSosBadge();
       }
 
       function renderTable() {
@@ -262,9 +241,9 @@ const session = await initAdminPage({ activePage: "terminals" });
               <td data-label="Assigned Boats"><span class="badge badge-info">${t.assignedBoats?.length || 0} boat(s)</span></td>
                 <td class="cell-action">
                   <div class="table-actions">
-                    <button class="btn btn-outline btn-sm" data-action="edit" data-id="${t.id}">Edit</button>
-                    <button class="btn btn-outline btn-sm" data-action="boats" data-id="${t.id}">Manage Boats</button>
-                    <button class="btn btn-danger btn-sm" data-action="delete" data-id="${t.id}">Delete</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-action="edit" data-id="${ui.escapeHtml(t.id)}">Edit</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-action="boats" data-id="${ui.escapeHtml(t.id)}">Manage Boats</button>
+                    <button type="button" class="btn btn-danger btn-sm" data-action="delete" data-id="${ui.escapeHtml(t.id)}">Delete</button>
                   </div>
                 </td>
             </tr>
@@ -339,43 +318,37 @@ const session = await initAdminPage({ activePage: "terminals" });
         else if (btn.dataset.action === "delete") deleteTerm(btn.dataset.id);
       };
 
-      document.getElementById("termForm").onsubmit = async (e) => {
-        e.preventDefault();
-        const id = document.getElementById("editTermId").value;
-        const name = document.getElementById("termName").value.trim();
-        const location = document.getElementById("termLocation").value.trim();
-        const lat = document.getElementById("termLat").value.trim();
-        const lng = document.getElementById("termLng").value.trim();
-        const coast_guard_personnel = document
-          .getElementById("termCoastGuard")
-          .value.trim();
-        const coordWarning = document.getElementById("coordWarning");
-        const errBox = document.getElementById("modalError");
-        errBox.textContent = "";
+      setupModalSubmit(
+        document.getElementById("termForm"),
+        async () => {
+          const id = document.getElementById("editTermId").value;
+          const name = document.getElementById("termName").value.trim();
+          const location = document.getElementById("termLocation").value.trim();
+          const lat = document.getElementById("termLat").value.trim();
+          const lng = document.getElementById("termLng").value.trim();
+          const coast_guard_personnel = document
+            .getElementById("termCoastGuard")
+            .value.trim();
+          const coordWarning = document.getElementById("coordWarning");
 
-        // Coordinates are all-or-nothing: the API ignores partial pairs, so block instead.
-        const hasLat = lat !== "";
-        const hasLng = lng !== "";
-        if (hasLat !== hasLng) {
-          coordWarning.classList.remove("hidden");
-          errBox.textContent =
-            "Enter both latitude and longitude, or leave both blank.";
-          return;
-        }
-        coordWarning.classList.add("hidden");
+          if (!name) throw new Error("Terminal name is required.");
+          if (!location) throw new Error("Location / address is required.");
+          if (!coast_guard_personnel) throw new Error("Coast Guard personnel name is required.");
 
-        try {
-          const data = {
-            name,
-            location,
-            coast_guard_personnel,
-          };
-          // Include coordinates only when both are present.
+          // Coordinates are all-or-nothing: the API ignores partial pairs, so block instead.
+          const hasLat = lat !== "";
+          const hasLng = lng !== "";
+          if (hasLat !== hasLng) {
+            coordWarning.classList.remove("hidden");
+            throw new Error("Enter both latitude and longitude, or leave both blank.");
+          }
+          coordWarning.classList.add("hidden");
+
+          const data = { name, location, coast_guard_personnel };
           if (hasLat) {
             data.lat = lat;
             data.lng = lng;
           } else if (id) {
-            // Explicitly clearing both on edit
             data.lat = null;
             data.lng = null;
           }
@@ -388,10 +361,12 @@ const session = await initAdminPage({ activePage: "terminals" });
           }
           closeModal();
           await loadTerminals();
-        } catch (err) {
-          handleApiError(err, { errorBox: errBox });
-        }
-      };
+        },
+        {
+          successToast: null,
+          errorBox: () => document.getElementById("modalError"),
+        },
+      );
 
       // --- Boat Management ---
       const boatsModal = document.getElementById("boatsModal");
@@ -404,7 +379,7 @@ const session = await initAdminPage({ activePage: "terminals" });
       async function manageBoats(termId) {
         document.getElementById("boatsTermId").value = termId;
         document.getElementById("boatsModalTitle").textContent =
-          `Manage Boats - ${allTerminals.find((t) => t.id === termId)?.name}`;
+          `Manage Boats - ${allTerminals.find((t) => t.id === termId)?.name || ""}`;
         await loadTerminalBoats(termId);
         openBoatsModal();
       }
@@ -421,42 +396,73 @@ const session = await initAdminPage({ activePage: "terminals" });
           return;
         }
 
+        const termNameById = new Map(allTerminals.map((t) => [t.id, t.name]));
+
         tbody.innerHTML = allBoats
           .map((b) => {
-            const isAssigned = assignedBoats.some((ab) => ab.id === b.id);
+            const isAssignedHere = assignedBoats.some((ab) => ab.id === b.id);
+            const otherTermName = !isAssignedHere && b.home_terminal_id
+              ? termNameById.get(b.home_terminal_id) || "Another terminal"
+              : null;
+            const isEligible = b.registration_status === "Verified" && b.boat_status === "Active";
+            const statusHtml = `<span class="badge ${b.boat_status === "Active" ? "badge-active" : "badge-suspended"}">${ui.escapeHtml(b.boat_status || "Active")}</span>` +
+              (b.registration_status !== "Verified" ? ` <span class="badge badge-pending">${ui.escapeHtml(b.registration_status || "Pending")}</span>` : "");
+            const homeHtml = isAssignedHere
+              ? '<span class="badge badge-info">This terminal</span>'
+              : (otherTermName
+                  ? `<span class="badge badge-warning">${ui.escapeHtml(otherTermName)}</span>`
+                  : '<span class="badge badge-neutral">Unassigned</span>');
+
+            let actionHtml;
+            if (isAssignedHere) {
+              actionHtml = `<button type="button" class="btn btn-danger btn-sm" data-action="unassign" data-boat-id="${ui.escapeHtml(b.id)}">Unassign</button>`;
+            } else if (!isEligible) {
+              actionHtml = `<button type="button" class="btn btn-outline btn-sm" disabled title="Only Verified and Active boats can be assigned">Unavailable</button>`;
+            } else {
+              actionHtml = `<button type="button" class="btn btn-primary btn-sm" data-action="assign" data-boat-id="${ui.escapeHtml(b.id)}">${otherTermName ? "Move Here" : "Assign"}</button>`;
+            }
+
             return `
           <tr>
             <td data-label="Boat Name">${ui.escapeHtml(b.name)}</td>
             <td data-label="Type">${ui.escapeHtml(b.boat_type)}</td>
-            <td data-label="Status"><span class="badge ${b.boat_status === "Active" ? "badge-active" : "badge-suspended"}">${ui.escapeHtml(b.boat_status)}</span></td>
-            <td data-label="Assigned">${isAssigned ? '<span class="badge badge-info">Yes</span>' : '<span class="badge badge-neutral">No</span>'}</td>
+            <td data-label="Status">${statusHtml}</td>
+            <td data-label="Home Terminal">${homeHtml}</td>
             <td class="cell-action">
-              <div class="table-actions">
-                ${
-                  isAssigned
-                    ? `<button class="btn btn-danger btn-sm" data-action="unassign" data-boat-id="${b.id}">Unassign</button>`
-                    : `<button class="btn btn-primary btn-sm" data-action="assign" data-boat-id="${b.id}">Assign</button>`
-                }
-              </div>
+              <div class="table-actions">${actionHtml}</div>
             </td>
           </tr>
         `;
           })
           .join("");
 
-        // Add click handlers for assign/unassign
         tbody.querySelectorAll("button[data-action]").forEach((btn) => {
-          btn.onclick = async (e) => {
-            const boatId = e.target.dataset.boatId;
-            const action = e.target.dataset.action;
+          btn.onclick = async () => {
+            const boatId = btn.dataset.boatId;
+            const action = btn.dataset.action;
             if (action === "assign") {
-              await assignBoatToTerminal(termId, boatId);
-            } else if (action === "unassign") {
-              await unassignBoatFromTerminal(termId, boatId);
+              const boat = allBoats.find((x) => x.id === boatId);
+              if (boat?.home_terminal_id && boat.home_terminal_id !== termId) {
+                const fromName = termNameById.get(boat.home_terminal_id) || "its current terminal";
+                const toName = termNameById.get(termId) || "this terminal";
+                const confirmed = await ui.confirm(
+                  `Move "${boat.name}" from ${fromName} to ${toName}?`,
+                );
+                if (!confirmed) return;
+              }
             }
-            // Refresh shared state first so the modal renders the new assignment.
-            await loadTerminals(); // Refresh main table
-            await loadTerminalBoats(termId);
+            const resetBtn = setupButtonLoading(btn, action === "assign" ? "Assigning..." : "Unassigning...");
+            try {
+              if (action === "assign") {
+                await assignBoatToTerminal(termId, boatId);
+              } else if (action === "unassign") {
+                await unassignBoatFromTerminal(termId, boatId);
+              }
+              await loadTerminals();
+              await loadTerminalBoats(termId);
+            } finally {
+              resetBtn();
+            }
           };
         });
       }

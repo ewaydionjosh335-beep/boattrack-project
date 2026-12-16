@@ -70,16 +70,38 @@ const PHT_TIMEZONE = "Asia/Manila";
  * Format date for display (localized string, PHT)
  */
 export function formatDisplayDate(value, options = {}) {
-  const d = value instanceof Date ? value : new Date(value);
-  return d.toLocaleDateString(undefined, { timeZone: PHT_TIMEZONE, ...options });
+  if (value === null || value === undefined || value === "") return "-";
+  const ms = ui.parsePhtMs(value);
+  if (!Number.isFinite(ms)) return "-";
+  return new Date(ms).toLocaleDateString(undefined, { timeZone: PHT_TIMEZONE, ...options });
 }
 
 /**
  * Format date/time for display (PHT)
  */
 export function formatDisplayDateTime(value, options = {}) {
-  const d = value instanceof Date ? value : new Date(value);
-  return d.toLocaleString(undefined, { timeZone: PHT_TIMEZONE, ...options });
+  if (value === null || value === undefined || value === "") return "-";
+  const ms = ui.parsePhtMs(value);
+  if (!Number.isFinite(ms)) return "-";
+  return new Date(ms).toLocaleString(undefined, { timeZone: PHT_TIMEZONE, ...options });
+}
+
+const ROLE_LABELS = {
+  administrator: "Administrator",
+  port_manager: "Port Manager",
+  receptionist: "Receptionist",
+  boat_owner: "Boat Owner",
+  boat_operator: "Boat Operator",
+  crew: "Crew",
+  passenger: "Passenger",
+};
+
+/**
+ * Human-readable role label (e.g. "port_manager" -> "Port Manager")
+ */
+export function formatRoleLabel(role) {
+  if (!role) return "Unknown";
+  return ROLE_LABELS[role] || String(role).replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
 }
 
 /**
@@ -183,12 +205,15 @@ export function formatDisplayDateTime(value, options = {}) {
  */
 
 /**
- * RFC 4180 compliant CSV escaping
- * Properly handles commas, quotes, newlines, and double quotes
+ * RFC 4180 compliant CSV escaping with formula-injection neutralization.
+ * Prefixes spreadsheet formula triggers (=, +, -, @, tab, CR) with a quote.
  */
 export function escapeCsvValue(value) {
   if (value === undefined || value === null) return "";
-  const str = String(value);
+  let str = String(value);
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = "'" + str;
+  }
   // If value contains comma, quote, or newline, wrap in quotes and escape internal quotes
   if (/[",\n\r]/.test(str)) {
     return '"' + str.replace(/"/g, '""') + '"';
@@ -234,13 +259,15 @@ export function exportToCSV(filename, rows) {
  * @returns {Object} { items: Array, totalPages: number, totalItems: number, currentPage: number }
  */
 export function paginate(items, page = 1, pageSize = 25) {
-  const totalItems = items.length;
+  const list = Array.isArray(items) ? items : [];
+  const totalItems = list.length;
   const totalPages = Math.ceil(totalItems / pageSize) || 1;
-  const currentPage = Math.max(1, Math.min(page, totalPages));
+  const parsedPage = Number.isFinite(Number(page)) ? Math.floor(Number(page)) : 1;
+  const currentPage = Math.max(1, Math.min(parsedPage, totalPages));
   const start = (currentPage - 1) * pageSize;
   const end = start + pageSize;
   return {
-    items: items.slice(start, end),
+    items: list.slice(start, end),
     totalPages,
     totalItems,
     currentPage,
@@ -249,7 +276,7 @@ export function paginate(items, page = 1, pageSize = 25) {
 }
 
 /**
- * Render pagination controls. Buttons carry data-page; wire clicks with
+ * Render pagination controls. Buttons carry numeric data-page; wire clicks with
  * initPagination() after inserting this HTML.
  * @param {Object} pagination - Result from paginate()
  * @returns {string} HTML for pagination controls
@@ -258,11 +285,10 @@ export function renderPagination(pagination) {
   const { currentPage, totalPages } = pagination;
   if (totalPages <= 1) return "";
 
-  let html =
-    '<div class="pagination">';
+  let html = '<div class="pagination">';
 
   // Previous button
-  html += `<button class="btn btn-outline btn-sm" ${currentPage === 1 ? "disabled" : ""} data-page="prev">Prev</button>`;
+  html += `<button type="button" class="btn btn-outline btn-sm" ${currentPage === 1 ? "disabled" : ""} data-nav="prev" data-page="${Math.max(1, currentPage - 1)}">Prev</button>`;
 
   // Page numbers (show max 5 pages centered on current)
   let startPage = Math.max(1, currentPage - 2);
@@ -272,13 +298,13 @@ export function renderPagination(pagination) {
   }
 
   for (let p = startPage; p <= endPage; p++) {
-    html += `<button class="btn ${p === currentPage ? "btn-primary" : "btn-outline"} btn-sm" data-page="${p}">${p}</button>`;
+    html += `<button type="button" class="btn ${p === currentPage ? "btn-primary" : "btn-outline"} btn-sm" data-page="${p}">${p}</button>`;
   }
 
   // Next button
-  html += `<button class="btn btn-outline btn-sm" ${currentPage === totalPages ? "disabled" : ""} data-page="next">Next</button>`;
+  html += `<button type="button" class="btn btn-outline btn-sm" ${currentPage === totalPages ? "disabled" : ""} data-nav="next" data-page="${Math.min(totalPages, currentPage + 1)}">Next</button>`;
 
-  html += `</div>`;
+  html += "</div>";
   return html;
 }
 
@@ -298,18 +324,19 @@ export function updatePagination(containerSelector, pagination) {
   }
 
   // Update existing buttons instead of recreating
-  const prevBtn = container.querySelector('button[data-page="prev"]');
-  const nextBtn = container.querySelector('button[data-page="next"]');
-  const pageBtns = container.querySelectorAll('button[data-page]:not([data-page="prev"]):not([data-page="next"])');
+  const prevBtn = container.querySelector('button[data-nav="prev"]');
+  const nextBtn = container.querySelector('button[data-nav="next"]');
+  const pageBtns = container.querySelectorAll("button[data-page]:not([data-nav])");
 
-  if (prevBtn) {
-    prevBtn.disabled = currentPage === 1;
-    prevBtn.dataset.page = currentPage - 1;
+  if (!prevBtn || !nextBtn) {
+    container.innerHTML = renderPagination(pagination);
+    return;
   }
-  if (nextBtn) {
-    nextBtn.disabled = currentPage === totalPages;
-    nextBtn.dataset.page = currentPage + 1;
-  }
+
+  prevBtn.disabled = currentPage === 1;
+  prevBtn.dataset.page = String(Math.max(1, currentPage - 1));
+  nextBtn.disabled = currentPage === totalPages;
+  nextBtn.dataset.page = String(Math.min(totalPages, currentPage + 1));
 
   // Update page number buttons
   let startPage = Math.max(1, currentPage - 2);
@@ -318,10 +345,8 @@ export function updatePagination(containerSelector, pagination) {
     startPage = Math.max(1, endPage - 4);
   }
 
-  // For simplicity, recreate only if page range changed significantly
-  // Otherwise update in place
   const needsRecreate = pageBtns.length !== (endPage - startPage + 1) ||
-    Array.from(pageBtns).some((btn, i) => parseInt(btn.dataset.page) !== startPage + i);
+    Array.from(pageBtns).some((btn, i) => parseInt(btn.dataset.page, 10) !== startPage + i);
 
   if (needsRecreate) {
     container.innerHTML = renderPagination(pagination);
@@ -329,7 +354,7 @@ export function updatePagination(containerSelector, pagination) {
     pageBtns.forEach((btn, i) => {
       const pageNum = startPage + i;
       btn.textContent = pageNum;
-      btn.dataset.page = pageNum;
+      btn.dataset.page = String(pageNum);
       btn.className = `btn ${pageNum === currentPage ? "btn-primary" : "btn-outline"} btn-sm`;
     });
   }
@@ -348,7 +373,9 @@ export function initPagination(containerSelector, onPageChange) {
     const btn = e.target.closest("button[data-page]");
     if (btn && !btn.disabled) {
       const page = parseInt(btn.dataset.page, 10);
-      onPageChange(page);
+      if (Number.isFinite(page) && page >= 1) {
+        onPageChange(page);
+      }
     }
   };
 }
@@ -358,7 +385,7 @@ export function initPagination(containerSelector, onPageChange) {
  * Prevents double-click on form submission
  * @param {HTMLFormElement} form - The form element
  * @param {Function} submitFn - Async function to call on submit
- * @param {Object} options - { submitBtnSelector, loadingText, successToast, errorToast }
+ * @param {Object} options - { submitBtnSelector, loadingText, successToast, errorToast, errorBox }
  */
 export function setupModalSubmit(form, submitFn, options = {}) {
   const {
@@ -366,6 +393,7 @@ export function setupModalSubmit(form, submitFn, options = {}) {
     loadingText = "Saving...",
     successToast = "Saved successfully.",
     errorToast = "Failed to save.",
+    errorBox = null,
   } = options;
 
   form.onsubmit = async (e) => {
@@ -373,17 +401,24 @@ export function setupModalSubmit(form, submitFn, options = {}) {
     const submitBtn = form.querySelector(submitBtnSelector);
     if (!submitBtn || submitBtn.disabled) return;
 
+    const resolvedErrorBox = typeof errorBox === "function" ? errorBox() : errorBox;
+    if (resolvedErrorBox) resolvedErrorBox.textContent = "";
+
     const originalText = submitBtn.textContent;
     submitBtn.disabled = true;
+    submitBtn.classList.add("is-loading");
     submitBtn.textContent = loadingText;
 
     try {
       await submitFn();
       if (successToast) ui.showToast(successToast, "success");
     } catch (err) {
-      ui.showToast(err.message || errorToast, "error");
+      const msg = err?.message || errorToast;
+      if (resolvedErrorBox) resolvedErrorBox.textContent = msg;
+      ui.showToast(msg, "error");
     } finally {
       submitBtn.disabled = false;
+      submitBtn.classList.remove("is-loading");
       submitBtn.textContent = originalText;
     }
   };
@@ -470,13 +505,22 @@ export function generateTempPassword() {
   const digits = "23456789";
   const symbols = "!@#$%^&*";
   const all = upper + lower + digits + symbols;
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  let p = Array.from(bytes, (b) => all[b % all.length]).join("");
-  if (!/[A-Z]/.test(p)) p = upper[0] + p.slice(1);
-  if (!/[a-z]/.test(p)) p = lower[0] + p.slice(1);
-  if (!/[0-9]/.test(p)) p = digits[0] + p.slice(1);
-  if (!/[!@#$%^&*]/.test(p)) p = symbols[0] + p.slice(1);
-  return p;
+  const rand = crypto.getRandomValues(new Uint8Array(32));
+  const chars = [
+    upper[rand[0] % upper.length],
+    lower[rand[1] % lower.length],
+    digits[rand[2] % digits.length],
+    symbols[rand[3] % symbols.length],
+  ];
+  for (let i = 4; i < 16; i++) {
+    chars.push(all[rand[i] % all.length]);
+  }
+  // Fisher-Yates shuffle so guaranteed character classes are not pinned to indices 0..3.
+  for (let i = chars.length - 1; i > 0; i--) {
+    const j = rand[16 + i] % (i + 1);
+    [chars[i], chars[j]] = [chars[j], chars[i]];
+  }
+  return chars.join("");
 }
 
 /**
@@ -498,24 +542,12 @@ export function setupButtonLoading(btn, loadingText = "Saving...") {
 }
 
 /**
- * Setup password toggle button
+ * Setup password toggle button (delegates to shared ui.setupPasswordToggle).
  * @param {HTMLInputElement} passwordInput - The password input element
  * @param {HTMLButtonElement} toggleBtn - The toggle button element
  */
 export function setupPasswordToggle(passwordInput, toggleBtn) {
-  const isHidden = passwordInput.type === "password";
-  toggleBtn.innerHTML = `<svg aria-hidden="true"><use href="/assets/icons.svg#i-${isHidden ? "eye" : "eye-off"}"></use></svg>`;
-  toggleBtn.setAttribute("aria-label", isHidden ? "Show password" : "Hide password");
-  toggleBtn.setAttribute("aria-pressed", isHidden ? "false" : "true");
-
-  toggleBtn.onclick = () => {
-    const show = passwordInput.type === "password";
-    passwordInput.type = show ? "text" : "password";
-    // After click, password is visible when show=true, so show "eye-off" (hide)
-    toggleBtn.innerHTML = `<svg aria-hidden="true"><use href="/assets/icons.svg#i-${show ? "eye-off" : "eye"}"></use></svg>`;
-    toggleBtn.setAttribute("aria-label", show ? "Hide password" : "Show password");
-    toggleBtn.setAttribute("aria-pressed", show ? "true" : "false");
-  };
+  return ui.setupPasswordToggle(passwordInput, toggleBtn);
 }
 
 // Modal accessibility is handled by ui.modal() - no duplicate needed here.

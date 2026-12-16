@@ -8,36 +8,6 @@
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/components.css" />
     <link rel="stylesheet" href="/css/layout.css" />
-    <style>
-      /* Page-scoped mobile fixes (boat-verification only). Desktop untouched. */
-      @media (pointer: coarse) {
-        /* 44px touch targets */
-        .modal-close {
-          width: 44px;
-          height: 44px;
-          line-height: 44px;
-          font-size: 1.5rem;
-        }
-        .btn {
-          min-height: 44px;
-          min-width: 44px;
-        }
-      }
-
-      /* Full-width modal with safe-area padding on phones */
-      @media (max-width: 600px) {
-        .modal {
-          width: 100%;
-          max-width: none;
-          margin-left: max(1rem, env(safe-area-inset-left));
-          margin-right: max(1rem, env(safe-area-inset-right));
-        }
-        .modal-body {
-          padding-left: max(1.25rem, env(safe-area-inset-left));
-          padding-right: max(1.25rem, env(safe-area-inset-right));
-        }
-      }
-    </style>
   </head>
   <body class="admin-layout admin-portal">
     <!-- SIDEBAR -->
@@ -53,8 +23,9 @@
             id="searchInput"
             class="form-control filter-input"
             placeholder="Search boat name or owner..."
+            aria-label="Search boat name or owner"
           />
-          <select id="statusFilter" class="form-control filter-input">
+          <select id="statusFilter" class="form-control filter-input" aria-label="Filter by registration status">
             <option value="">All Statuses</option>
             <option value="Pending" selected>Pending</option>
             <option value="Verified">Verified</option>
@@ -115,13 +86,18 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label">Assign Boat Operator</label>
+            <label class="form-label" for="assignOperator"
+              >Assign Boat Operator <span class="text-danger" style="font-weight: bold;">*</span></label
+            >
             <select id="assignOperator" class="form-control"></select>
+            <small class="form-hint">
+              Required for approval. Assign an active boat operator.
+            </small>
           </div>
 
           <div class="form-group">
-            <label class="form-label"
-              >Registration Type <span style="color: var(--danger); font-weight: bold;">*</span></label
+            <span class="form-label"
+              >Registration Type <span class="text-danger" style="font-weight: bold;">*</span></span
             >
             <div class="radio-group">
               <label class="radio-option"
@@ -133,13 +109,13 @@
                 Licensed</label
               >
             </div>
-            <small style="color: var(--text-muted); font-size: 0.8rem;">
+            <small class="form-hint">
               Required for approval. Select the appropriate registration type.
             </small>
           </div>
 
           <div class="form-group">
-            <label class="form-label"
+            <label class="form-label" for="verifyRemarks"
               >Remarks / Inspection Notes (Required if rejecting)</label
             >
             <textarea
@@ -154,19 +130,55 @@
           <button type="button" class="btn btn-outline" id="cancelModalBtn">
             Cancel
           </button>
-          <button class="btn btn-danger" id="rejectBtn">Reject Boat</button>
-          <button class="btn btn-primary" id="verifyBtn">
+          <button type="button" class="btn btn-danger" id="rejectBtn">Reject Boat</button>
+          <button type="button" class="btn btn-primary" id="verifyBtn">
             Verify &amp; Approve
+          </button>
+          <button type="button" class="btn btn-primary hidden" id="saveManageBtn">
+            Save Changes
           </button>
         </div>
       </div>
     </div>
 
+    <!-- SUSPEND REASON MODAL -->
+    <div id="suspendModal" class="modal-backdrop">
+      <div class="modal modal-sm">
+        <div class="modal-header">
+          <h3 id="suspendModalTitle">Suspend Boat</h3>
+          <button type="button" class="modal-close" id="closeSuspendModalBtn" aria-label="Close">&times;</button>
+        </div>
+        <form id="suspendForm">
+          <div class="modal-body">
+            <input type="hidden" id="suspendBoatId" />
+            <p class="text-sm text-muted mb-1">
+              Suspending a boat puts its scheduled trips on hold and notifies affected passengers, operator, and owner.
+            </p>
+            <div class="form-group mb-0">
+              <label class="form-label" for="suspendReasonInput"
+                >Reason for Suspension <span class="text-danger">*</span></label
+              >
+              <textarea
+                id="suspendReasonInput"
+                class="form-control"
+                rows="3"
+                required
+                placeholder="e.g., Hull maintenance, expired MARINA permit..."
+              ></textarea>
+            </div>
+            <div id="suspendModalError" class="error-text"></div>
+          </div>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-outline" id="cancelSuspendModalBtn">Cancel</button>
+            <button type="submit" class="btn btn-danger">Suspend Boat</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
     <script type="module">
       import { api } from "/js/api.js";
-      import { auth } from "/js/auth.js";
       import { ui } from "/js/ui.js";
-      import { AdminSidebar } from "/admin/_sidebar.js";
       import { initAdminPage } from "/admin/init.js";
       import { refreshSosBadge } from "/js/utils/sosBadge.js";
       import {
@@ -174,6 +186,7 @@
         updatePagination,
         initPagination,
         setupTableFilters,
+        setupModalSubmit,
         handleApiError,
         handleApiSuccess,
         setupButtonLoading,
@@ -183,19 +196,59 @@
 
       let allBoats = [];
       let allUsers = [];
+      let currentModalDocs = [];
       let currentPage = 1;
       const pageSize = 25;
+      const SAFE_DOC_DATA_URL_RE = /^data:(image\/jpeg|image\/png|image\/webp|application\/pdf);base64,([A-Za-z0-9+/=\s]+)$/i;
       const REG_STATUS_BADGE = {
         Pending: "badge-pending",
         Verified: "badge-verified",
         Rejected: "badge-rejected",
       };
 
+      function openDocumentBlob(doc) {
+        const match = SAFE_DOC_DATA_URL_RE.exec(String(doc?.data_url || ""));
+        if (!match) {
+          handleApiError(new Error("Unsupported or corrupted document format."), { toast: true });
+          return;
+        }
+        try {
+          const mime = match[1].toLowerCase();
+          const binary = atob(match[2].replace(/\s+/g, ""));
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+          const blob = new Blob([bytes], { type: mime });
+          const blobUrl = URL.createObjectURL(blob);
+          const win = window.open(blobUrl, "_blank", "noopener,noreferrer");
+          if (!win) {
+            const a = document.createElement("a");
+            a.href = blobUrl;
+            a.download = doc.file_name || "document";
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+          }
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 60000);
+        } catch (err) {
+          handleApiError(err, { fallbackMessage: "Failed to open document." });
+        }
+      }
+
       async function loadBoats() {
-        allBoats = await api.boats.list();
-        allUsers = await api.users.list();
-        renderTable();
-        await refreshSosBadge();
+        try {
+          const [boats, users] = await Promise.all([
+            api.boats.list(),
+            api.users.list(),
+          ]);
+          allBoats = boats;
+          allUsers = users;
+          renderTable();
+          await refreshSosBadge();
+        } catch (err) {
+          handleApiError(err, { fallbackMessage: "Failed to load boats." });
+          document.getElementById("boatsTableBody").innerHTML =
+            '<tr><td colspan="7" class="table-message text-danger">Failed to load boats. Please refresh.</td></tr>';
+        }
       }
 
       function renderTable() {
@@ -204,16 +257,16 @@
           statusFilter: document.getElementById("statusFilter").value,
         };
 
-        // Custom filter for owner name search
+        // Custom filter for boat or owner name search
         const filtered = allBoats.filter((b) => {
           if (filters.statusFilter && b.registration_status !== filters.statusFilter)
             return false;
           if (filters.search) {
             const search = filters.search.toLowerCase();
             const owner = allUsers.find((u) => u.id === b.owner_id);
-            const ownerName = owner ? owner.full_name.toLowerCase() : "";
+            const ownerName = (owner?.full_name || "").toLowerCase();
             if (
-              !b.name.toLowerCase().includes(search) &&
+              !(b.name || "").toLowerCase().includes(search) &&
               !ownerName.includes(search)
             )
               return false;
@@ -231,21 +284,27 @@
             .map((b) => {
               const owner = allUsers.find((u) => u.id === b.owner_id);
               const operator = allUsers.find((u) => u.id === b.operator_id);
+              const opLine = b.registration_status === "Verified"
+                ? `<br><span class="text-xs text-muted">Operator: ${operator ? ui.escapeHtml(operator.full_name) : '<span class="text-danger">Unassigned</span>'}</span>`
+                : "";
+              const opStatusBadge = b.registration_status === "Verified"
+                ? `<br><span class="badge ${b.boat_status === "Active" ? "badge-active" : "badge-suspended"} text-xs" style="margin-top:0.2rem;">${ui.escapeHtml(b.boat_status || "Active")}</span>`
+                : "";
               return `
             <tr>
               <td data-label="Boat Name">
                 <strong>${ui.escapeHtml(b.name)}</strong><br>
-                <span style="font-size: 0.8rem; color: var(--text-muted);">Owner: ${ui.escapeHtml(owner ? owner.full_name : "N/A")}</span>
+                <span class="text-xs text-muted">Owner: ${ui.escapeHtml(owner ? owner.full_name : "N/A")}</span>${opLine}
               </td>
               <td data-label="Type"><span class="badge badge-neutral">${ui.escapeHtml(b.boat_type)}</span> (${ui.escapeHtml(b.registration_type || "Unregistered")})</td>
               <td data-label="Capacity (Pax / Cargo)">${ui.escapeHtml(b.passenger_capacity)} pax / ${ui.escapeHtml(b.cargo_capacity)} kg</td>
               <td data-label="Max Load (kg)"><strong>${ui.escapeHtml(b.max_load_kg)} kg</strong></td>
-              <td data-label="Registration Status"><span class="badge ${REG_STATUS_BADGE[b.registration_status] || "badge-neutral"}">${ui.escapeHtml(b.registration_status)}</span></td>
+              <td data-label="Registration Status"><span class="badge ${REG_STATUS_BADGE[b.registration_status] || "badge-neutral"}">${ui.escapeHtml(b.registration_status)}</span>${opStatusBadge}</td>
               <td data-label="Remarks">${ui.escapeHtml(b.remarks || "None")}</td>
               <td class="cell-action">
                 <div class="table-actions">
-                  ${b.registration_status !== "Verified" ? `<button class="btn btn-primary btn-sm" data-action="verify" data-id="${b.id}">Review / Verify</button>` : ""}
-                  ${b.registration_status === "Verified" ? `<button class="btn ${b.boat_status === "Active" ? "btn-danger" : "btn-outline"} btn-sm" data-action="toggle-status" data-id="${b.id}" data-status="${b.boat_status}">${b.boat_status === "Active" ? "Suspend Boat" : "Activate Boat"}</button>` : ""}
+                  ${b.registration_status !== "Verified" ? `<button type="button" class="btn btn-primary btn-sm" data-action="verify" data-id="${ui.escapeHtml(b.id)}">Review / Verify</button>` : ""}
+                  ${b.registration_status === "Verified" ? `<button type="button" class="btn btn-outline btn-sm" data-action="manage" data-id="${ui.escapeHtml(b.id)}">Manage</button><button type="button" class="btn ${b.boat_status === "Active" ? "btn-danger" : "btn-outline"} btn-sm" data-action="toggle-status" data-id="${ui.escapeHtml(b.id)}" data-status="${ui.escapeHtml(b.boat_status)}">${b.boat_status === "Active" ? "Suspend Boat" : "Activate Boat"}</button>` : ""}
                 </div>
               </td>
             </tr>
@@ -278,42 +337,49 @@
       document.getElementById("closeModalBtn").onclick = closeModal;
       document.getElementById("cancelModalBtn").onclick = closeModal;
 
-      const openVerifyModal = async (boatId) => {
+      const verifyBtn = document.getElementById("verifyBtn");
+      const rejectBtn = document.getElementById("rejectBtn");
+      const saveManageBtn = document.getElementById("saveManageBtn");
+      let modalActionBusy = false;
+
+      const openBoatModal = async (boatId, mode = "verify") => {
         const boat = allBoats.find((b) => b.id === boatId);
         if (!boat) return;
 
+        const isManage = mode === "manage" || boat.registration_status === "Verified";
         document.getElementById("verifyBoatId").value = boat.id;
         document.getElementById("modalBoatName").textContent =
-          `Review: ${boat.name}`;
+          `${isManage ? "Manage" : "Review"}: ${boat.name}`;
+
+        verifyBtn.classList.toggle("hidden", isManage);
+        rejectBtn.classList.toggle("hidden", isManage);
+        saveManageBtn.classList.toggle("hidden", !isManage);
 
         const owner = allUsers.find((u) => u.id === boat.owner_id);
         document.getElementById("boatDetailsSummary").innerHTML = `
         <strong>Boat Type:</strong> ${ui.escapeHtml(boat.boat_type)} | <strong>Max Load:</strong> ${ui.escapeHtml(boat.max_load_kg)} kg<br>
         <strong>Passenger Capacity:</strong> ${ui.escapeHtml(boat.passenger_capacity)} | <strong>Cargo Capacity:</strong> ${ui.escapeHtml(boat.cargo_capacity)} kg<br>
-        <strong>Owner:</strong> ${ui.escapeHtml(owner ? owner.full_name : "N/A")} | <strong>Current Status:</strong> ${ui.escapeHtml(boat.registration_status)}
+        <strong>Owner:</strong> ${ui.escapeHtml(owner ? owner.full_name : "N/A")} | <strong>Registration:</strong> ${ui.escapeHtml(boat.registration_status)}${boat.registration_status === "Verified" ? ` | <strong>Operational:</strong> ${ui.escapeHtml(boat.boat_status || "Active")}` : ""}
       `;
 
-        const docs = await api.boatDocuments.listByBoat(boat.id);
+        currentModalDocs = await api.boatDocuments.listByBoat(boat.id);
         const docsContainer = document.getElementById("boatDocsList");
-        if (docs.length === 0) {
+        if (currentModalDocs.length === 0) {
           docsContainer.innerHTML =
             '<span class="text-muted">No documents uploaded.</span>';
         } else {
-          docsContainer.innerHTML = docs
+          docsContainer.innerHTML = currentModalDocs
             .map((d) => {
               const label = `<strong>${ui.escapeHtml(d.file_name)}</strong> (${ui.escapeHtml(d.doc_type)})`;
-              // Older/seeded documents have no stored file — show the name only.
-              return d.data_url
-                ? `<div>Document: <a href="${ui.escapeHtml(d.data_url)}" target="_blank" rel="noopener">${label}</a></div>`
-                : `<div>Document: ${label} <span class="text-muted">(no file stored)</span></div>`;
+              const hasSafeUrl = d.data_url && SAFE_DOC_DATA_URL_RE.test(String(d.data_url));
+              return hasSafeUrl
+                ? `<div style="display:flex; justify-content:space-between; align-items:center; gap:0.5rem; padding:0.25rem 0;"><span>Document: ${label}</span><button type="button" class="btn btn-outline btn-sm" data-action="view-doc" data-doc-id="${ui.escapeHtml(d.id)}">View</button></div>`
+                : `<div style="padding:0.25rem 0;">Document: ${label} <span class="text-muted">${d.data_url ? "(unsupported file format)" : "(no file stored)"}</span></div>`;
             })
             .join("");
         }
 
         const opSelect = document.getElementById("assignOperator");
-        // An operator may run more than one boat (the seed data does this), so do not
-        // hide operators that already operate another vessel.
-        // Operator assignment is independent of the owner's cluster.
         const operators = allUsers.filter(
           (u) => u.role === "boat_operator" && u.status === "Active",
         );
@@ -322,14 +388,12 @@
           operators
             .map(
               (o) => `
-        <option value="${o.id}" ${o.id === boat.operator_id ? "selected" : ""}>${ui.escapeHtml(o.full_name)} (${ui.escapeHtml(o.email)})${o.cluster ? " - Cluster: " + ui.escapeHtml(o.cluster) : ""}</option>
+        <option value="${ui.escapeHtml(o.id)}" ${o.id === boat.operator_id ? "selected" : ""}>${ui.escapeHtml(o.full_name)} (${ui.escapeHtml(o.email)})${o.cluster ? " - Cluster: " + ui.escapeHtml(o.cluster) : ""}</option>
       `,
             )
             .join("");
 
         document.getElementById("verifyRemarks").value = boat.remarks || "";
-        // Pre-select only when the boat already has a type; a new verification
-        // must be chosen explicitly so the "required" validation actually gates it.
         document.querySelectorAll('input[name="regType"]').forEach((r) => {
           r.checked = boat.registration_type
             ? r.value === boat.registration_type
@@ -338,22 +402,44 @@
         openModal();
       };
 
-      // Setup loading state for verify/reject buttons
-      document.getElementById("verifyBtn").onclick = async () => {
-        const btn = document.getElementById("verifyBtn");
+      document.getElementById("boatDocsList").onclick = (e) => {
+        const btn = e.target.closest('button[data-action="view-doc"]');
+        if (!btn) return;
+        const doc = currentModalDocs.find((d) => d.id === btn.dataset.docId);
+        if (doc) openDocumentBlob(doc);
+      };
+
+      function lockModalButtons(activeBtn, loadingText) {
+        modalActionBusy = true;
+        const resetActive = setupButtonLoading(activeBtn, loadingText);
+        verifyBtn.disabled = true;
+        rejectBtn.disabled = true;
+        saveManageBtn.disabled = true;
+        return () => {
+          resetActive();
+          verifyBtn.disabled = false;
+          rejectBtn.disabled = false;
+          saveManageBtn.disabled = false;
+          modalActionBusy = false;
+        };
+      }
+
+      verifyBtn.onclick = async () => {
+        if (modalActionBusy) return;
         const id = document.getElementById("verifyBoatId").value;
-        const operator_id =
-          document.getElementById("assignOperator").value || null;
-        const regTypeInput = document.querySelector(
-          'input[name="regType"]:checked',
-        );
+        const operator_id = document.getElementById("assignOperator").value || null;
+        const regTypeInput = document.querySelector('input[name="regType"]:checked');
         const remarks = document.getElementById("verifyRemarks").value.trim();
+        if (!operator_id) {
+          handleApiError(new Error("Select an active boat operator before approving."), { toast: true });
+          return;
+        }
         if (!regTypeInput) {
           handleApiError(new Error("Select a registration type (Franchised or Licensed)."), { toast: true });
           return;
         }
         const registration_type = regTypeInput.value;
-        const resetBtn = setupButtonLoading(btn, "Verifying...");
+        const unlock = lockModalButtons(verifyBtn, "Verifying...");
 
         try {
           await api.boats.verify(id, {
@@ -369,20 +455,19 @@
         } catch (err) {
           handleApiError(err);
         } finally {
-          resetBtn();
+          unlock();
         }
       };
 
-      document.getElementById("rejectBtn").onclick = async () => {
-        const btn = document.getElementById("rejectBtn");
-        const resetBtn = setupButtonLoading(btn, "Rejecting...");
+      rejectBtn.onclick = async () => {
+        if (modalActionBusy) return;
         const id = document.getElementById("verifyBoatId").value;
         const remarks = document.getElementById("verifyRemarks").value.trim();
         if (!remarks) {
           handleApiError(new Error("Please enter remarks/reason for rejecting."), { toast: true });
-          resetBtn();
           return;
         }
+        const unlock = lockModalButtons(rejectBtn, "Rejecting...");
 
         try {
           await api.boats.verify(id, {
@@ -396,18 +481,81 @@
         } catch (err) {
           handleApiError(err);
         } finally {
-          resetBtn();
+          unlock();
         }
       };
 
+      saveManageBtn.onclick = async () => {
+        if (modalActionBusy) return;
+        const id = document.getElementById("verifyBoatId").value;
+        const operator_id = document.getElementById("assignOperator").value || null;
+        const regTypeInput = document.querySelector('input[name="regType"]:checked');
+        const remarks = document.getElementById("verifyRemarks").value.trim();
+        if (!operator_id) {
+          handleApiError(new Error("Select an active boat operator."), { toast: true });
+          return;
+        }
+        if (!regTypeInput) {
+          handleApiError(new Error("Select a registration type (Franchised or Licensed)."), { toast: true });
+          return;
+        }
+        const unlock = lockModalButtons(saveManageBtn, "Saving...");
+        try {
+          await api.boats.update(id, {
+            operator_id,
+            registration_type: regTypeInput.value,
+            remarks,
+          });
+          handleApiSuccess("Boat details updated.");
+          closeModal();
+          await loadBoats();
+        } catch (err) {
+          handleApiError(err);
+        } finally {
+          unlock();
+        }
+      };
+
+      // Suspend reason modal
+      const suspendModal = document.getElementById("suspendModal");
+      const { open: openSuspendModal, close: closeSuspendModal } = ui.modal(suspendModal);
+      document.getElementById("closeSuspendModalBtn").onclick = closeSuspendModal;
+      document.getElementById("cancelSuspendModalBtn").onclick = closeSuspendModal;
+
+      setupModalSubmit(
+        document.getElementById("suspendForm"),
+        async () => {
+          const id = document.getElementById("suspendBoatId").value;
+          const reason = document.getElementById("suspendReasonInput").value.trim();
+          if (!reason) throw new Error("Please enter a reason for suspending this boat.");
+          await api.boats.updateStatus(id, "Suspended", reason);
+          closeSuspendModal();
+          await loadBoats();
+        },
+        {
+          loadingText: "Suspending...",
+          successToast: "Boat status updated to Suspended.",
+          errorBox: () => document.getElementById("suspendModalError"),
+        },
+      );
+
       const toggleBoatStatus = async (id, currentStatus) => {
-        const newStatus = currentStatus === "Active" ? "Suspended" : "Active";
+        if (currentStatus === "Active") {
+          const boat = allBoats.find((b) => b.id === id);
+          document.getElementById("suspendBoatId").value = id;
+          document.getElementById("suspendModalTitle").textContent =
+            `Suspend: ${boat ? boat.name : "Boat"}`;
+          document.getElementById("suspendReasonInput").value = "";
+          document.getElementById("suspendModalError").textContent = "";
+          openSuspendModal();
+          return;
+        }
         ui.confirm(
-          `Are you sure you want to set boat status to ${newStatus}?`,
+          "Are you sure you want to reactivate this boat?",
           async () => {
             try {
-              await api.boats.updateStatus(id, newStatus, null);
-              handleApiSuccess(`Boat status updated to ${newStatus}`);
+              await api.boats.updateStatus(id, "Active", null);
+              handleApiSuccess("Boat status updated to Active.");
               await loadBoats();
             } catch (err) {
               handleApiError(err);
@@ -419,8 +567,8 @@
       document.getElementById("boatsTableBody").onclick = (e) => {
         const btn = e.target.closest("button[data-action]");
         if (!btn) return;
-        if (btn.dataset.action === "verify")
-          openVerifyModal(btn.dataset.id);
+        if (btn.dataset.action === "verify") openBoatModal(btn.dataset.id, "verify");
+        else if (btn.dataset.action === "manage") openBoatModal(btn.dataset.id, "manage");
         else if (btn.dataset.action === "toggle-status")
           toggleBoatStatus(btn.dataset.id, btn.dataset.status);
       };

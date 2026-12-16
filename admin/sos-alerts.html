@@ -8,16 +8,6 @@
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/components.css" />
     <link rel="stylesheet" href="/css/layout.css" />
-    <style>
-      /* Page-scoped mobile fixes (sos-alerts only). Desktop untouched. */
-      @media (pointer: coarse) {
-        /* 44px touch targets (Refresh Alerts + Acknowledge buttons) */
-        .btn {
-          min-height: 44px;
-          min-width: 44px;
-        }
-      }
-    </style>
   </head>
   <body class="admin-layout admin-portal">
     <!-- SIDEBAR -->
@@ -49,7 +39,7 @@
             <thead>
               <tr>
                 <th>Vessel / Trip</th>
-                <th>Sender & Role</th>
+                <th>Sender &amp; Role</th>
                 <th>Message</th>
                 <th>Status</th>
                 <th>Time Sent</th>
@@ -71,9 +61,7 @@
 
     <script type="module">
       import { api } from "/js/api.js";
-      import { auth } from "/js/auth.js";
       import { ui } from "/js/ui.js";
-      import { AdminSidebar } from "/admin/_sidebar.js";
       import { initAdminPage } from "/admin/init.js";
       import {
         paginate,
@@ -93,24 +81,61 @@
       let allUsers = [];
       let currentPage = 1;
       const pageSize = 25;
+      let seenOpenIds = null;
 
-      async function loadAlerts() {
-        allAlerts = await api.alerts.list();
-        allBoats = await api.boats.list();
-        allUsers = await api.users.list();
-        renderTable();
-        await refreshSosBadge("sosBadge", true);
+      async function loadAlerts({ notifyNew = false, silent = false } = {}) {
+        try {
+          const [alerts, boats, users] = await Promise.all([
+            api.alerts.list(),
+            api.boats.list(),
+            api.users.list(),
+          ]);
+          allAlerts = alerts;
+          allBoats = boats;
+          allUsers = users;
+
+          const openIds = new Set(
+            allAlerts
+              .filter((a) => (a.status || "Open") === "Open")
+              .map((a) => a.id),
+          );
+          if (seenOpenIds !== null && notifyNew) {
+            const hasNewOpen = [...openIds].some((id) => !seenOpenIds.has(id));
+            if (hasNewOpen) {
+              ui.showToast("New SOS Alert received!", "error");
+            }
+          }
+          seenOpenIds = openIds;
+
+          renderTable();
+          await refreshSosBadge("sosBadge", true);
+        } catch (err) {
+          handleApiError(err, { toast: !silent, fallbackMessage: "Failed to load SOS alerts." });
+          if (!silent) {
+            document.getElementById("alertsTableBody").innerHTML =
+              '<tr><td colspan="6" class="table-message text-danger">Failed to load emergency alerts. Please refresh.</td></tr>';
+          }
+        }
       }
 
       // Unresolved alerts stay visible on every date; resolved history is
-      // bucketed by PHT day. Empty filter = all alerts.
+      // bucketed by PHT day. Empty filter = all alerts. Sorted Open-first, newest-first.
       function getVisibleAlerts() {
         const selectedDate = document.getElementById("sosDateFilter").value;
-        if (!selectedDate) return allAlerts;
-        return allAlerts.filter(
-          (a) =>
-            a.status === "Open" || ui.localDateStr(a.created_at) === selectedDate,
-        );
+        const filtered = selectedDate
+          ? allAlerts.filter(
+              (a) =>
+                (a.status || "Open") === "Open" ||
+                ui.localDateStr(a.created_at) === selectedDate,
+            )
+          : allAlerts.slice();
+
+        return filtered.sort((a, b) => {
+          const aOpen = (a.status || "Open") === "Open";
+          const bOpen = (b.status || "Open") === "Open";
+          if (aOpen !== bOpen) return aOpen ? -1 : 1;
+          return (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0);
+        });
       }
 
       function renderTable() {
@@ -131,24 +156,28 @@
                 (u) => u.id === a.sent_by_user_id,
               ) || { full_name: "Passenger/Crew" };
               const role = a.sender_role || "Passenger";
+              const status = a.status || "Open";
               const time = formatDisplayDateTime(a.created_at);
-              const isOpen = a.status === "Open";
+              const isOpen = status === "Open";
               const ackUser = allUsers.find((u) => u.id === a.acknowledged_by);
               const ackInfo =
-                a.status === "Acknowledged" && (ackUser || a.acknowledged_at)
+                status === "Acknowledged" && (ackUser || a.acknowledged_at)
                   ? `<br><small class="text-muted text-xs">by ${ui.escapeHtml(ackUser ? ackUser.full_name : "Unknown")}${a.acknowledged_at ? " · " + formatDisplayDateTime(a.acknowledged_at) : ""}</small>`
                   : "";
+              const tripLine = a.trip_id
+                ? `<br><small class="text-muted text-xs">Trip: ${ui.escapeHtml(a.trip_id)}</small>`
+                : "";
               const rowClass = isOpen ? "alert-row open" : "alert-row";
 
               return `
             <tr class="${rowClass}">
-              <td data-label="Vessel / Trip"><strong>${ui.escapeHtml(boat.name)}</strong></td>
-              <td data-label="Sender & Role"><strong>${ui.escapeHtml(sender.full_name)}</strong><br><span class="badge badge-neutral text-xs">${ui.escapeHtml(role)}</span></td>
+              <td data-label="Vessel / Trip"><strong>${ui.escapeHtml(boat.name)}</strong>${tripLine}</td>
+              <td data-label="Sender &amp; Role"><strong>${ui.escapeHtml(sender.full_name)}</strong><br><span class="badge badge-neutral text-xs">${ui.escapeHtml(role)}</span></td>
               <td data-label="Message" class="cell-stack"><span class="alert-message ${isOpen ? "open" : ""}">${ui.escapeHtml(a.message)}</span></td>
-              <td data-label="Status"><span class="badge badge-${ui.escapeHtml(a.status.toLowerCase())}">${ui.escapeHtml(a.status)}</span>${ackInfo}</td>
+              <td data-label="Status"><span class="badge badge-${ui.escapeHtml(status.toLowerCase())}">${ui.escapeHtml(status)}</span>${ackInfo}</td>
               <td data-label="Time Sent">${time}</td>
               <td class="cell-action">
-                ${isOpen ? `<button class="btn btn-primary btn-sm" data-action="acknowledge" data-id="${a.id}">Acknowledge</button>` : `<span class="text-sm text-muted">Acknowledged</span>`}
+                ${isOpen ? `<button type="button" class="btn btn-primary btn-sm" data-action="acknowledge" data-id="${ui.escapeHtml(a.id)}">Acknowledge</button>` : `<span class="text-sm text-muted">Acknowledged</span>`}
               </td>
             </tr>
           `;
@@ -173,7 +202,7 @@
             try {
               await api.alerts.acknowledge(id, session.user_id);
               handleApiSuccess("SOS alert acknowledged.");
-              await loadAlerts();
+              await loadAlerts({ notifyNew: false });
             } catch (err) {
               handleApiError(err);
               resetBtn();
@@ -187,7 +216,7 @@
         if (btn) acknowledgeAlert(btn.dataset.id, btn);
       };
 
-      document.getElementById("pollAlertsBtn").onclick = loadAlerts;
+      document.getElementById("pollAlertsBtn").onclick = () => loadAlerts({ notifyNew: true });
 
       document.getElementById("sosDateFilter").onchange = () => {
         currentPage = 1;
@@ -197,19 +226,22 @@
       // Daily view: today's alerts (PHT); open alerts always remain visible.
       document.getElementById("sosDateFilter").value = ui.localDateStr();
 
-      // Reuse BroadcastChannel across page navigations to avoid leaks
-      if (!window.__sosChannel) {
-        window.__sosChannel = new BroadcastChannel("sos-alerts");
-      }
-      const alertChannel = window.__sosChannel;
-      alertChannel.onmessage = (e) => {
-        if (e.data === "alerts-changed") {
-          loadAlerts();
-          ui.showToast("New SOS Alert received!", "error");
+      // Same-browser live notifications (diffed against seenOpenIds so acknowledging never false-alarms)
+      if (typeof BroadcastChannel !== "undefined") {
+        if (!window.__sosChannel) {
+          window.__sosChannel = new BroadcastChannel("sos-alerts");
         }
-      };
+        window.__sosChannel.onmessage = (e) => {
+          if (e.data === "alerts-changed") {
+            loadAlerts({ notifyNew: true, silent: true });
+          }
+        };
+      }
 
-      loadAlerts();
+      // Cross-device live sync via shared backend polling
+      await loadAlerts({ notifyNew: false });
+      const stopAlertsSync = ui.setupSync(() => loadAlerts({ notifyNew: true, silent: true }), 5000);
+      window.addEventListener("pagehide", stopAlertsSync, { once: true });
     </script>
   </body>
 </html>

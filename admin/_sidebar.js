@@ -23,8 +23,7 @@ const SIDEBAR_HTML = `
     <a href="/admin/terminals.html" data-page="terminals">${icon("terminals")} Terminals</a>
     <a href="/admin/manifests.html" data-page="manifests">${icon("manifests")} Manifests</a>
     <a href="/admin/bookings.html" data-page="bookings">${icon("bookings")} Bookings</a>
-    <a href="/admin/sos-alerts.html" data-page="sos-alerts" aria-label="SOS Alerts">${icon("sos")} SOS Alerts <span class="badge badge-pending" id="sosBadge" aria-hidden="true">0</span></a>
-    <a href="/admin/dev-tools.html" data-page="dev-tools">${icon("dev-tools")} Dev Tools</a>
+    <a href="/admin/sos-alerts.html" data-page="sos-alerts" aria-label="SOS Alerts">${icon("sos")} SOS Alerts <span class="badge badge-pending" id="sosBadge" aria-hidden="true" style="display:none">0</span></a>
     <button type="button" class="sidebar-logout" id="logoutBtn">${icon("logout")} Logout</button>
   </nav>
 </aside>`;

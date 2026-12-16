@@ -8,16 +8,6 @@
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/components.css" />
     <link rel="stylesheet" href="/css/layout.css" />
-    <style>
-      /* Page-scoped mobile fixes (bookings only). Desktop untouched. */
-      @media (pointer: coarse) {
-        /* 44px touch targets (Export CSV button) */
-        .btn {
-          min-height: 44px;
-          min-width: 44px;
-        }
-      }
-    </style>
   </head>
   <body class="admin-layout admin-portal">
     <!-- SIDEBAR -->
@@ -40,8 +30,9 @@
               id="searchInput"
               class="form-control"
               placeholder="Search passenger..."
+              aria-label="Search passenger or booking ID"
             />
-            <select id="typeFilter" class="form-control">
+            <select id="typeFilter" class="form-control" aria-label="Filter by booking type">
               <option value="">All Types</option>
               <option value="Passenger">Passenger</option>
               <option value="Cargo">Cargo</option>
@@ -62,7 +53,7 @@
                 <th>Pax Count / Cargo Wt</th>
                 <th>E-Ticket / Ref</th>
                 <th>Status</th>
-                <th>Created At</th>
+                <th>Approved / Created</th>
               </tr>
             </thead>
             <tbody id="bookingsTableBody">
@@ -80,9 +71,7 @@
 
     <script type="module">
       import { api } from "/js/api.js";
-      import { auth } from "/js/auth.js";
       import { ui } from "/js/ui.js";
-      import { AdminSidebar } from "/admin/_sidebar.js";
       import { initAdminPage } from "/admin/init.js";
       import {
         exportToCSV,
@@ -90,7 +79,6 @@
         paginate,
         updatePagination,
         initPagination,
-        createTableFilter,
         filterTable,
         setupTableFilters,
         handleApiError,
@@ -99,7 +87,7 @@
       } from "/admin/common.js";
       import { refreshSosBadge } from "/js/utils/sosBadge.js";
 
-      const session = await initAdminPage({ activePage: "bookings" });
+      await initAdminPage({ activePage: "bookings" });
 
       // Daily view: approved bookings default to today's PHT date; older days
       // stay reachable through the date filter (clearing it shows all days).
@@ -110,13 +98,32 @@
       let allEtickets = [];
       let allPayments = [];
 
+      const PAY_STATUS_BADGE = {
+        Paid: "badge-active",
+        Pending: "badge-pending",
+        Failed: "badge-failed",
+        Refunded: "badge-refunded",
+      };
+
       async function loadData() {
-        allBookings = await api.bookings.list();
-        allPassengers = await api.passengers.list();
-        allEtickets = await api.etickets.list();
-        allPayments = await api.payments.list();
-        renderTable();
-        await refreshSosBadge();
+        try {
+          const [bookings, passengers, etickets, payments] = await Promise.all([
+            api.bookings.list(),
+            api.passengers.list(),
+            api.etickets.list(),
+            api.payments.list(),
+          ]);
+          allBookings = bookings;
+          allPassengers = passengers;
+          allEtickets = etickets;
+          allPayments = payments;
+          renderTable();
+          await refreshSosBadge();
+        } catch (err) {
+          handleApiError(err, { fallbackMessage: "Failed to load bookings." });
+          document.getElementById("bookingsTableBody").innerHTML =
+            '<tr><td colspan="6" class="table-message text-danger">Failed to load bookings. Please refresh.</td></tr>';
+        }
       }
 
       // Compare against the PHT operational date shown in the table.
@@ -125,22 +132,14 @@
       let currentPage = 1;
       const pageSize = 25;
 
-      // Create standardized filter function
-      const bookingFilter = createTableFilter({
-        searchFields: [], // Custom search logic needed (searches passenger name + booking ID)
-        exactFilters: [
-          { field: "booking_type", value: "typeFilter" },
-        ],
-      });
-
       function getFilteredBookings() {
         const search = document
           .getElementById("searchInput")
-          .value.toLowerCase();
+          .value.trim()
+          .toLowerCase();
         const typeFilter = document.getElementById("typeFilter").value;
         const dateFilter = document.getElementById("dateFilter").value;
 
-        // First apply standard filters
         const filters = { search: "", typeFilter };
         let filtered = filterTable(allBookings, filters, (item, f) => {
           if (!api.bookings.isApproved(item)) return false;
@@ -152,16 +151,13 @@
           return true;
         });
 
-        // Then apply custom search (passenger name + booking ID)
+        // Apply custom search (passenger name + booking ID) safely
         if (search) {
           filtered = filtered.filter((b) => {
-            const psg = allPassengers.find((p) => p.id === b.passenger_id) || {
-              full_name: "",
-            };
-            return (
-              psg.full_name.toLowerCase().includes(search) ||
-              b.id.toLowerCase().includes(search)
-            );
+            const psg = allPassengers.find((p) => p.id === b.passenger_id);
+            const name = String(psg?.full_name || "").toLowerCase();
+            const id = String(b.id || "").toLowerCase();
+            return name.includes(search) || id.includes(search);
           });
         }
 
@@ -198,13 +194,17 @@
                 ticket_no: "None",
                 gcash_ref: "N/A",
               };
-              // Prefer the highest-priority payment; a later failed retry must not hide it.
               const pay = getPaymentStatus(b.id);
               const payStatus = pay ? pay.status : "Pending";
               const gcashRef =
                 pay && pay.reference_no
                   ? pay.reference_no
                   : etk.gcash_ref || "N/A";
+              const bookingStatus = b.status || "Approved";
+              const primaryDate = formatDisplayDate(b.reviewed_at || b.created_at);
+              const filedDate = b.reviewed_at && b.created_at && toDateKey(b.reviewed_at) !== toDateKey(b.created_at)
+                ? `<br><small class="text-muted text-xs">Filed ${formatDisplayDate(b.created_at)}</small>`
+                : "";
 
               return `
             <tr>
@@ -219,11 +219,11 @@
               </td>
               <td data-label="Status">
                 <div class="badge-group">
-                  <span class="badge badge-active">Approved</span>
-                  <span class="badge ${payStatus === "Paid" ? "badge-active" : "badge-pending"}">Pay: ${ui.escapeHtml(payStatus)}</span>
+                  <span class="badge badge-active">${ui.escapeHtml(bookingStatus)}</span>
+                  <span class="badge ${PAY_STATUS_BADGE[payStatus] || "badge-pending"}">Pay: ${ui.escapeHtml(payStatus)}</span>
                 </div>
               </td>
-              <td data-label="Created At">${formatDisplayDate(b.created_at)}</td>
+              <td data-label="Approved / Created">${primaryDate}${filedDate}</td>
             </tr>
           `;
             })
@@ -239,7 +239,6 @@
         renderTable();
       });
 
-      // Use standardized filter event setup (with custom renderTable)
       setupTableFilters({
         searchInput: document.getElementById("searchInput"),
         filterSelects: [
@@ -266,7 +265,6 @@
           const rows = approved.map((b) => {
             const psg = allPassengers.find((p) => p.id === b.passenger_id) || {};
             const etk = allEtickets.find((e) => e.booking_id === b.id) || {};
-            // Match the table: use the same highest-priority payment record.
             const pay = getPaymentStatus(b.id);
             return {
               booking_id: b.id,
@@ -277,6 +275,8 @@
               ticket_no: etk.ticket_no || "",
               gcash_ref: (pay && pay.reference_no) || etk.gcash_ref || "",
               status: b.status,
+              payment_status: pay ? pay.status : "Pending",
+              reviewed_at: b.reviewed_at || "",
               created_at: b.created_at,
             };
           });

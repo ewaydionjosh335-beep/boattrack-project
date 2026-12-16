@@ -8,36 +8,6 @@
     <link rel="stylesheet" href="/css/base.css" />
     <link rel="stylesheet" href="/css/components.css" />
     <link rel="stylesheet" href="/css/layout.css" />
-    <style>
-      /* Page-scoped mobile fixes (accounts only). Desktop untouched. */
-      @media (pointer: coarse) {
-        /* 44px touch targets */
-        .modal-close {
-          width: 44px;
-          height: 44px;
-          line-height: 44px;
-          font-size: 1.5rem;
-        }
-        .btn {
-          min-height: 44px;
-          min-width: 44px;
-        }
-      }
-
-      /* Full-width modal with safe-area padding on phones */
-      @media (max-width: 600px) {
-        .modal {
-          width: 100%;
-          max-width: none;
-          margin-left: max(1rem, env(safe-area-inset-left));
-          margin-right: max(1rem, env(safe-area-inset-right));
-        }
-        .modal-body {
-          padding-left: max(1.25rem, env(safe-area-inset-left));
-          padding-right: max(1.25rem, env(safe-area-inset-right));
-        }
-      }
-    </style>
   </head>
   <body class="admin-layout admin-portal">
     <!-- SIDEBAR -->
@@ -60,8 +30,9 @@
               id="searchInput"
               class="form-control"
               placeholder="Search name or email..."
+              aria-label="Search accounts by name, email, or username"
             />
-            <select id="roleFilter" class="form-control">
+            <select id="roleFilter" class="form-control" aria-label="Filter by role">
               <option value="">All Roles</option>
               <option value="administrator">Administrator</option>
               <option value="port_manager">Port Manager</option>
@@ -71,7 +42,7 @@
               <option value="crew">Crew</option>
               <option value="passenger">Passenger</option>
             </select>
-            <select id="statusFilter" class="form-control">
+            <select id="statusFilter" class="form-control" aria-label="Filter by status">
               <option value="">All Statuses</option>
               <option value="Active">Active</option>
               <option value="Suspended">Suspended</option>
@@ -117,11 +88,11 @@
           <div class="modal-body">
             <input type="hidden" id="editUserId" />
             <div class="form-group">
-              <label class="form-label">Full Name</label>
+              <label class="form-label" for="modalName">Full Name</label>
               <input type="text" id="modalName" class="form-control" required />
             </div>
             <div class="form-group">
-              <label class="form-label">Email</label>
+              <label class="form-label" for="modalEmail">Email</label>
               <input
                 type="email"
                 id="modalEmail"
@@ -130,7 +101,7 @@
               />
             </div>
             <div class="form-group">
-              <label class="form-label">Username</label>
+              <label class="form-label" for="modalUsername">Username</label>
               <input
                 type="text"
                 id="modalUsername"
@@ -139,11 +110,11 @@
               />
             </div>
             <div class="form-group">
-              <label class="form-label">Cluster</label>
+              <label class="form-label" for="modalCluster">Cluster</label>
               <input type="text" id="modalCluster" class="form-control" />
             </div>
             <div class="form-group">
-              <label class="form-label">Role</label>
+              <label class="form-label" for="modalRole">Role</label>
               <select id="modalRole" class="form-control">
                 <option value="port_manager">Port Manager</option>
                 <option value="receptionist">Receptionist</option>
@@ -155,13 +126,13 @@
               </select>
             </div>
             <div class="form-group" id="crewBoatGroup" style="display: none;">
-              <label class="form-label">Assigned Vessel <span style="color: var(--danger);">*</span></label>
+              <label class="form-label" for="modalCrewBoat">Assigned Vessel <span class="text-danger">*</span></label>
               <select id="modalCrewBoat" class="form-control" disabled>
                 <option value="">-- Select a vessel --</option>
               </select>
             </div>
             <div class="form-group">
-              <label class="form-label">Password / Temp Password</label>
+              <label class="form-label" for="modalPassword">Password / Temp Password</label>
               <div class="password-field">
                 <input
                   type="password"
@@ -212,9 +183,7 @@
 
     <script type="module">
       import { api } from "/js/api.js";
-      import { auth, hashPassword } from "/js/auth.js";
       import { ui } from "/js/ui.js";
-      import { AdminSidebar } from "/admin/_sidebar.js";
       import { initAdminPage } from "/admin/init.js";
       import { refreshSosBadge } from "/js/utils/sosBadge.js";
       import {
@@ -229,9 +198,10 @@
         handleApiError,
         handleApiSuccess,
         formatDisplayDate,
+        formatRoleLabel,
       } from "/admin/common.js";
 
-const session = await initAdminPage({ activePage: "accounts" });
+      const session = await initAdminPage({ activePage: "accounts" });
 
       let allUsers = [];
       let activeAdminCount = 0;
@@ -252,13 +222,19 @@ const session = await initAdminPage({ activePage: "accounts" });
       });
 
       async function loadAccounts() {
-        allUsers = await api.users.list();
-        // Count from the full user list, never from the filtered table view.
-        activeAdminCount = allUsers.filter(
-          (u) => u.role === "administrator" && u.status === "Active",
-        ).length;
-        renderTable();
-        await refreshSosBadge();
+        try {
+          allUsers = await api.users.list();
+          // Count from the full user list, never from the filtered table view.
+          activeAdminCount = allUsers.filter(
+            (u) => u.role === "administrator" && u.status === "Active",
+          ).length;
+          renderTable();
+          await refreshSosBadge();
+        } catch (err) {
+          handleApiError(err, { fallbackMessage: "Failed to load accounts." });
+          document.getElementById("accountsTableBody").innerHTML =
+            '<tr><td colspan="8" class="table-message text-danger">Failed to load accounts. Please refresh.</td></tr>';
+        }
       }
 
       function renderTable() {
@@ -276,30 +252,30 @@ const session = await initAdminPage({ activePage: "accounts" });
             '<tr><td colspan="8" class="table-message">No accounts found.</td></tr>';
         } else {
           tbody.innerHTML = pagination.items
-            .map(
-              (u) => {
-                const isLastAdmin = u.role === 'administrator' && u.status === 'Active' && activeAdminCount <= 1;
-                const canDelete = u.id !== session.user_id && !isLastAdmin;
-                return `
+            .map((u) => {
+              const isSelf = u.id === session.user_id;
+              const isLastAdmin = u.role === "administrator" && u.status === "Active" && activeAdminCount <= 1;
+              const canDelete = !isSelf && !isLastAdmin;
+              const canToggleStatus = !isSelf && !(isLastAdmin && u.status === "Active");
+              return `
             <tr>
               <td data-label="Full Name"><strong>${ui.escapeHtml(u.full_name)}</strong></td>
               <td data-label="Username">${ui.escapeHtml(u.username)}</td>
               <td data-label="Email">${ui.escapeHtml(u.email)}</td>
-              <td data-label="Role"><span class="badge badge-neutral">${ui.escapeHtml(u.role)}</span></td>
+              <td data-label="Role"><span class="badge badge-neutral">${ui.escapeHtml(formatRoleLabel(u.role))}</span></td>
               <td data-label="Cluster">${ui.escapeHtml(u.cluster || "-")}</td>
               <td data-label="Status"><span class="badge ${STATUS_BADGE[u.status] || "badge-pending"}">${ui.escapeHtml(u.status)}</span></td>
               <td data-label="Created At">${formatDisplayDate(u.created_at)}</td>
               <td class="cell-action">
                 <div class="table-actions">
-                  <button class="btn btn-outline btn-sm" data-action="edit" data-id="${u.id}">Edit</button>
-                  <button class="btn btn-outline btn-sm" data-action="toggle" data-id="${u.id}" data-status="${ui.escapeHtml(u.status)}">${u.status === "Active" ? "Suspend" : "Activate"}</button>
-                  ${canDelete ? `<button class="btn btn-danger btn-sm" data-action="delete" data-id="${u.id}">Delete</button>` : (isLastAdmin ? `<span class="badge badge-protected">Protected (Last Admin)</span>` : "")}
+                  <button type="button" class="btn btn-outline btn-sm" data-action="edit" data-id="${ui.escapeHtml(u.id)}">Edit</button>
+                  ${canToggleStatus ? `<button type="button" class="btn btn-outline btn-sm" data-action="toggle" data-id="${ui.escapeHtml(u.id)}" data-status="${ui.escapeHtml(u.status)}">${u.status === "Active" ? "Suspend" : "Activate"}</button>` : ""}
+                  ${canDelete ? `<button type="button" class="btn btn-danger btn-sm" data-action="delete" data-id="${ui.escapeHtml(u.id)}">Delete</button>` : (isLastAdmin ? `<span class="badge badge-protected">Protected (Last Admin)</span>` : (isSelf ? `<span class="badge badge-info">Current Account</span>` : ""))}
                 </div>
               </td>
             </tr>
           `;
-              }
-            )
+            })
             .join("");
         }
 
@@ -330,6 +306,7 @@ const session = await initAdminPage({ activePage: "accounts" });
       const passInputEl = document.getElementById("modalPassword");
       const passValEl = document.getElementById("passwordValidation");
       const passwordHintEl = document.getElementById("passwordHint");
+      const modalRoleEl = document.getElementById("modalRole");
 
       // Single source of truth for the password policy used by the live hint
       // and the submit handler, so they can never disagree.
@@ -351,7 +328,8 @@ const session = await initAdminPage({ activePage: "accounts" });
         document.getElementById("modalEmail").value = "";
         document.getElementById("modalUsername").value = "";
         document.getElementById("modalCluster").value = "";
-        document.getElementById("modalRole").value = "port_manager";
+        modalRoleEl.value = "port_manager";
+        modalRoleEl.disabled = false;
         updateCrewBoatVisibility();
         await loadBoatsForCrew();
         passInputEl.value = "";
@@ -373,31 +351,43 @@ const session = await initAdminPage({ activePage: "accounts" });
         passValEl.classList.toggle("hidden", !val);
         if (!val) return;
         const issue = passwordIssue(val);
-        passValEl.textContent = issue;
+        passValEl.textContent = issue || "Password meets requirements.";
         passValEl.classList.toggle("ok", !issue);
         passValEl.classList.toggle("error", !!issue);
       }
       passInputEl.addEventListener("input", validatePasswordUI);
 
-      // Crew role requires an assigned vessel. Show/hide boat selector and populate it.
+      // Crew role requires an assigned Verified+Active vessel.
       const crewBoatGroup = document.getElementById("crewBoatGroup");
       const crewBoatSelect = document.getElementById("modalCrewBoat");
       let allBoats = [];
 
-      async function loadBoatsForCrew() {
+      async function loadBoatsForCrew(currentBoatId = null) {
         allBoats = await api.boats.list();
-        crewBoatSelect.innerHTML = '<option value="">-- Select a vessel --</option>' +
-          allBoats.map(b => `<option value="${b.id}">${ui.escapeHtml(b.name)}</option>`).join('');
+        const eligible = allBoats.filter(
+          (b) => b.registration_status === "Verified" && b.boat_status === "Active",
+        );
+        let optionsHtml = '<option value="">-- Select a vessel --</option>' +
+          eligible.map((b) => `<option value="${ui.escapeHtml(b.id)}">${ui.escapeHtml(b.name)}</option>`).join("");
+        // If editing an existing crew account whose vessel was later suspended/unverified,
+        // keep it selectable with a warning label instead of silently clearing it.
+        if (currentBoatId && !eligible.some((b) => b.id === currentBoatId)) {
+          const cur = allBoats.find((b) => b.id === currentBoatId);
+          if (cur) {
+            optionsHtml += `<option value="${ui.escapeHtml(cur.id)}">${ui.escapeHtml(cur.name)} (${ui.escapeHtml(cur.registration_status)} / ${ui.escapeHtml(cur.boat_status)})</option>`;
+          }
+        }
+        crewBoatSelect.innerHTML = optionsHtml;
       }
 
       function updateCrewBoatVisibility() {
-        const role = document.getElementById("modalRole").value;
+        const role = modalRoleEl.value;
         crewBoatGroup.style.display = role === "crew" ? "block" : "none";
         crewBoatSelect.disabled = role !== "crew";
         if (role !== "crew") crewBoatSelect.value = "";
       }
 
-      document.getElementById("modalRole").addEventListener("change", updateCrewBoatVisibility);
+      modalRoleEl.addEventListener("change", updateCrewBoatVisibility);
 
       document.getElementById("closeModalBtn").onclick = closeModal;
       document.getElementById("cancelModalBtn").onclick = closeModal;
@@ -411,13 +401,17 @@ const session = await initAdminPage({ activePage: "accounts" });
         document.getElementById("modalEmail").value = user.email;
         document.getElementById("modalUsername").value = user.username;
         document.getElementById("modalCluster").value = user.cluster || "";
-        document.getElementById("modalRole").value = user.role;
+        modalRoleEl.value = user.role;
+        // Block self-demotion from administrator to prevent accidental lockout.
+        modalRoleEl.disabled = user.id === session.user_id && user.role === "administrator";
         updateCrewBoatVisibility();
-        await loadBoatsForCrew();
+        let currentBoatId = null;
         if (user.role === "crew") {
-          const member = (await api.crewMembers.list()).find(m => m.user_id === user.id);
-          if (member) crewBoatSelect.value = member.boat_id || "";
+          const member = await api.crewMembers.getByUser(user.id);
+          if (member) currentBoatId = member.boat_id || null;
         }
+        await loadBoatsForCrew(currentBoatId);
+        if (currentBoatId) crewBoatSelect.value = currentBoatId;
         passInputEl.value = "";
         passInputEl.placeholder = passInputEl.dataset.placeholderEdit;
         passInputEl.type = "password";
@@ -489,21 +483,24 @@ const session = await initAdminPage({ activePage: "accounts" });
         else if (btn.dataset.action === "delete") deleteUser(btn.dataset.id);
       };
 
-      // Setup modal submit with loading state
+      // Setup modal submit with loading state + wired #modalError box
       setupModalSubmit(
         document.getElementById("accountForm"),
         async () => {
           const id = document.getElementById("editUserId").value;
           const full_name = document.getElementById("modalName").value.trim();
           const email = document.getElementById("modalEmail").value.trim();
-          const username = document
-            .getElementById("modalUsername")
-            .value.trim();
+          const username = document.getElementById("modalUsername").value.trim();
           const cluster = document.getElementById("modalCluster").value.trim();
-          const role = document.getElementById("modalRole").value;
-          const boatId = document.getElementById("modalCrewBoat").value;
-          const errBox = document.getElementById("modalError");
-          errBox.textContent = "";
+          const role = modalRoleEl.value;
+          const boatId = crewBoatSelect.value;
+
+          if (!full_name) throw new Error("Full name is required.");
+          if (!email) throw new Error("Email is required.");
+          if (!username) throw new Error("Username is required.");
+          if (id && id === session.user_id && role !== "administrator") {
+            throw new Error("You cannot change your own role away from Administrator.");
+          }
 
           // Crew role requires an assigned vessel
           if (role === "crew" && !boatId) {
@@ -520,26 +517,36 @@ const session = await initAdminPage({ activePage: "accounts" });
           if (id) {
             const updateData = { full_name, email, username, role, cluster };
             if (rawPass) {
-              updateData.password_hash = await hashPassword(rawPass);
+              updateData.password_hash = rawPass;
               updateData.must_change_password = true;
             }
-            // Get the old role before updating to handle crew_members cleanup
-            const oldUser = (await api.users.list()).find(u => u.id === id);
+            const oldUser = (await api.users.list()).find((u) => u.id === id);
             const oldRole = oldUser?.role;
             await api.users.update(id, updateData);
-            // Handle crew_members record based on role changes
-            const members = await api.crewMembers.list();
-            const member = members.find(m => m.user_id === id);
+
+            // Handle crew_members & orphaned attendance cleanup on role changes
+            const members = (await api.crewMembers.list()).filter((m) => m.user_id === id);
             if (role === "crew") {
-              if (member) {
-                await api.crewMembers.update(member.id, { boat_id: boatId });
+              const preferred = members.find((m) => m.boat_id) || members[0];
+              if (preferred) {
+                await api.crewMembers.update(preferred.id, { boat_id: boatId, full_name });
+                for (const extra of members) {
+                  if (extra.id !== preferred.id) await api.crewMembers.delete(extra.id);
+                }
               } else {
-                // Create crew_members record if missing
                 await api.crewMembers.create({ user_id: id, boat_id: boatId, full_name, role: "Crew", status: "Active" });
               }
-            } else if (oldRole === "crew" && member) {
-              // Role changed away from crew: remove the crew_members record
-              await api.crewMembers.delete(member.id);
+            } else if (oldRole === "crew" && members.length > 0) {
+              const allAttendance = await api.crewAttendance.list();
+              const removedIds = new Set(members.map((m) => m.id));
+              for (const att of allAttendance) {
+                if (removedIds.has(att.crew_member_id)) {
+                  await api.crewAttendance.delete(att.id);
+                }
+              }
+              for (const m of members) {
+                await api.crewMembers.delete(m.id);
+              }
             }
             handleApiSuccess(
               rawPass
@@ -547,10 +554,7 @@ const session = await initAdminPage({ activePage: "accounts" });
                 : "Account updated successfully.",
             );
           } else {
-            const password_hash = await hashPassword(rawPass);
-            // users.create auto-provisions the crew_members row; pass the vessel
-            // so that row carries the assignment (a second insert here created a
-            // duplicate vessel-less row that shadowed the real one).
+            // api.users.create hashes password_hash with salted PBKDF2 and provisions crew_members.
             await api.users.create({
               full_name,
               email,
@@ -558,7 +562,7 @@ const session = await initAdminPage({ activePage: "accounts" });
               role,
               cluster,
               boat_id: role === "crew" ? boatId : null,
-              password_hash,
+              password_hash: rawPass,
               status: "Active",
               must_change_password: true,
             });
@@ -570,6 +574,7 @@ const session = await initAdminPage({ activePage: "accounts" });
         {
           submitBtnSelector: '#accountForm button[type="submit"]',
           successToast: null,
+          errorBox: () => document.getElementById("modalError"),
         },
       );
 
