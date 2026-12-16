@@ -271,3 +271,57 @@ test('Feature 3: mobile <= 640px renders stacked cards with labels and zero hori
 
   await context.close();
 });
+
+test('ETA Fix (Part 1 & 2): computes realistic route ETA when eta === departure_time and shows Live GPS ETA with 2+ points', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  const page = await context.newPage();
+
+  await page.route('**/api/state', (route) => route.abort());
+  await page.route('**/api/public/schedules', (route) => {
+    const now = Date.now();
+    const depIso = toManilaNaiveIso(now + 10 * 60000);
+    const payload = buildPublicPayload([
+      {
+        // Simulates existing DB trip where eta was saved equal to departure_time (no GPS logs)
+        id: 't_same_eta',
+        boat_id: 'b1',
+        route_id: 'r1',
+        departure_time: depIso,
+        eta: depIso,
+        trip_status: 'Scheduled',
+        departing_announced: false
+      },
+      {
+        // Departing boat with 2 recent moving GPS logs -> must compute Live GPS ETA + show Live badge
+        id: 't_live_gps',
+        boat_id: 'b2',
+        route_id: 'r2',
+        departure_time: toManilaNaiveIso(now - 5 * 60000),
+        eta: toManilaNaiveIso(now - 5 * 60000),
+        trip_status: 'Scheduled',
+        departing_announced: true,
+        departing_announced_at: new Date(now - 2 * 60000).toISOString()
+      }
+    ]);
+    payload.gps_logs = [
+      { boat_id: 'b2', lat: 14.4550, lng: 121.1950, recorded_at: new Date(now - 2 * 60000).toISOString() },
+      { boat_id: 'b2', lat: 14.4480, lng: 121.2020, recorded_at: new Date(now - 10 * 1000).toISOString() }
+    ];
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(payload) });
+  });
+
+  await page.goto(`${BASE}/index.html`);
+
+  // Part 1: M/B Sto. Niño Express ETA must NOT equal its Departure Time
+  const row1 = page.locator('tr', { hasText: 'M/B Sto. Niño Express' });
+  const depText1 = await row1.locator('td[data-label="Time"]').innerText();
+  const etaText1 = await row1.locator('td[data-label="ETA"]').innerText();
+  expect(etaText1).not.toBe(depText1);
+
+  // Part 2: M/B Laguna Star has 2 moving GPS points -> shows Live badge next to ETA
+  const row2 = page.locator('tr', { hasText: 'M/B Laguna Star' });
+  await expect(row2.locator('td[data-label="ETA"] .badge')).toHaveText('Live');
+
+  await context.close();
+});
+

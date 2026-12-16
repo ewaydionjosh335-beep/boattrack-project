@@ -653,8 +653,29 @@
         const { status, diffMs, crewAnnounced } = computeTripStatus(trip, nowMs);
 
         const liveEta = (status === 'Departed' || status === 'Departing') ? liveEtaByTripId.get(trip.id) : null;
-        const etaTime = liveEta || formatManilaTime(trip.eta);
-        const etaLive = Boolean(liveEta);
+        let etaTime;
+        let etaLive = false;
+        if (liveEta) {
+          etaTime = liveEta;
+          etaLive = true;
+        } else {
+          const routeMins = etaService.estimateRouteMinutes(origin, dest);
+          const depMs = parseManilaMs(trip.departure_time);
+          const storedEtaMs = parseManilaMs(trip.eta);
+          const announcedMs = trip.departing_announced_at ? Date.parse(trip.departing_announced_at) : NaN;
+
+          if (status === 'Departing' && Number.isFinite(announcedMs)) {
+            // Anchor arrival estimate to when the crew clicked "Departing Now" until GPS speed kicks in.
+            etaTime = formatManilaTime(new Date(announcedMs + routeMins * 60000));
+          } else if (Number.isFinite(storedEtaMs) && (!Number.isFinite(depMs) || storedEtaMs > depMs)) {
+            etaTime = formatManilaTime(trip.eta);
+          } else if (Number.isFinite(depMs)) {
+            // Existing trips saved without an ETA (eta === departure_time) fall back to route distance ETA.
+            etaTime = formatManilaTime(new Date(depMs + routeMins * 60000));
+          } else {
+            etaTime = '—';
+          }
+        }
 
         if (crewAnnounced && status === 'Departing') {
           const withinCountdown = diffMs !== null && diffMs > 0 && diffMs <= DEPARTING_MINS * 60 * 1000;

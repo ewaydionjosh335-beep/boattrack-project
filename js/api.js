@@ -1629,6 +1629,39 @@ export const api = {
       throw new Error(`Fast Craft "${boat.name}" cannot be assigned to a Cargo-only route.`);
     }
 },
+  // Compute a realistic scheduled arrival timestamp (Asia/Manila naive ISO) from
+  // route terminal coordinates (~15 km/h bangka cruising speed + 5 min buffer).
+  _estimateRouteEta(departureTime, routeId) {
+    if (!departureTime) return departureTime;
+    const raw = String(departureTime).trim();
+    const depMs = Date.parse(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw) ? `${raw}+08:00` : raw);
+    if (!Number.isFinite(depMs)) return departureTime;
+
+    let mins = 45;
+    const route = (api._get('routes') || []).find(r => r.id === routeId);
+    if (route) {
+      const terminals = api._get('terminals') || [];
+      const origin = terminals.find(t => t.id === route.origin_terminal_id);
+      const dest = terminals.find(t => t.id === route.destination_terminal_id);
+      if (origin && dest) {
+        const lat1 = Number(origin.lat), lng1 = Number(origin.lng);
+        const lat2 = Number(dest.lat), lng2 = Number(dest.lng);
+        if ([lat1, lng1, lat2, lng2].every(Number.isFinite)) {
+          const R = 6371;
+          const dLat = (lat2 - lat1) * Math.PI / 180;
+          const dLng = (lng2 - lng1) * Math.PI / 180;
+          const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.sin(dLng / 2) ** 2;
+          const km = R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+          if (km > 0.1) mins = Math.max(15, Math.round((km / 15) * 60 + 5));
+        }
+      }
+    }
+
+    const pht = new Date(depMs + mins * 60000 + 8 * 60 * 60 * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pht.getUTCFullYear()}-${pad(pht.getUTCMonth() + 1)}-${pad(pht.getUTCDate())}T${pad(pht.getUTCHours())}:${pad(pht.getUTCMinutes())}:${pad(pht.getUTCSeconds())}`;
+  },
+
   // --- Trips ---
   trips: {
     async list() {
@@ -1648,13 +1681,16 @@ export const api = {
         throw new Error(`Required passengers (${requiredPassengers}) exceeds boat capacity (${boat.passenger_capacity}).`);
       }
       const trips = api._get('trips') || [];
+      const resolvedEta = (data.eta && data.eta !== data.departure_time)
+        ? data.eta
+        : api._estimateRouteEta(data.departure_time, data.route_id);
       const newTrip = {
         id: 'trp_' + Math.random().toString(36).substring(2, 9),
         boat_id: data.boat_id,
         route_id: data.route_id,
         departure_time: data.departure_time,
         required_passengers: parseInt(data.required_passengers) || 10,
-        eta: data.eta || data.departure_time,
+        eta: resolvedEta,
         trip_status: data.trip_status || 'Scheduled',
         held_reason: data.held_reason || null,
         crew_member_ids: data.crew_member_ids || [],
@@ -1828,7 +1864,12 @@ export const api = {
         }
       }
 
-      trips[idx] = { ...trips[idx], ...data, updated_at: new Date().toISOString() };
+      const merged = { ...trips[idx], ...data, updated_at: new Date().toISOString() };
+      const etaMissingOrSame = !merged.eta || merged.eta === merged.departure_time;
+      if (data.eta === undefined && (data.departure_time !== undefined || data.route_id !== undefined || etaMissingOrSame)) {
+        merged.eta = api._estimateRouteEta(merged.departure_time, merged.route_id);
+      }
+      trips[idx] = merged;
       api._set('trips', trips);
       logAuditAction(session, 'UPDATE', 'trip', id, { changes: data, previous: oldData });
       return trips[idx];

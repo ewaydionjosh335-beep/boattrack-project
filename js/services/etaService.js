@@ -1,11 +1,28 @@
 // js/services/etaService.js
 import { api } from '/js/api.js';
 
+// Realistic motorized bangka cruising speed on Laguna de Bay (km/h) plus
+// boarding/docking buffer used when live GPS movement has not started yet.
+const DEFAULT_CRUISING_KMPH = 15;
+const DOCKING_BUFFER_MINS = 5;
+const MIN_ROUTE_MINS = 15;
+const FALLBACK_ROUTE_MINS = 45;
+
 export const etaService = {
   haversine(lat1,lng1,lat2,lng2){
     const R=6371; const dLat=(lat2-lat1)*Math.PI/180; const dLng=(lng2-lng1)*Math.PI/180;
     const a=Math.sin(dLat/2)**2+Math.cos(lat1*Math.PI/180)*Math.cos(lat2*Math.PI/180)*Math.sin(dLng/2)**2;
     return R*2*Math.atan2(Math.sqrt(a),Math.sqrt(1-a));
+  },
+  // Estimate travel time (in minutes) between two terminals from their coordinates.
+  estimateRouteMinutes(origin, dest) {
+    if (!origin || !dest) return FALLBACK_ROUTE_MINS;
+    const lat1 = Number(origin.lat), lng1 = Number(origin.lng);
+    const lat2 = Number(dest.lat), lng2 = Number(dest.lng);
+    if (![lat1, lng1, lat2, lng2].every(Number.isFinite)) return FALLBACK_ROUTE_MINS;
+    const km = this.haversine(lat1, lng1, lat2, lng2);
+    if (km <= 0.1) return FALLBACK_ROUTE_MINS;
+    return Math.max(MIN_ROUTE_MINS, Math.round((km / DEFAULT_CRUISING_KMPH) * 60 + DOCKING_BUFFER_MINS));
   },
   // `data` lets callers that already loaded routes/terminals/logs reuse them
   // instead of refetching for every trip being rendered.

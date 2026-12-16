@@ -230,17 +230,32 @@ function buildPublicSchedules() {
       updated_at: t.updated_at || null
     }));
 
-  const latestByBoat = new Map();
+  // Return recent GPS trail (last 15 min, up to 20 points per active boat) so
+  // etaService.estimate() has >= 2 points to calculate live vessel speed and ETA.
+  const gpsCutoffMs = Date.now() - 15 * 60 * 1000;
+  const logsByBoat = new Map();
   for (const log of parseStateArray('gps_logs')) {
     if (!log || !activeBoatIds.has(log.boat_id)) continue;
-    const prev = latestByBoat.get(log.boat_id);
-    if (!prev || new Date(log.recorded_at) > new Date(prev.recorded_at)) {
-      latestByBoat.set(log.boat_id, {
-        boat_id: log.boat_id,
-        lat: log.lat,
-        lng: log.lng,
-        speed_knots: log.speed_knots,
-        recorded_at: log.recorded_at
+    const recMs = Date.parse(log.recorded_at);
+    if (!Number.isFinite(recMs) || recMs < gpsCutoffMs) continue;
+    if (!logsByBoat.has(log.boat_id)) logsByBoat.set(log.boat_id, []);
+    logsByBoat.get(log.boat_id).push({
+      boat_id: log.boat_id,
+      lat: log.lat,
+      lng: log.lng,
+      recorded_at: log.recorded_at,
+      _ms: recMs
+    });
+  }
+  const recentGpsLogs = [];
+  for (const list of logsByBoat.values()) {
+    list.sort((a, b) => a._ms - b._ms);
+    for (const item of list.slice(-20)) {
+      recentGpsLogs.push({
+        boat_id: item.boat_id,
+        lat: item.lat,
+        lng: item.lng,
+        recorded_at: item.recorded_at
       });
     }
   }
@@ -250,7 +265,7 @@ function buildPublicSchedules() {
     boats: activeBoats,
     routes,
     terminals,
-    gps_logs: [...latestByBoat.values()],
+    gps_logs: recentGpsLogs,
     server_time: new Date().toISOString()
   };
 }
