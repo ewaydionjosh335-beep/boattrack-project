@@ -245,21 +245,6 @@
   z-index: 199;
 }
 
-/* Crew & passenger portals build their sidebar in each page with inline
-   link styles, so the roomier sizing has to be forced with !important.
-   Keeps every role's menu consistent with the admin/manager/operator sidebars. */
-.portal-sidebar a {
-  padding: 0.95rem 1.5rem !important;
-  gap: 0.875rem !important;
-  font-size: 1.05rem !important;
-}
-
-.portal-sidebar a svg {
-  width: 20px;
-  height: 20px;
-  flex-shrink: 0;
-}
-
 .admin-main {
   flex: 1;
   margin-left: 260px;
@@ -331,13 +316,12 @@
     padding: 1rem;
     padding-left: max(1rem, env(safe-area-inset-left));
     padding-right: max(1rem, env(safe-area-inset-right));
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
   }
-  /* Lock body scroll when sidebar drawer is open (mobile only) */
+  /* Lock body scroll when sidebar drawer is open without losing scrollY */
   body.sidebar-open {
     overflow: hidden;
-    position: fixed;
-    width: 100%;
-    height: 100%;
+    overscroll-behavior: contain;
   }
 }
 

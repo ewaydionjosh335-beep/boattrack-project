@@ -20,8 +20,13 @@
   --border-dark: #27374d;
   
   --success: #2a9d8f;
+  --success-text: #196e64;
+  --success-btn: #1f7f73;
   --warning: #f4a261;
+  --warning-text: #8a5600;
   --danger: #e76f51;
+  --danger-text: #b9381d;
+  --danger-btn: #c84326;
   --danger-rgb: 231, 111, 81;
   --info: #0077b6;
 

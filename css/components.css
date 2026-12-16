@@ -71,34 +71,34 @@
 .btn-outline-warning {
   background-color: transparent;
   border-color: var(--warning);
-  color: #b07d2b;
+  color: var(--warning-text);
 }
 .btn-outline-warning:hover {
   background-color: rgba(244, 162, 97, 0.12);
   border-color: var(--warning);
-  color: #b07d2b;
+  color: var(--warning-text);
   text-decoration: none;
 }
 
 .btn-outline-success {
   background-color: transparent;
   border-color: var(--success);
-  color: var(--success);
+  color: var(--success-text);
 }
 .btn-outline-success:hover {
   background-color: rgba(42, 157, 143, 0.12);
   border-color: var(--success);
-  color: var(--success);
+  color: var(--success-text);
   text-decoration: none;
 }
 
 .btn-danger {
-  background-color: var(--danger);
+  background-color: var(--danger-btn);
   color: #ffffff !important;
   opacity: 1 !important;
 }
 .btn-danger:hover {
-  background-color: #d64527;
+  background-color: #a8341b;
   color: #ffffff !important;
   text-decoration: none;
 }
@@ -109,12 +109,12 @@
 }
 
 .btn-success {
-  background-color: var(--success);
+  background-color: var(--success-btn);
   color: #ffffff !important;
   opacity: 1 !important;
 }
 .btn-success:hover {
-  background-color: #238579;
+  background-color: var(--success-text);
   color: #ffffff !important;
   text-decoration: none;
 }
@@ -152,15 +152,15 @@
 
 .badge-active, .badge-verified, .badge-approved, .badge-paid, .badge-arrived, .badge-acknowledged {
   background-color: rgba(42, 157, 143, 0.15);
-  color: var(--success);
+  color: var(--success-text);
 }
 .badge-pending, .badge-reviewing, .badge-scheduled, .badge-open, .badge-held {
-  background-color: rgba(244, 162, 97, 0.15);
-  color: #b07d2b;
+  background-color: rgba(244, 162, 97, 0.18);
+  color: var(--warning-text);
 }
 .badge-suspended, .badge-rejected, .badge-failed, .badge-departed, .badge-cancelled, .badge-refunded {
   background-color: rgba(231, 111, 81, 0.15);
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .badge-departing {
   display: inline-flex;
@@ -229,16 +229,16 @@
   color: var(--primary);
 }
 .stat-card.warning .val {
-  color: #b07d2b;
+  color: var(--warning-text);
 }
 .stat-card.danger .val {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .stat-card.info .val {
   color: var(--teal);
 }
 .stat-card.success .val {
-  color: var(--success);
+  color: var(--success-text);
 }
 
 .stat-breakdown {
@@ -252,42 +252,20 @@
   font-variant-numeric: tabular-nums;
 }
 .stat-breakdown .warning {
-  color: #b07d2b;
+  color: var(--warning-text);
 }
 .stat-breakdown .success {
-  color: var(--success);
+  color: var(--success-text);
 }
 .stat-breakdown .info {
   color: var(--primary);
 }
 
-.held-trips-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
 .held-trip {
   display: flex;
   flex-direction: column;
   gap: 0.25rem;
   padding: 0.875rem;
-}
-.held-trip-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 0.125rem;
-}
-.held-trip-meta {
-  font-size: 0.85rem;
-  color: var(--text-muted);
-}
-.held-trip-reason {
-  font-size: 0.85rem;
-  color: var(--danger);
-  background: #fef2f2;
-  padding: 0.375rem;
-  border-radius: var(--radius-sm);
 }
 .held-trip-actions {
   margin-top: 0.25rem;
@@ -323,13 +301,13 @@
   font-weight: 600;
 }
 .load-warning.ok {
-  color: var(--success);
+  color: var(--success-text);
 }
 .load-warning.notice {
-  color: #b07d2b;
+  color: var(--warning-text);
 }
 .load-warning.danger {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .load-breakdown {
   font-size: 0.8rem;
@@ -412,25 +390,11 @@
   flex-direction: column;
   gap: 1rem;
 }
-.boat-card-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 0.75rem;
-}
 .boat-meta-box {
   background: var(--bg-main);
   padding: 0.5rem;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
-}
-.boat-trips {
-  flex: 1;
-}
-.boat-trip-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.375rem;
 }
 .boat-trip-item {
   display: flex;
@@ -447,16 +411,6 @@
   gap: 0.25rem;
   margin-top: 0.125rem;
 }
-.boat-load {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-.boat-load-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 0.5rem;
-}
 .boat-card-actions {
   margin-top: auto;
   border-top: 1px solid var(--border);
@@ -467,11 +421,6 @@
 }
 
 /* Risk Assessment */
-.risk-trip-list {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
 .risk-trip-card {
   display: flex;
   justify-content: space-between;
@@ -483,29 +432,8 @@
   flex: 1;
   min-width: 280px;
 }
-.risk-trip-route {
-  color: var(--text-muted);
-  margin-bottom: 0.5rem;
-}
-.risk-trip-status {
-  margin-top: 0.25rem;
-}
-.risk-scan-meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  margin-top: 0.25rem;
-  font-size: 0.8rem;
-  color: var(--text-muted);
-}
 
 /* Departure Approval */
-.approval-trip-list {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
 .approval-trip-card {
   display: flex;
   justify-content: space-between;
@@ -516,31 +444,6 @@
 .approval-trip-main {
   flex: 1;
   min-width: 280px;
-}
-.approval-trip-badges {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-bottom: 0.5rem;
-}
-.approval-trip-title {
-  margin: 0 0 0.25rem;
-  font-size: 1.1rem;
-  color: var(--primary);
-}
-.approval-trip-route {
-  font-size: 0.95rem;
-  margin-bottom: 0.5rem;
-}
-.approval-trip-route-time {
-  color: var(--text-muted);
-  margin-left: 0.5rem;
-}
-.approval-evidence {
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  font-size: 0.85rem;
 }
 .approval-evidence-row {
   display: flex;
@@ -562,12 +465,6 @@
   flex-basis: 100%;
   margin-top: 0;
 }
-.approval-summary-head {
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  margin-bottom: 0.5rem;
-}
 .alert-warning {
   margin-top: 0.5rem;
   padding: 0.5rem;
@@ -581,7 +478,7 @@
   padding: 0.75rem;
   background: #fef2f2;
   border-radius: 6px;
-  color: var(--danger);
+  color: var(--danger-text);
   font-weight: 600;
   font-size: 0.9rem;
 }
@@ -591,11 +488,6 @@
 }
 
 /* Weather */
-.weather-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 1rem;
-}
 .weather-card {
   display: flex;
   flex-direction: column;
@@ -625,39 +517,6 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
-.weather-card-location {
-  color: var(--text-muted);
-  font-size: 0.95rem;
-  margin-bottom: 0.75rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.weather-card-meta {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  margin-bottom: 1rem;
-  flex-wrap: wrap;
-}
-.weather-card-meta .badge {
-  flex-shrink: 0;
-}
-.weather-card-meta small {
-  color: var(--text-muted);
-  font-size: 0.85rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.weather-card-table {
-  margin-top: 0.5rem;
-}
-.weather-card-table td:last-child {
-  text-align: right;
-}
-.weather-card-table strong {
-  font-size: 1.1rem;
-}
 
 .font-semibold {
   font-weight: 600;
@@ -669,13 +528,13 @@
   color: var(--text-muted);
 }
 .text-danger {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 .text-warning {
-  color: #b07d2b;
+  color: var(--warning-text);
 }
 .text-success {
-  color: var(--success);
+  color: var(--success-text);
 }
 .text-primary {
   color: var(--primary);
@@ -889,10 +748,10 @@
   margin-top: 0.35rem;
 }
 .validation-message.ok {
-  color: var(--success);
+  color: var(--success-text);
 }
 .validation-message.error {
-  color: var(--danger);
+  color: var(--danger-text);
 }
 
 .form-hint {
@@ -990,7 +849,7 @@
   color: #b91c1c;
 }
 .badge-safe {
-  background-color: var(--success);
+  background-color: var(--success-btn);
   color: #ffffff;
 }
 .badge-caution {
@@ -998,7 +857,7 @@
   color: #212529;
 }
 .badge-not-advisable {
-  background-color: var(--danger);
+  background-color: var(--danger-btn);
   color: #ffffff;
 }
 
@@ -1026,7 +885,7 @@
 
 .form-warning {
   font-size: 0.85rem;
-  color: var(--warning);
+  color: var(--warning-text);
   margin-top: 0.5rem;
 }
 
@@ -1075,7 +934,7 @@ input[type="password"]::-webkit-credentials-auto-fill-button {
 }
 
 .error-text {
-  color: var(--danger);
+  color: var(--danger-text);
   font-size: 0.8rem;
   margin-top: 0.25rem;
 }
@@ -1126,28 +985,27 @@ input[type="password"]::-webkit-credentials-auto-fill-button {
   }
 }
 
-/* Passenger mobile card tables: below 640px, Schedules / My Bookings / My Trips
-   collapse into stacked label/value cards (labels come from td[data-label]).
-   Scoped to .passenger-portal so other portals keep the .table-scroll pattern. */
+/* Shared mobile card tables: below 640px, tables marked .table-cards
+   collapse into stacked label/value cards (labels come from td[data-label]). */
 @media (max-width: 640px) {
-  .passenger-portal .table-container.table-cards {
+  .table-container.table-cards {
     background: transparent;
     border: 0;
     border-radius: 0;
     overflow: visible;
   }
-  .passenger-portal .table-container.table-cards table {
+  .table-container.table-cards table {
     min-width: 0;
   }
-  .passenger-portal .table-cards thead {
+  .table-cards thead {
     display: none;
   }
-  .passenger-portal .table-cards tbody,
-  .passenger-portal .table-cards tr,
-  .passenger-portal .table-cards td {
+  .table-cards tbody,
+  .table-cards tr,
+  .table-cards td {
     display: block;
   }
-  .passenger-portal .table-cards tr {
+  .table-cards tr {
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: var(--radius-md);
@@ -1155,21 +1013,21 @@ input[type="password"]::-webkit-credentials-auto-fill-button {
     padding: 0.25rem 1rem;
     margin-bottom: 0.75rem;
   }
-  .passenger-portal .table-cards tr:last-child {
+  .table-cards tr:last-child {
     margin-bottom: 0;
   }
-  .passenger-portal .table-container.table-cards th,
-  .passenger-portal .table-container.table-cards td {
+  .table-container.table-cards th,
+  .table-container.table-cards td {
     white-space: normal;
   }
-  .passenger-portal .table-container.table-cards td:last-child,
-  .passenger-portal .table-container.table-cards th:last-child {
+  .table-container.table-cards td:last-child,
+  .table-container.table-cards th:last-child {
     /* Undo the .table-scroll pinned last column inside card layout. */
     position: static;
     box-shadow: none;
     background: transparent;
   }
-  .passenger-portal .table-cards td {
+  .table-cards td {
     display: flex;
     justify-content: space-between;
     align-items: baseline;
@@ -1179,10 +1037,10 @@ input[type="password"]::-webkit-credentials-auto-fill-button {
     text-align: right;
     overflow-wrap: anywhere;
   }
-  .passenger-portal .table-cards td:last-child {
+  .table-cards td:last-child {
     border-bottom: 0;
   }
-  .passenger-portal .table-cards td[data-label]::before {
+  .table-cards td[data-label]::before {
     content: attr(data-label);
     flex-shrink: 0;
     font-size: 0.75rem;
@@ -1192,16 +1050,38 @@ input[type="password"]::-webkit-credentials-auto-fill-button {
     color: var(--text-muted);
     text-align: left;
   }
-  .passenger-portal .table-cards td.cell-action {
+  .table-cards td.cell-action {
     display: block;
     padding-top: 0.75rem;
   }
-  .passenger-portal .table-cards td.cell-action .btn {
+  .table-cards td.cell-action:empty {
+    display: none;
+  }
+  .table-cards td.cell-action .btn {
     display: flex;
     width: 100%;
   }
-  .passenger-portal .table-cards td.table-message {
+  .table-cards td.table-message {
+    display: block;
     text-align: center;
+  }
+  .table-cards td.cell-field,
+  .table-cards td.cell-stack {
+    display: block;
+    text-align: left;
+  }
+  .table-cards td.cell-field::before,
+  .table-cards td.cell-stack::before {
+    display: block;
+    margin-bottom: 0.375rem;
+  }
+  /* Crew inspection checklist item name already labels the row. */
+  .crew-portal .table-cards td[data-label="Checklist Item"] {
+    display: block;
+    text-align: left;
+  }
+  .crew-portal .table-cards td[data-label="Checklist Item"]::before {
+    display: none;
   }
 }
 
@@ -1253,210 +1133,6 @@ input[type="password"]::-webkit-credentials-auto-fill-button {
   }
 }
 
-/* Crew mobile card tables: mirrors the passenger card layout below 640px.
-   Crew tables carry the same table-scroll/table-cards classes and
-   td[data-label] attributes, gated on .crew-portal so other portals are untouched. */
-@media (max-width: 640px) {
-  .crew-portal .table-container.table-cards {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    overflow: visible;
-  }
-  .crew-portal .table-container.table-cards table {
-    min-width: 0;
-  }
-  .crew-portal .table-cards thead {
-    display: none;
-  }
-  .crew-portal .table-cards tbody,
-  .crew-portal .table-cards tr,
-  .crew-portal .table-cards td {
-    display: block;
-  }
-  .crew-portal .table-cards tr {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm);
-    padding: 0.25rem 1rem;
-    margin-bottom: 0.75rem;
-  }
-  .crew-portal .table-cards tr:last-child {
-    margin-bottom: 0;
-  }
-  .crew-portal .table-container.table-cards th,
-  .crew-portal .table-container.table-cards td {
-    white-space: normal;
-  }
-  .crew-portal .table-container.table-cards td:last-child,
-  .crew-portal .table-container.table-cards th:last-child {
-    /* Undo the .table-scroll pinned last column inside card layout. */
-    position: static;
-    box-shadow: none;
-    background: transparent;
-  }
-  .crew-portal .table-cards td {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 1rem;
-    padding: 0.5rem 0;
-    border-bottom: 1px dashed var(--border);
-    text-align: right;
-    overflow-wrap: anywhere;
-  }
-  .crew-portal .table-cards td:last-child {
-    border-bottom: 0;
-  }
-  .crew-portal .table-cards td[data-label]::before {
-    content: attr(data-label);
-    flex-shrink: 0;
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    text-align: left;
-  }
-  .crew-portal .table-cards td.cell-action {
-    display: block;
-    padding-top: 0.75rem;
-  }
-  .crew-portal .table-cards td.cell-action .btn {
-    display: flex;
-    width: 100%;
-  }
-  .crew-portal .table-cards td.table-message {
-    text-align: center;
-  }
-  /* Inspection checklist cells hold selects/inputs: stack the label above a
-     full-width control so Pass/Fail and notes stay comfortable to tap. */
-  .crew-portal .table-cards td.cell-field {
-    display: block;
-    text-align: left;
-  }
-  .crew-portal .table-cards td.cell-field::before {
-    display: block;
-    margin-bottom: 0.375rem;
-  }
-  /* The item name already labels the row, so the "CHECKLIST ITEM" prefix only
-     repeated it and pushed the name to the right edge. Left-align it instead. */
-  .crew-portal .table-cards td[data-label="Checklist Item"] {
-    display: block;
-    text-align: left;
-  }
-  .crew-portal .table-cards td[data-label="Checklist Item"]::before {
-    display: none;
-  }
-}
-
-/* Owner mobile card tables: mirrors the passenger/crew card layout below
-   640px, gated on .owner-portal so other portals are untouched. */
-@media (max-width: 640px) {
-  .owner-portal .table-container.table-cards {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    overflow: visible;
-  }
-  .owner-portal .table-container.table-cards table {
-    min-width: 0;
-  }
-  .owner-portal .table-cards thead {
-    display: none;
-  }
-  .owner-portal .table-cards tbody,
-  .owner-portal .table-cards tr,
-  .owner-portal .table-cards td {
-    display: block;
-  }
-  .owner-portal .table-cards tr {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm);
-    padding: 0.25rem 1rem;
-    margin-bottom: 0.75rem;
-  }
-  .owner-portal .table-cards tr:last-child {
-    margin-bottom: 0;
-  }
-  .owner-portal .table-container.table-cards th,
-  .owner-portal .table-container.table-cards td {
-    white-space: normal;
-  }
-  .owner-portal .table-container.table-cards td:last-child,
-  .owner-portal .table-container.table-cards th:last-child {
-    /* Undo the .table-scroll pinned last column inside card layout. */
-    position: static;
-    box-shadow: none;
-    background: transparent;
-  }
-  .owner-portal .table-cards td {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 1rem;
-    padding: 0.5rem 0;
-    border-bottom: 1px dashed var(--border);
-    text-align: right;
-    overflow-wrap: anywhere;
-  }
-  .owner-portal .table-cards td:last-child {
-    border-bottom: 0;
-  }
-  .owner-portal .table-cards td[data-label]::before {
-    content: attr(data-label);
-    flex-shrink: 0;
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    text-align: left;
-  }
-  .owner-portal .table-cards td.cell-action {
-    display: block;
-    padding-top: 0.75rem;
-  }
-  .owner-portal .table-cards td.cell-action .btn {
-    display: flex;
-    width: 100%;
-  }
-  .owner-portal .table-cards td.table-message {
-    text-align: center;
-  }
-  /* Crew List contact cells hold an input: stack the label above a
-     full-width control so it stays comfortable to tap. */
-  .owner-portal .table-cards td.cell-field {
-    display: block;
-    text-align: left;
-  }
-  .owner-portal .table-cards td.cell-field::before {
-    display: block;
-    margin-bottom: 0.375rem;
-  }
-}
-
-/* Owner dashboard stat tiles: compact two-up on phones (mirrors passenger). */
-@media (max-width: 640px) {
-  .owner-portal .stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
-    margin-bottom: 1.5rem;
-  }
-  .owner-portal .stat-card {
-    padding: 0.875rem;
-  }
-  .owner-portal .stat-card h4 {
-    font-size: 0.82rem;
-  }
-  .owner-portal .stat-card .val {
-    font-size: 1.6rem;
-  }
-}
-
 /* The boat quick-view modal keeps its 640px desktop width, but the inline
    max-width it used before outranked the shared phone rule and ran edge to
    edge on small screens. Desktop width lives here so phones can shrink it. */
@@ -1466,98 +1142,6 @@ input[type="password"]::-webkit-credentials-auto-fill-button {
 @media (max-width: 640px) {
   .owner-portal #viewBoatModal .modal {
     max-width: calc(100vw - 2rem);
-  }
-}
-
-/* Operator mobile card tables: mirrors the passenger/crew/owner card layout
-   below 640px, gated on .operator-portal so other portals are untouched. */
-@media (max-width: 640px) {
-  .operator-portal .table-container.table-cards {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    overflow: visible;
-  }
-  .operator-portal .table-container.table-cards table {
-    min-width: 0;
-  }
-  .operator-portal .table-cards thead {
-    display: none;
-  }
-  .operator-portal .table-cards tbody,
-  .operator-portal .table-cards tr,
-  .operator-portal .table-cards td {
-    display: block;
-  }
-  .operator-portal .table-cards tr {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm);
-    padding: 0.25rem 1rem;
-    margin-bottom: 0.75rem;
-  }
-  .operator-portal .table-cards tr:last-child {
-    margin-bottom: 0;
-  }
-  .operator-portal .table-container.table-cards th,
-  .operator-portal .table-container.table-cards td {
-    white-space: normal;
-  }
-  .operator-portal .table-container.table-cards td:last-child,
-  .operator-portal .table-container.table-cards th:last-child {
-    /* Undo the .table-scroll pinned last column inside card layout. */
-    position: static;
-    box-shadow: none;
-    background: transparent;
-  }
-  .operator-portal .table-cards td {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 1rem;
-    padding: 0.5rem 0;
-    border-bottom: 1px dashed var(--border);
-    text-align: right;
-    overflow-wrap: anywhere;
-  }
-  .operator-portal .table-cards td:last-child {
-    border-bottom: 0;
-  }
-  .operator-portal .table-cards td[data-label]::before {
-    content: attr(data-label);
-    flex-shrink: 0;
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    text-align: left;
-  }
-  .operator-portal .table-cards td.cell-action {
-    display: block;
-    padding-top: 0.75rem;
-  }
-  /* Rows with no action button render an empty cell: don't leave a blank strip. */
-  .operator-portal .table-cards td.cell-action:empty {
-    display: none;
-  }
-  .operator-portal .table-cards td.cell-action .btn {
-    display: flex;
-    width: 100%;
-  }
-  .operator-portal .table-cards td.table-message {
-    text-align: center;
-  }
-  /* Contact / attendance-time cells hold an input: stack the label above a
-     full-width control so it stays comfortable to tap. */
-  .operator-portal .table-cards td.cell-field {
-    display: block;
-    text-align: left;
-  }
-  .operator-portal .table-cards td.cell-field::before {
-    display: block;
-    margin-bottom: 0.375rem;
   }
 }
 
@@ -1583,374 +1167,26 @@ input[type="password"]::-webkit-credentials-auto-fill-button {
   }
 }
 
-/* Operator dashboard stat tiles: compact two-up on phones (mirrors passenger). */
-@media (max-width: 640px) {
-  .operator-portal .stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
-    margin-bottom: 1.5rem;
-  }
-  .operator-portal .stat-card {
-    padding: 0.875rem;
-  }
-  .operator-portal .stat-card h4 {
-    font-size: 0.82rem;
-  }
-  .operator-portal .stat-card .val {
-    font-size: 1.6rem;
-  }
-}
-
-/* Manager mobile card tables: mirrors the passenger/crew/owner/operator card
-   layout below 640px, gated on .manager-portal so other portals are untouched. */
-@media (max-width: 640px) {
-  .manager-portal .table-container.table-cards {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    overflow: visible;
-  }
-  .manager-portal .table-container.table-cards table {
-    min-width: 0;
-  }
-  .manager-portal .table-cards thead {
-    display: none;
-  }
-  .manager-portal .table-cards tbody,
-  .manager-portal .table-cards tr,
-  .manager-portal .table-cards td {
-    display: block;
-  }
-  .manager-portal .table-cards tr {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm);
-    padding: 0.25rem 1rem;
-    margin-bottom: 0.75rem;
-  }
-  .manager-portal .table-cards tr:last-child {
-    margin-bottom: 0;
-  }
-  .manager-portal .table-container.table-cards th,
-  .manager-portal .table-container.table-cards td {
-    white-space: normal;
-  }
-  .manager-portal .table-container.table-cards td:last-child,
-  .manager-portal .table-container.table-cards th:last-child {
-    /* Undo the .table-scroll pinned last column inside card layout. */
-    position: static;
-    box-shadow: none;
-    background: transparent;
-  }
-  .manager-portal .table-cards td {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 1rem;
-    padding: 0.5rem 0;
-    border-bottom: 1px dashed var(--border);
-    text-align: right;
-    overflow-wrap: anywhere;
-  }
-  .manager-portal .table-cards td:last-child {
-    border-bottom: 0;
-  }
-  .manager-portal .table-cards td[data-label]::before {
-    content: attr(data-label);
-    flex-shrink: 0;
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    text-align: left;
-  }
-  .manager-portal .table-cards td.cell-action {
-    display: block;
-    padding-top: 0.75rem;
-  }
-  .manager-portal .table-cards td.cell-action .btn {
-    display: flex;
-    width: 100%;
-  }
-  .manager-portal .table-cards td.table-message {
-    text-align: center;
-  }
-  /* Multi-line cells (boat + operator, status + reasons) read better stacked:
-     label above left-aligned content instead of squeezing content to the right. */
-  .manager-portal .table-cards td.cell-stack {
-    display: block;
-    text-align: left;
-  }
-  .manager-portal .table-cards td.cell-stack::before {
-    display: block;
-    margin-bottom: 0.375rem;
-  }
-}
-
 /* Manager dashboard: grid tracks must be allowed to shrink below their
    content, otherwise the wide trips table pushes cards past the viewport. */
 .manager-portal .grid-2 > * {
   min-width: 0;
 }
 
-/* Manager stat tiles: compact two-up on phones (mirrors passenger). */
+/* Shared dashboard stat tiles: compact two-up on phones across portals. */
 @media (max-width: 640px) {
-  .manager-portal .stats-grid {
+  .stats-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 0.75rem;
     margin-bottom: 1.5rem;
   }
-  .manager-portal .stat-card {
+  .stat-card {
     padding: 0.875rem;
   }
-  .manager-portal .stat-card h4 {
+  .stat-card h4 {
     font-size: 0.82rem;
   }
-  .manager-portal .stat-card .val {
-    font-size: 1.6rem;
-  }
-}
-
-/* Manager modals on phones: header and footer stay put while the body
-   scrolls, and the body keeps clearance above the footer so the last
-   content (warning bands, remarks, errors) never tucks under it. */
-@media (max-width: 640px) {
-  .manager-portal .modal {
-    display: flex;
-    flex-direction: column;
-    max-height: calc(100vh - 2rem);
-    max-height: calc(100dvh - 2rem);
-  }
-  .manager-portal .modal > form {
-    display: flex;
-    flex-direction: column;
-    flex: 1 1 auto;
-    min-height: 0;
-  }
-  .manager-portal .modal-header,
-  .manager-portal .modal-footer {
-    flex-shrink: 0;
-  }
-  .manager-portal .modal-body {
-    flex: 1 1 auto;
-    min-height: 0;
-    max-height: none;
-    overflow-y: auto;
-    padding-bottom: calc(1.75rem + env(safe-area-inset-bottom));
-  }
-  .manager-portal .modal-footer {
-    background: var(--bg-card);
-  }
-}
-
-/* Receptionist mobile card tables: mirrors the passenger/manager card layout
-   below 640px, gated on .receptionist-portal so other portals are untouched. */
-@media (max-width: 640px) {
-  .receptionist-portal .table-container.table-cards {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    overflow: visible;
-  }
-  .receptionist-portal .table-container.table-cards table {
-    min-width: 0;
-  }
-  .receptionist-portal .table-cards thead {
-    display: none;
-  }
-  .receptionist-portal .table-cards tbody,
-  .receptionist-portal .table-cards tr,
-  .receptionist-portal .table-cards td {
-    display: block;
-  }
-  .receptionist-portal .table-cards tr {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm);
-    padding: 0.25rem 1rem;
-    margin-bottom: 0.75rem;
-  }
-  .receptionist-portal .table-cards tr:last-child {
-    margin-bottom: 0;
-  }
-  .receptionist-portal .table-container.table-cards th,
-  .receptionist-portal .table-container.table-cards td {
-    white-space: normal;
-  }
-  .receptionist-portal .table-container.table-cards td:last-child,
-  .receptionist-portal .table-container.table-cards th:last-child {
-    /* Undo the .table-scroll pinned last column inside card layout. */
-    position: static;
-    box-shadow: none;
-    background: transparent;
-  }
-  .receptionist-portal .table-cards td {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 1rem;
-    padding: 0.5rem 0;
-    border-bottom: 1px dashed var(--border);
-    text-align: right;
-    overflow-wrap: anywhere;
-  }
-  .receptionist-portal .table-cards td:last-child {
-    border-bottom: 0;
-  }
-  .receptionist-portal .table-cards td[data-label]::before {
-    content: attr(data-label);
-    flex-shrink: 0;
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    text-align: left;
-  }
-  .receptionist-portal .table-cards td.cell-action {
-    display: block;
-    padding-top: 0.75rem;
-  }
-  .receptionist-portal .table-cards td.cell-action .btn {
-    display: flex;
-    width: 100%;
-  }
-  .receptionist-portal .table-cards td.table-message {
-    text-align: center;
-  }
-  /* Multi-line cells (ticket no, boat + route, payment badge, trip + time)
-     read better stacked: label above left-aligned content. */
-  .receptionist-portal .table-cards td.cell-stack {
-    display: block;
-    text-align: left;
-  }
-  .receptionist-portal .table-cards td.cell-stack::before {
-    display: block;
-    margin-bottom: 0.375rem;
-  }
-}
-
-/* Admin mobile card tables: mirrors the passenger/crew/owner/operator/manager
-   card layout below 640px, gated on .admin-portal so other portals are untouched. */
-@media (max-width: 640px) {
-  .admin-portal .table-container.table-cards {
-    background: transparent;
-    border: 0;
-    border-radius: 0;
-    overflow: visible;
-  }
-  .admin-portal .table-container.table-cards table {
-    min-width: 0;
-  }
-  .admin-portal .table-cards thead {
-    display: none;
-  }
-  .admin-portal .table-cards tbody,
-  .admin-portal .table-cards tr,
-  .admin-portal .table-cards td {
-    display: block;
-  }
-  .admin-portal .table-cards tr {
-    background: var(--bg-card);
-    border: 1px solid var(--border);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm);
-    padding: 0.25rem 1rem;
-    margin-bottom: 0.75rem;
-  }
-  .admin-portal .table-cards tr:last-child {
-    margin-bottom: 0;
-  }
-  .admin-portal .table-container.table-cards th,
-  .admin-portal .table-container.table-cards td {
-    white-space: normal;
-  }
-  .admin-portal .table-container.table-cards td:last-child,
-  .admin-portal .table-container.table-cards th:last-child {
-    /* Undo the .table-scroll pinned last column inside card layout. */
-    position: static;
-    box-shadow: none;
-    background: transparent;
-  }
-  .admin-portal .table-cards td {
-    display: flex;
-    justify-content: space-between;
-    align-items: baseline;
-    gap: 1rem;
-    padding: 0.5rem 0;
-    border-bottom: 1px dashed var(--border);
-    text-align: right;
-    overflow-wrap: anywhere;
-  }
-  .admin-portal .table-cards td:last-child {
-    border-bottom: 0;
-  }
-  .admin-portal .table-cards td[data-label]::before {
-    content: attr(data-label);
-    flex-shrink: 0;
-    font-size: 0.75rem;
-    font-weight: 600;
-    letter-spacing: 0.5px;
-    text-transform: uppercase;
-    color: var(--text-muted);
-    text-align: left;
-  }
-  .admin-portal .table-cards td.cell-action {
-    display: block;
-    padding-top: 0.75rem;
-  }
-  .admin-portal .table-cards td.cell-action .btn {
-    display: flex;
-    width: 100%;
-  }
-  .admin-portal .table-cards td.table-message {
-    text-align: center;
-  }
-  .admin-portal .table-cards td.cell-stack {
-    display: block;
-    text-align: left;
-  }
-  .admin-portal .table-cards td.cell-stack::before {
-    display: block;
-    margin-bottom: 0.375rem;
-  }
-}
-
-/* Receptionist stat tiles: compact two-up on phones (mirrors passenger). */
-@media (max-width: 640px) {
-  .receptionist-portal .stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
-    margin-bottom: 1.5rem;
-  }
-  .receptionist-portal .stat-card {
-    padding: 0.875rem;
-  }
-  .receptionist-portal .stat-card h4 {
-    font-size: 0.82rem;
-  }
-  .receptionist-portal .stat-card .val {
-    font-size: 1.6rem;
-  }
-}
-
-/* Admin stat tiles: compact two-up on phones (mirrors passenger). */
-@media (max-width: 640px) {
-  .admin-portal .stats-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 0.75rem;
-    margin-bottom: 1.5rem;
-  }
-  .admin-portal .stat-card {
-    padding: 0.875rem;
-  }
-  .admin-portal .stat-card h4 {
-    font-size: 0.82rem;
-  }
-  .admin-portal .stat-card .val {
+  .stat-card .val {
     font-size: 1.6rem;
   }
 }
@@ -1978,7 +1214,7 @@ input[type="password"]::-webkit-credentials-auto-fill-button {
   background: rgba(var(--danger-rgb), 0.05);
 }
 .alert-message.open {
-  color: var(--danger);
+  color: var(--danger-text);
   font-weight: 600;
 }
 
@@ -2033,6 +1269,9 @@ tr:last-child td {
   max-width: 500px;
   box-shadow: var(--shadow-lg);
   overflow: hidden;
+}
+.modal-sm {
+  max-width: 400px;
 }
 .modal-lg {
   max-width: 800px;
@@ -2094,16 +1333,45 @@ tr:last-child td {
   .modal-close { width: 44px; height: 44px; font-size: 1.5rem; }
 }
 
-/* Shared responsive modal fixes - applies to all pages */
+/* Shared responsive modal fixes - applies to all portals */
 @media (max-width: 640px) {
-  .modal { max-width: calc(100vw - 2rem); margin: 0 1rem; }
-  .modal-body { max-height: 60dvh; }
-  .modal-footer { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); flex-wrap: wrap; }
+  .modal,
+  .modal-sm,
+  .modal-lg {
+    max-width: calc(100vw - 2rem);
+    margin: 0 1rem;
+    display: flex;
+    flex-direction: column;
+    max-height: calc(100vh - 2rem);
+    max-height: calc(100dvh - 2rem);
+  }
+  .modal > form {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+  }
+  .modal-header,
+  .modal-footer {
+    flex-shrink: 0;
+  }
+  .modal-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+    padding-bottom: calc(1.75rem + env(safe-area-inset-bottom));
+  }
+  .modal-footer {
+    background: var(--bg-card);
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+    flex-wrap: wrap;
+  }
   .btn-sm { padding: 0.375rem 0.75rem; font-size: 0.85rem; min-height: 44px; }
   .btn { min-height: 44px; }
 }
 
-/* Bottom tab bar responsive */
+/* Bottom tab bar responsive: reserve bottom padding only when a tab bar is present */
 @media (max-width: 992px) {
   .bottom-tab-bar {
     display: flex;
@@ -2139,7 +1407,7 @@ tr:last-child td {
     width: 20px;
     height: 20px;
   }
-  .admin-content {
+  body:has(.bottom-tab-bar) .admin-content {
     padding-bottom: calc(70px + env(safe-area-inset-bottom));
   }
 }
@@ -2148,16 +1416,10 @@ tr:last-child td {
   .bottom-tab-bar { display: none; }
 }
 
-/* Crew pages navigate through the sidebar drawer only, so drop the 70px
-   bottom reserve the shared rule adds for the bottom tab bar. */
-@media (max-width: 992px) {
-  .crew-portal .admin-content {
-    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
-  }
-}
-
 @media (max-width: 480px) {
-  .modal { max-width: calc(100vw - 1rem); margin: 0 0.5rem; }
+  .modal,
+  .modal-sm,
+  .modal-lg { max-width: calc(100vw - 1rem); margin: 0 0.5rem; }
   .modal-header { padding: 1rem; }
   .modal-body { padding: 1rem; }
   .modal-footer { padding: 0.75rem 1rem; }
@@ -2212,12 +1474,6 @@ tr:last-child td {
   gap: 0.5rem;
 }
 
-/* Modal size variants - base first, then variants */
-.modal { max-width: 500px; }
-.modal-sm { max-width: 400px; }
-.modal-lg { max-width: 800px; }
-.modal-xl { max-width: 1000px; }
-
 /* Page header - consistent pattern across pages */
 .page-header {
   display: flex;
@@ -2227,32 +1483,11 @@ tr:last-child td {
   gap: 1rem;
   margin-bottom: 1.5rem;
 }
-.page-header-title {
-  flex: 1;
-  min-width: 200px;
-}
-.page-header-title h2 {
-  margin: 0;
-  font-size: 1.25rem;
-}
-.page-header-title p {
-  margin: 0.25rem 0 0;
-  font-size: 0.875rem;
-  color: var(--text-muted);
-}
 .page-header-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
   align-items: center;
-}
-.page-header-filters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem;
-  align-items: flex-end;
-  width: 100%;
-  margin-top: 1rem;
 }
 
 /* Table empty state */
@@ -2278,34 +1513,12 @@ tr:last-child td {
   margin-top: 0.5rem;
 }
 
-/* Table loading state */
-.table-loading {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  padding: 3rem 1.5rem;
-  text-align: center;
-  color: var(--text-muted);
-}
-.table-loading-spinner {
-  width: 28px;
-  height: 28px;
-  border: 3px solid var(--border);
-  border-top-color: var(--teal);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-.table-loading-text {
-  margin-top: 0.75rem;
-  font-size: 0.9rem;
-}
-
 .toast-container {
   position: fixed;
   bottom: calc(1.5rem + env(safe-area-inset-bottom));
   right: calc(1.5rem + env(safe-area-inset-right));
   max-width: calc(100vw - 3rem - env(safe-area-inset-left) - env(safe-area-inset-right));
-  z-index: 1100;
+  z-index: 2500;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -2322,8 +1535,8 @@ tr:last-child td {
   overflow-wrap: anywhere;
   animation: slideIn 0.3s ease;
 }
-.toast.success { background: var(--success); }
-.toast.error, .toast.danger { background: var(--danger); }
+.toast.success { background: var(--success-btn); }
+.toast.error, .toast.danger { background: var(--danger-btn); }
 .toast.warning { background: var(--warning); color: #212529; }
 
 @keyframes slideIn {
