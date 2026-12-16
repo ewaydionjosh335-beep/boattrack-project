@@ -282,7 +282,8 @@ function syncPush(key, rawValue) {
 async function syncFetchState() {
   try {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 1500);
+    // 8s allows mobile data and waking free-tier cloud servers (e.g. Render) to respond.
+    const timer = setTimeout(() => ctrl.abort(), 8000);
     const res = await fetch(SYNC_URL, { cache: 'no-store', signal: ctrl.signal });
     clearTimeout(timer);
     if (!res.ok) return null;

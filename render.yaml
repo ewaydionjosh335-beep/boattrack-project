@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: boattrack
+    runtime: node
+    plan: free
+    # server.mjs uses only built-in Node.js modules — no build step needed.
+    buildCommand: echo "No build step needed"
+    startCommand: node server.mjs
+    healthCheckPath: /api/health
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SECRET_KEY
+        sync: false

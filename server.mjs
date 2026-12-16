@@ -1,7 +1,13 @@
 /**
  * BoatTrack prototype server: serves the static site and shares one dataset
- * (data/state.json) between every device via GET/PUT /api/state.
- * Run with `npm run dev`.
+ * between every device via GET/PUT /api/state (plus read-only GET /api/public/schedules).
+ *
+ * Storage mode:
+ *  - When SUPABASE_URL and SUPABASE_SECRET_KEY (or SUPABASE_SERVICE_ROLE_KEY) are set,
+ *    persists every key to Supabase Postgres (`public.app_state`) via REST API (zero deps).
+ *  - Otherwise falls back to local `data/state.json`.
+ *
+ * Run locally with `npm run dev`, or on Render with `node server.mjs`.
  */
 import http from 'node:http';
 import path from 'node:path';
@@ -12,7 +18,36 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(ROOT, 'data');
 const STATE_FILE = path.join(DATA_DIR, 'state.json');
+
+// Optional local .env loader (does not overwrite env vars provided by Render/shell).
+try {
+  const envRaw = await readFile(path.join(ROOT, '.env'), 'utf8');
+  for (const line of envRaw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq === -1) continue;
+    const k = trimmed.slice(0, eq).trim();
+    let v = trimmed.slice(eq + 1).trim();
+    if ((v.startsWith('"') && v.endsWith('"')) || (v.startsWith("'") && v.endsWith("'"))) {
+      v = v.slice(1, -1);
+    }
+    if (k && !(k in process.env)) process.env[k] = v;
+  }
+} catch {
+  // No .env file present; fine.
+}
+
 const PORT = Number(process.env.PORT) || 5500;
+const SUPABASE_URL = (process.env.SUPABASE_URL || '').trim().replace(/\/+$/, '');
+const SUPABASE_KEY = (
+  process.env.SUPABASE_SECRET_KEY ||
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_SERVICE_KEY ||
+  ''
+).trim();
+const SUPABASE_TABLE = 'app_state';
+const USE_SUPABASE = Boolean(SUPABASE_URL && SUPABASE_KEY);
 
 const MIME = {
   '.html': 'text/html; charset=utf-8',
@@ -35,15 +70,95 @@ const MIME = {
   '.webmanifest': 'application/manifest+json'
 };
 
+function supabaseHeaders(extra = {}) {
+  const headers = { apikey: SUPABASE_KEY, ...extra };
+  // Legacy service_role JWTs use Authorization: Bearer; modern sb_secret_ keys use apikey only.
+  if (!SUPABASE_KEY.startsWith('sb_secret_')) {
+    headers.Authorization = `Bearer ${SUPABASE_KEY}`;
+  }
+  return headers;
+}
+
 let state = {};
-try {
-  state = JSON.parse(await readFile(STATE_FILE, 'utf8'));
-} catch {
-  state = {};
+let supabaseStatus = USE_SUPABASE ? 'connecting' : 'disabled';
+let supabaseError = null;
+
+async function loadFromSupabase() {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?select=key,value`, {
+    headers: supabaseHeaders({ Accept: 'application/json' })
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => '');
+    throw new Error(`Supabase GET ${res.status}: ${body.slice(0, 200)}`);
+  }
+  const rows = await res.json();
+  const loaded = {};
+  for (const row of rows || []) {
+    if (row && typeof row.key === 'string' && typeof row.value === 'string') {
+      loaded[row.key] = row.value;
+    }
+  }
+  return loaded;
+}
+
+async function upsertToSupabase(key, value) {
+  const url = `${SUPABASE_URL}/rest/v1/${SUPABASE_TABLE}?on_conflict=key`;
+  const payload = JSON.stringify([{ key, value, updated_at: new Date().toISOString() }]);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: supabaseHeaders({
+          'Content-Type': 'application/json',
+          Prefer: 'resolution=merge-duplicates,return=minimal'
+        }),
+        body: payload
+      });
+      if (!res.ok) {
+        const body = await res.text().catch(() => '');
+        throw new Error(`Supabase UPSERT ${res.status}: ${body.slice(0, 200)}`);
+      }
+      supabaseStatus = 'connected';
+      supabaseError = null;
+      return;
+    } catch (err) {
+      if (attempt >= 2) {
+        supabaseStatus = 'error';
+        supabaseError = err.message;
+        throw err;
+      }
+      await new Promise(resolve => setTimeout(resolve, 250 * (attempt + 1)));
+    }
+  }
+}
+
+if (USE_SUPABASE) {
+  try {
+    state = await loadFromSupabase();
+    supabaseStatus = 'connected';
+  } catch (err) {
+    supabaseStatus = 'error';
+    supabaseError = err.message;
+    console.error('Supabase initial load failed (check SUPABASE_URL, key, and supabase/schema.sql):', err.message);
+    state = {};
+  }
+} else {
+  try {
+    state = JSON.parse(await readFile(STATE_FILE, 'utf8'));
+  } catch {
+    state = {};
+  }
 }
 
 let writeQueue = Promise.resolve();
-function persistState() {
+function persistState(changedKey, changedValue) {
+  if (USE_SUPABASE) {
+    writeQueue = writeQueue
+      .then(() => upsertToSupabase(changedKey, changedValue))
+      .catch(err => console.error(`Failed to save "${changedKey}" to Supabase:`, err.message));
+    return;
+  }
+
   const snapshot = JSON.stringify(state);
   writeQueue = writeQueue
     .then(async () => {
@@ -60,6 +175,82 @@ function persistState() {
       }
     })
     .catch(err => console.error('Failed to save state:', err.message));
+}
+
+function parseStateArray(key) {
+  try {
+    const parsed = JSON.parse(state[key] || '[]');
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+// Privacy-safe public schedule projection: never exposes users, passengers,
+// manifests, payments, bookings, or audit logs to unauthenticated viewers.
+function buildPublicSchedules() {
+  const activeBoats = parseStateArray('boats')
+    .filter(b => b && b.registration_status === 'Verified' && b.boat_status === 'Active')
+    .map(b => ({
+      id: b.id,
+      name: b.name,
+      boat_type: b.boat_type,
+      registration_status: b.registration_status,
+      boat_status: b.boat_status
+    }));
+  const activeBoatIds = new Set(activeBoats.map(b => b.id));
+
+  const routes = parseStateArray('routes').map(r => ({
+    id: r.id,
+    origin_terminal_id: r.origin_terminal_id,
+    destination_terminal_id: r.destination_terminal_id,
+    fare: r.fare
+  }));
+
+  const terminals = parseStateArray('terminals').map(t => ({
+    id: t.id,
+    name: t.name,
+    location: t.location,
+    lat: t.lat,
+    lng: t.lng
+  }));
+
+  const trips = parseStateArray('trips')
+    .filter(t => t && activeBoatIds.has(t.boat_id))
+    .map(t => ({
+      id: t.id,
+      boat_id: t.boat_id,
+      route_id: t.route_id,
+      departure_time: t.departure_time,
+      eta: t.eta,
+      trip_status: t.trip_status,
+      held_reason: t.held_reason || null,
+      updated_at: t.updated_at || null
+    }));
+
+  const latestByBoat = new Map();
+  for (const log of parseStateArray('gps_logs')) {
+    if (!log || !activeBoatIds.has(log.boat_id)) continue;
+    const prev = latestByBoat.get(log.boat_id);
+    if (!prev || new Date(log.recorded_at) > new Date(prev.recorded_at)) {
+      latestByBoat.set(log.boat_id, {
+        boat_id: log.boat_id,
+        lat: log.lat,
+        lng: log.lng,
+        speed_knots: log.speed_knots,
+        recorded_at: log.recorded_at
+      });
+    }
+  }
+
+  return {
+    trips,
+    boats: activeBoats,
+    routes,
+    terminals,
+    gps_logs: [...latestByBoat.values()],
+    server_time: new Date().toISOString()
+  };
 }
 
 function sendJson(res, code, body) {
@@ -85,9 +276,38 @@ function readBody(req, limit = 10 * 1024 * 1024) {
   });
 }
 
+const BLOCKED_PREFIXES = ['/data', '/supabase', '/scripts', '/tests'];
+const BLOCKED_FILES = new Set(['/server.mjs', '/render.yaml', '/package.json', '/package-lock.json', '/opencode.json']);
+
+function isBlockedPath(filePath) {
+  if (BLOCKED_FILES.has(filePath)) return true;
+  if (filePath.split('/').some(seg => seg.startsWith('.'))) return true;
+  return BLOCKED_PREFIXES.some(prefix => filePath === prefix || filePath.startsWith(prefix + '/'));
+}
+
 const server = http.createServer(async (req, res) => {
   try {
     const urlPath = decodeURIComponent((req.url || '/').split('?')[0]);
+
+    if (urlPath === '/api/health') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        return sendJson(res, 405, { error: 'Method not allowed' });
+      }
+      return sendJson(res, 200, {
+        ok: true,
+        storage: USE_SUPABASE ? 'supabase' : 'file',
+        supabase_status: USE_SUPABASE ? supabaseStatus : null,
+        ...(supabaseError ? { supabase_error: supabaseError } : {}),
+        keys: Object.keys(state).length
+      });
+    }
+
+    if (urlPath === '/api/public/schedules') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        return sendJson(res, 405, { error: 'Method not allowed' });
+      }
+      return sendJson(res, 200, buildPublicSchedules());
+    }
 
     if (urlPath === '/api/state') {
       if (req.method === 'GET') return sendJson(res, 200, state);
@@ -103,7 +323,7 @@ const server = http.createServer(async (req, res) => {
           return sendJson(res, 400, { error: 'Expected { key: string, value: string }' });
         }
         state[key] = value;
-        persistState();
+        persistState(key, value);
         return sendJson(res, 200, { ok: true });
       }
       return sendJson(res, 405, { error: 'Method not allowed' });
@@ -114,8 +334,8 @@ const server = http.createServer(async (req, res) => {
     }
 
     const filePath = urlPath === '/' ? '/index.html' : urlPath;
-    // The sync store and the server source are not web assets.
-    if (filePath === '/server.mjs' || filePath === '/data' || filePath.startsWith('/data/')) {
+    // Server source, sync store, dotfiles, and internal scripts are not web assets.
+    if (isBlockedPath(filePath)) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('Not found');
     }
@@ -153,12 +373,15 @@ server.on('error', err => {
 });
 
 server.listen(PORT, () => {
-  console.log('BoatTrack running (shared data store: data/state.json)');
-  console.log(`  Local:   http://127.0.0.1:${PORT}/login.html`);
+  const storeLabel = USE_SUPABASE
+    ? `Supabase (${supabaseStatus})`
+    : 'local data/state.json';
+  console.log(`BoatTrack running (shared data store: ${storeLabel})`);
+  console.log(`  Local:   http://127.0.0.1:${PORT}/`);
   for (const nets of Object.values(os.networkInterfaces())) {
     for (const net of nets || []) {
       if (net.family === 'IPv4' && !net.internal) {
-        console.log(`  Network: http://${net.address}:${PORT}/  (phone via port share/LAN)`);
+        console.log(`  Network: http://${net.address}:${PORT}/  (phone via LAN)`);
       }
     }
   }
