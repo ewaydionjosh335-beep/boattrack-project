@@ -47,15 +47,117 @@
       .navbar .nav-links .btn { flex: 1; }
     }
 
+    /* Right-to-Left Text Reveal departure announcement banner */
+    .departing-banner {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1.25rem;
+      padding: 0.875rem 1.125rem;
+      border-radius: var(--radius-md);
+      background: linear-gradient(135deg, var(--primary-dark) 0%, var(--primary) 100%);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      border-left: 4px solid #f59e0b;
+      box-shadow: var(--shadow-md);
+      color: var(--text-light);
+      max-width: 100%;
+    }
+    .departing-banner[hidden],
+    .departing-banner-counter[hidden] {
+      display: none;
+    }
+    .departing-banner-tag {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      flex-shrink: 0;
+      padding: 0.25rem 0.6rem;
+      border-radius: 999px;
+      background: rgba(245, 158, 11, 0.18);
+      border: 1px solid rgba(245, 158, 11, 0.45);
+      color: #fde68a;
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+    }
+    .departing-banner-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #f59e0b;
+      animation: departingPulse 1.4s ease-in-out infinite;
+    }
+    .departing-banner-body {
+      flex: 1 1 200px;
+      min-width: 0;
+      overflow: hidden;
+    }
+    .departing-banner-text {
+      margin: 0;
+      color: #f8fafc;
+      font-size: 0.95rem;
+      font-weight: 600;
+      line-height: 1.4;
+      overflow-wrap: break-word;
+    }
+    .departing-banner-text.is-revealing {
+      animation: rtlTextReveal 0.9s cubic-bezier(0.22, 1, 0.36, 1) both;
+      will-change: clip-path, transform, opacity;
+    }
+    .departing-banner-counter {
+      flex-shrink: 0;
+      font-size: 0.75rem;
+      font-weight: 600;
+      color: #cbd5e1;
+      background: rgba(255, 255, 255, 0.08);
+      padding: 0.2rem 0.55rem;
+      border-radius: 999px;
+      font-variant-numeric: tabular-nums;
+    }
+    @keyframes rtlTextReveal {
+      from {
+        clip-path: inset(0 0 0 100%);
+        transform: translateX(18px);
+        opacity: 0.25;
+      }
+      to {
+        clip-path: inset(0 0 0 0);
+        transform: translateX(0);
+        opacity: 1;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .departing-banner-dot,
+      .departing-banner-text.is-revealing {
+        animation: none !important;
+        clip-path: none !important;
+        transform: none !important;
+        opacity: 1 !important;
+      }
+    }
+
     /* Phones: schedule rows collapse into stacked label/value cards
-       (labels come from td[data-label]) instead of a scrolling 8-column table. */
+       (labels come from td[data-label]) instead of a scrolling table. */
     @media (max-width: 640px) {
+      .departing-banner {
+        padding: 0.75rem 0.9rem;
+        gap: 0.5rem 0.75rem;
+      }
+      .departing-banner-text {
+        font-size: 0.9rem;
+      }
       .table-container.schedule-cards {
         background: transparent;
         border: 0;
         overflow: visible;
+        box-shadow: none;
       }
-      .table-container.schedule-cards table { min-width: 0; }
+      .table-container.schedule-cards table {
+        width: 100%;
+        min-width: 0;
+      }
       .table-container.schedule-cards thead { display: none; }
       .table-container.schedule-cards tbody,
       .table-container.schedule-cards tr,
@@ -72,7 +174,7 @@
       .table-container.schedule-cards td {
         display: flex;
         justify-content: space-between;
-        align-items: baseline;
+        align-items: center;
         gap: 1rem;
         padding: 0.5rem 0;
         border-bottom: 1px dashed var(--border);
@@ -150,6 +252,24 @@
       </div>
     </div>
 
+    <section
+      id="departingBanner"
+      class="departing-banner"
+      role="status"
+      aria-live="polite"
+      aria-atomic="true"
+      hidden
+    >
+      <span class="departing-banner-tag" aria-hidden="true">
+        <span class="departing-banner-dot"></span>
+        Departing Soon
+      </span>
+      <div class="departing-banner-body">
+        <p id="departingBannerText" class="departing-banner-text"></p>
+      </div>
+      <span id="departingBannerCounter" class="departing-banner-counter" hidden></span>
+    </section>
+
     <div class="table-container table-scroll schedule-cards">
       <table>
         <thead>
@@ -186,15 +306,22 @@
     import { ui } from '/js/ui.js';
     import { etaService } from '/js/services/etaService.js';
 
-    await seedDatabase();
-    await auth.initNavbarAuth();
+    // ---- Feature configuration ----
+    // Threshold (in minutes) before a scheduled trip automatically displays as "Departing".
+    const DEPARTING_MINS = 2;
 
-    let allTrips = [];
-    let allBoats = [];
-    let allRoutes = [];
-    let allTerminals = [];
-    let allLogs = [];
-    let latestLogByBoat = new Map();
+    // Column used for the live countdown and auto-status transition.
+    // Default: 'departure_time' (the Time column). Switch to 'eta' to count down to ETA instead.
+    const COUNTDOWN_FIELD = 'departure_time';
+
+    // How often the announcement banner rotates when multiple trips are Departing.
+    const BANNER_ROTATE_MS = 4000;
+
+    // How often live schedule data is refreshed from the shared backend (/api/public/schedules).
+    const DATA_POLL_MS = 10000;
+
+    // Manual / terminal statuses that auto-status logic must never overwrite.
+    const PROTECTED_STATUSES = new Set(['cancelled', 'delayed', 'held', 'arrived', 'departed']);
 
     // Built-in sample trips. They keep a fresh install from looking empty; once a
     // real trip is scheduled for today, the board shows only the real schedule.
@@ -204,38 +331,252 @@
     // position is fresh; stale feed falls back to the scheduled arrival time.
     const LIVE_GPS_WINDOW_MS = 10 * 60 * 1000;
 
+    // Always format displayed schedule times in Philippine Time (Asia/Manila).
+    const MANILA_TIME_FMT = new Intl.DateTimeFormat('en-US', {
+      timeZone: 'Asia/Manila',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true
+    });
+
+    const esc = ui.escapeHtml;
+
+    let allTrips = [];
+    let allBoats = [];
+    let allRoutes = [];
+    let allTerminals = [];
+    let allLogs = [];
+    let latestLogByBoat = new Map();
+    let liveEtaByTripId = new Map();
+
+    let lastTableHtml = '';
+    let activeDepartingItems = [];
+    let bannerIndex = 0;
+    let bannerRotateTimer = null;
+    let lastBannerText = '';
+    let localSeededOnce = false;
+
+    await auth.initNavbarAuth();
+
+    /**
+     * Parse a trip timestamp into UTC epoch milliseconds assuming Asia/Manila (UTC+8)
+     * whenever the stored string omits an explicit timezone offset (e.g. "2026-12-16T09:00:00").
+     */
+    function parseManilaMs(value) {
+      if (!value) return NaN;
+      if (value instanceof Date) return value.getTime();
+      const raw = String(value).trim();
+      const normalized = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw)
+        ? `${raw}+08:00`
+        : raw;
+      return Date.parse(normalized);
+    }
+
+    function formatManilaTime(value) {
+      const ms = parseManilaMs(value);
+      return Number.isFinite(ms) ? MANILA_TIME_FMT.format(new Date(ms)) : '—';
+    }
+
+    /**
+     * Compute the display status for a trip at `nowMs` (UTC epoch ms, timezone-independent).
+     * Never overrides manual/terminal statuses (Cancelled, Delayed, Held, Arrived, Departed).
+     */
+    function computeTripStatus(trip, nowMs) {
+      const rawStatus = String(trip.trip_status || 'Scheduled').trim();
+      const normalized = rawStatus.toLowerCase();
+      if (PROTECTED_STATUSES.has(normalized)) {
+        return { status: rawStatus, diffMs: null };
+      }
+
+      const targetValue = trip[COUNTDOWN_FIELD] || trip.departure_time;
+      const targetMs = parseManilaMs(targetValue);
+      if (!Number.isFinite(targetMs)) {
+        return { status: rawStatus, diffMs: null };
+      }
+
+      const diffMs = targetMs - nowMs;
+      if (diffMs <= 0) {
+        return { status: 'Departed', diffMs };
+      }
+      if (diffMs <= DEPARTING_MINS * 60 * 1000) {
+        return { status: 'Departing', diffMs };
+      }
+      return { status: rawStatus, diffMs };
+    }
+
     function latestLogsByBoat(logs) {
       const map = new Map();
-      for (const log of logs) {
+      for (const log of logs || []) {
         const cur = map.get(log.boat_id);
-        if (!cur || new Date(log.recorded_at) > new Date(cur.recorded_at)) map.set(log.boat_id, log);
+        if (!cur || new Date(log.recorded_at) > new Date(cur.recorded_at)) {
+          map.set(log.boat_id, log);
+        }
       }
       return map;
     }
 
-    async function loadData() {
-      allTrips = await api.trips.list();
-      allBoats = await api.boats.list();
-      allRoutes = await api.routes.list();
-      allTerminals = await api.terminals.list();
-      allLogs = await api.gpsLogs.list();
-      latestLogByBoat = latestLogsByBoat(allLogs);
-
-      const destSelect = document.getElementById('destinationFilter');
-      const uniqueDestIds = [...new Set(allRoutes.map(r => r.destination_terminal_id))];
-      destSelect.innerHTML = '<option value="">All Destinations</option>' + uniqueDestIds.map(id => {
-        const term = allTerminals.find(t => t.id === id);
-        return `<option value="${id}">${term ? term.name : id}</option>`;
-      }).join('');
-
-      await renderTable();
+    /**
+     * Fetch shared live schedule data from the backend's privacy-safe public endpoint
+     * so remote phones read the exact same schedule without logging in.
+     * Falls back to local api/localStorage if served statically without server.mjs.
+     */
+    async function fetchPublicSchedules() {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 8000);
+        const res = await fetch('/api/public/schedules', { cache: 'no-store', signal: ctrl.signal });
+        clearTimeout(timer);
+        if (!res.ok) return null;
+        return await res.json();
+      } catch {
+        return null;
+      }
     }
 
-    async function renderTable() {
-      const search = document.getElementById('searchInput').value.toLowerCase();
+    async function refreshLiveEtas(nowMs) {
+      const nextMap = new Map();
+      const etaData = { routes: allRoutes, terminals: allTerminals, logs: allLogs };
+      await Promise.all(allTrips.map(async (trip) => {
+        const { status } = computeTripStatus(trip, nowMs);
+        if (status !== 'Departed') return;
+        const lastLog = latestLogByBoat.get(trip.boat_id);
+        const ageMs = lastLog ? nowMs - new Date(lastLog.recorded_at).getTime() : Infinity;
+        if (ageMs < 0 || ageMs > LIVE_GPS_WINDOW_MS) return;
+        try {
+          const est = await etaService.estimate(trip, etaData);
+          if (est) nextMap.set(trip.id, formatManilaTime(est));
+        } catch {
+          // Malformed GPS log falls back cleanly to scheduled ETA.
+        }
+      }));
+      liveEtaByTripId = nextMap;
+    }
+
+    function syncDestinationOptions() {
+      const destSelect = document.getElementById('destinationFilter');
+      const previousSelection = destSelect.value;
+      const uniqueDestIds = [...new Set(allRoutes.map(r => r.destination_terminal_id))];
+      const nextOptionsHtml = '<option value="">All Destinations</option>' + uniqueDestIds.map(id => {
+        const term = allTerminals.find(t => t.id === id);
+        return `<option value="${esc(id)}">${esc(term ? term.name : id)}</option>`;
+      }).join('');
+
+      if (destSelect.innerHTML !== nextOptionsHtml) {
+        destSelect.innerHTML = nextOptionsHtml;
+        // Preserve the passenger's selected filter across background refreshes.
+        if (previousSelection && uniqueDestIds.includes(previousSelection)) {
+          destSelect.value = previousSelection;
+        }
+      }
+    }
+
+    async function loadData() {
+      const serverData = await fetchPublicSchedules();
+      const serverHasData = serverData
+        && ((serverData.boats && serverData.boats.length > 0) || (serverData.trips && serverData.trips.length > 0));
+
+      if (serverHasData) {
+        allTrips = serverData.trips || [];
+        allBoats = serverData.boats || [];
+        allRoutes = serverData.routes || [];
+        allTerminals = serverData.terminals || [];
+        allLogs = serverData.gps_logs || [];
+      } else {
+        // Fresh install or offline static preview: seed local store once and read via api.
+        if (!localSeededOnce) {
+          await seedDatabase();
+          localSeededOnce = true;
+        }
+        allTrips = await api.trips.list();
+        allBoats = await api.boats.list();
+        allRoutes = await api.routes.list();
+        allTerminals = await api.terminals.list();
+        allLogs = await api.gpsLogs.list();
+      }
+
+      latestLogByBoat = latestLogsByBoat(allLogs);
+      syncDestinationOptions();
+      await refreshLiveEtas(Date.now());
+      renderBoard();
+    }
+
+    // ---- Right-to-Left Text Reveal Announcement Banner ----
+    function stopBannerRotation() {
+      if (bannerRotateTimer) {
+        clearInterval(bannerRotateTimer);
+        bannerRotateTimer = null;
+      }
+    }
+
+    function showBannerMessage(text, index, total) {
+      const bannerEl = document.getElementById('departingBanner');
+      const textEl = document.getElementById('departingBannerText');
+      const counterEl = document.getElementById('departingBannerCounter');
+
+      bannerEl.hidden = false;
+
+      if (total > 1) {
+        counterEl.textContent = `${index + 1} / ${total}`;
+        counterEl.hidden = false;
+      } else {
+        counterEl.hidden = true;
+      }
+
+      // Only replay the RTL reveal animation when the displayed text changes.
+      if (text !== lastBannerText) {
+        lastBannerText = text;
+        textEl.textContent = text;
+        textEl.classList.remove('is-revealing');
+        void textEl.offsetWidth; // Force reflow so CSS keyframe replays cleanly
+        textEl.classList.add('is-revealing');
+      }
+    }
+
+    function updateDepartingBanner(departingItems) {
+      const bannerEl = document.getElementById('departingBanner');
+      activeDepartingItems = departingItems;
+
+      if (departingItems.length === 0) {
+        stopBannerRotation();
+        bannerEl.hidden = true;
+        bannerIndex = 0;
+        lastBannerText = '';
+        return;
+      }
+
+      if (bannerIndex >= departingItems.length) {
+        bannerIndex = 0;
+      }
+
+      const current = departingItems[bannerIndex];
+      showBannerMessage(current.message, bannerIndex, departingItems.length);
+
+      if (departingItems.length > 1) {
+        if (!bannerRotateTimer) {
+          bannerRotateTimer = setInterval(() => {
+            if (activeDepartingItems.length <= 1) {
+              stopBannerRotation();
+              return;
+            }
+            bannerIndex = (bannerIndex + 1) % activeDepartingItems.length;
+            const next = activeDepartingItems[bannerIndex];
+            showBannerMessage(next.message, bannerIndex, activeDepartingItems.length);
+          }, BANNER_ROTATE_MS);
+        }
+      } else {
+        stopBannerRotation();
+      }
+    }
+
+    /**
+     * Synchronous render run on every 1-second tick, search/filter change, and data poll.
+     */
+    function renderBoard() {
+      const nowMs = Date.now();
+      const search = document.getElementById('searchInput').value.trim().toLowerCase();
       const destFilter = document.getElementById('destinationFilter').value;
-      // PHT date, matching every other page; UTC here hid trips 00:00-07:59 PHT.
-      const todayStr = ui.localDateStr();
+      // Today's date in Asia/Manila (PHT) so midnight rollovers match local port time.
+      const todayStr = ui.localDateStr(new Date(nowMs));
 
       const filtered = allTrips.filter(trip => {
         const boat = allBoats.find(b => b.id === trip.boat_id);
@@ -244,12 +585,9 @@
         const route = allRoutes.find(r => r.id === trip.route_id);
         if (!route) return false;
 
-        // Schedule only for today (PHT)
         if (!trip.departure_time || ui.localDateStr(trip.departure_time) !== todayStr) return false;
 
-        const origin = allTerminals.find(t => t.id === route.origin_terminal_id);
         const dest = allTerminals.find(t => t.id === route.destination_terminal_id);
-
         if (destFilter && route.destination_terminal_id !== destFilter) return false;
 
         if (search) {
@@ -263,60 +601,79 @@
 
       const tbody = document.getElementById('schedulesTable');
       const realTrips = filtered.filter(t => !DEMO_TRIP_IDS.has(t.id));
-      const visibleTrips = realTrips.length > 0 ? realTrips : filtered;
+      const visibleTrips = (realTrips.length > 0 ? realTrips : filtered)
+        .slice()
+        .sort((a, b) => parseManilaMs(a.departure_time) - parseManilaMs(b.departure_time));
+
       if (visibleTrips.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="table-message">No scheduled trips for today matching filters.</td></tr>';
+        const emptyHtml = '<tr><td colspan="6" class="table-message">No scheduled trips for today matching filters.</td></tr>';
+        if (lastTableHtml !== emptyHtml) {
+          tbody.innerHTML = emptyHtml;
+          lastTableHtml = emptyHtml;
+        }
+        updateDepartingBanner([]);
         return;
       }
 
-      const etaData = { routes: allRoutes, terminals: allTerminals, logs: allLogs };
+      const departingItems = [];
 
-      const rows = await Promise.all(visibleTrips.map(async (trip) => {
+      const rowsHtml = visibleTrips.map((trip) => {
         const boat = allBoats.find(b => b.id === trip.boat_id);
         const route = allRoutes.find(r => r.id === trip.route_id);
         const origin = allTerminals.find(t => t.id === route.origin_terminal_id);
         const dest = allTerminals.find(t => t.id === route.destination_terminal_id);
-        const depTime = new Date(trip.departure_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        let etaTime = new Date(trip.eta).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        let etaLive = false;
 
-        if (trip.trip_status === 'Departed') {
-          const lastLog = latestLogByBoat.get(trip.boat_id);
-          const ageMs = lastLog ? Date.now() - new Date(lastLog.recorded_at).getTime() : Infinity;
-          if (ageMs >= 0 && ageMs <= LIVE_GPS_WINDOW_MS) {
-            // One malformed log must not blank the whole board; fall back to the scheduled ETA.
-            let est = null;
-            try {
-              est = await etaService.estimate(trip, etaData);
-            } catch {
-              est = null;
-            }
-            if (est) {
-              etaTime = new Date(est).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-              etaLive = true;
-            }
-          }
+        const originName = origin ? origin.name : 'Origin';
+        const destName = dest ? dest.name : 'Dest';
+        const depTime = formatManilaTime(trip.departure_time);
+        const { status, diffMs } = computeTripStatus(trip, nowMs);
+
+        const liveEta = status === 'Departed' ? liveEtaByTripId.get(trip.id) : null;
+        const etaTime = liveEta || formatManilaTime(trip.eta);
+        const etaLive = Boolean(liveEta);
+
+        if (status === 'Departing' && diffMs !== null) {
+          const minsLeft = Math.max(1, Math.ceil(diffMs / 60000));
+          departingItems.push({
+            id: trip.id,
+            diffMs,
+            message: `${boat.name} is departing in ${minsLeft} min: ${originName} → ${destName}`
+          });
         }
+
+        const badgeClass = `badge-${status.toLowerCase().replace(/[^a-z0-9_-]/g, '')}`;
 
         return `
           <tr>
-            <td data-label="Time"><strong>${depTime}</strong></td>
-            <td data-label="Vessel"><strong>${boat.name}</strong></td>
-            <td data-label="Route">${origin ? origin.name : 'Origin'} → <strong>${dest ? dest.name : 'Dest'}</strong></td>
-            <td data-label="ETA"><strong>${etaTime}</strong>${etaLive ? ' <span class="badge badge-departed" style="font-size: 0.65rem; padding: 0.1rem 0.45rem; vertical-align: middle;">Live</span>' : ''}</td>
-            <td data-label="Fare">₱${route.fare.toFixed(2)}</td>
-            <td data-label="Status"><span class="badge badge-${trip.trip_status.toLowerCase()}">${trip.trip_status}</span></td>
+            <td data-label="Time"><strong>${esc(depTime)}</strong></td>
+            <td data-label="Vessel"><strong>${esc(boat.name)}</strong></td>
+            <td data-label="Route">${esc(originName)} → <strong>${esc(destName)}</strong></td>
+            <td data-label="ETA"><strong>${esc(etaTime)}</strong>${etaLive ? ' <span class="badge badge-departed" style="font-size: 0.65rem; padding: 0.1rem 0.45rem; vertical-align: middle;">Live</span>' : ''}</td>
+            <td data-label="Fare">₱${Number(route.fare).toFixed(2)}</td>
+            <td data-label="Status"><span class="badge ${badgeClass}">${esc(status)}</span></td>
           </tr>
         `;
-      }));
-      tbody.innerHTML = rows.join('');
+      }).join('');
+
+      if (lastTableHtml !== rowsHtml) {
+        tbody.innerHTML = rowsHtml;
+        lastTableHtml = rowsHtml;
+      }
+
+      // Show soonest departing vessel first in the banner.
+      departingItems.sort((a, b) => a.diffMs - b.diffMs);
+      updateDepartingBanner(departingItems);
     }
 
-    document.getElementById('searchInput').addEventListener('input', renderTable);
-    document.getElementById('destinationFilter').addEventListener('change', renderTable);
+    document.getElementById('searchInput').addEventListener('input', renderBoard);
+    document.getElementById('destinationFilter').addEventListener('change', renderBoard);
+    window.addEventListener('storage', () => { loadData(); });
 
-    loadData();
-    setInterval(loadData, 10000);
+    await loadData();
+    // Recalculate Departing / Departed statuses & banner countdown every second without reload.
+    setInterval(renderBoard, 1000);
+    // Refresh shared schedule dataset periodically from backend.
+    setInterval(loadData, DATA_POLL_MS);
   </script>
 </body>
 </html>

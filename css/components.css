@@ -162,6 +162,36 @@
   background-color: rgba(231, 111, 81, 0.15);
   color: var(--danger);
 }
+.badge-departing {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background-color: #fef3c7;
+  color: #92400e;
+  border: 1px solid #f59e0b;
+}
+.badge-departing::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background-color: #d97706;
+  animation: departingPulse 1.4s ease-in-out infinite;
+}
+.badge-delayed {
+  background-color: rgba(65, 90, 119, 0.16);
+  color: var(--primary);
+  border: 1px solid rgba(65, 90, 119, 0.35);
+}
+@keyframes departingPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.4; transform: scale(0.8); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .badge-departing::before {
+    animation: none;
+  }
+}
 
 .card {
   background-color: var(--bg-card);
