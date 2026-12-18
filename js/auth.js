@@ -133,8 +133,5 @@ export const auth = {
     auth._crewStatusHandler = check;
     auth._crewStatusTimer = setInterval(check, intervalMs);
     window.addEventListener('storage', check);
-  },
-
-  /** @deprecated No-op kept until index.html removes its call in Round 10. */
-  async initNavbarAuth() {}
+  }
 };

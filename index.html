@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>BoatTrack - Binangonan Port Monitoring & Ticketing</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
@@ -156,8 +156,6 @@
       }
     }
 
-    /* Phones: schedule rows collapse into stacked label/value cards
-       (labels come from td[data-label]) instead of a scrolling table. */
     @media (max-width: 640px) {
       .departing-banner {
         padding: 0.75rem 0.9rem;
@@ -165,63 +163,6 @@
       }
       .departing-banner-text {
         font-size: 0.9rem;
-      }
-      .table-container.schedule-cards {
-        background: transparent;
-        border: 0;
-        overflow: visible;
-        box-shadow: none;
-      }
-      .table-container.schedule-cards table {
-        width: 100%;
-        min-width: 0;
-      }
-      .table-container.schedule-cards thead { display: none; }
-      .table-container.schedule-cards tbody,
-      .table-container.schedule-cards tr,
-      .table-container.schedule-cards td { display: block; }
-      .table-container.schedule-cards tr {
-        background: var(--bg-card);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-md);
-        box-shadow: var(--shadow-sm);
-        padding: 0.25rem 1rem;
-        margin-bottom: 0.75rem;
-      }
-      .table-container.schedule-cards tr:last-child { margin-bottom: 0; }
-      .table-container.schedule-cards td {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        gap: 1rem;
-        padding: 0.5rem 0;
-        border-bottom: 1px dashed var(--border);
-        text-align: right;
-        white-space: normal;
-        overflow-wrap: break-word;
-      }
-      .table-container.schedule-cards td:last-child { border-bottom: 0; }
-      .table-container.schedule-cards td[data-label]::before {
-        content: attr(data-label);
-        flex-shrink: 0;
-        font-size: 0.75rem;
-        font-weight: 600;
-        letter-spacing: 0.5px;
-        text-transform: uppercase;
-        color: var(--text-muted);
-        text-align: left;
-      }
-      .table-container.schedule-cards td.table-message {
-        display: block;
-        text-align: center;
-        border-bottom: 0;
-      }
-      /* Undo the shared .table-scroll pinned last column inside card layout. */
-      .table-container.schedule-cards td:last-child,
-      .table-container.schedule-cards th:last-child {
-        position: static;
-        box-shadow: none;
-        background: transparent;
       }
     }
     footer p { margin-bottom: 0.5rem; }
@@ -233,7 +174,7 @@
     <div class="container">
       <a href="/index.html" class="nav-brand">
         <span class="brand-mark">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.3.6 4.5 1.62 6"/><path d="M12 10V4l3 2-3 2"/></svg>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 21c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1 .6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1"/><path d="M19.38 20A11.6 11.6 0 0 0 21 14l-9-4-9 4c0 2.3.6 4.5 1.62 6"/><path d="M12 10V4l3 2-3 2"/></svg>
         </span>
         <span class="nav-brand-text">
           BoatTrack
@@ -258,11 +199,11 @@
     <div class="card" style="margin-bottom: 2rem;">
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 1.25rem;">
         <div class="form-group" style="margin-bottom: 0;">
-          <label class="form-label">Search Vessel / Destination</label>
+          <label class="form-label" for="searchInput">Search Vessel / Destination</label>
           <input type="text" id="searchInput" class="form-control" placeholder="Search...">
         </div>
         <div class="form-group" style="margin-bottom: 0;">
-          <label class="form-label">Filter Destination</label>
+          <label class="form-label" for="destinationFilter">Filter Destination</label>
           <select id="destinationFilter" class="form-control">
             <option value="">All Destinations</option>
           </select>
@@ -288,7 +229,7 @@
       <span id="departingBannerCounter" class="departing-banner-counter" hidden></span>
     </section>
 
-    <div class="table-container table-scroll schedule-cards">
+    <div class="table-container table-scroll table-cards">
       <table>
         <thead>
           <tr>
@@ -311,7 +252,7 @@
     <div class="container">
       <p><strong>BoatTrack System - Binangonan Port, Rizal</strong></p>
       <p>University of Rizal System | BSIT Capstone Project</p>
-      <p style="font-size: 0.85rem; margin-top: 1rem; color: #6c757d;">
+      <p style="font-size: 0.85rem; margin-top: 1rem; color: #adb5bd;">
         Data Privacy Act of 2012 (RA 10173) Notice: All personal and manifest data collected are securely protected and used strictly for port safety and passenger monitoring.
       </p>
     </div>
@@ -320,7 +261,6 @@
   <script type="module">
     import { api } from '/js/api.js';
     import { seedDatabase } from '/js/seed.js';
-    import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
     import { etaService } from '/js/services/etaService.js';
 
@@ -374,8 +314,8 @@
     let bannerRotateTimer = null;
     let lastBannerText = '';
     let localSeededOnce = false;
-
-    await auth.initNavbarAuth();
+    let isLoadingData = false;
+    let hasLoadedOnce = false;
 
     /**
      * Parse a trip timestamp into UTC epoch milliseconds assuming Asia/Manila (UTC+8)
@@ -495,33 +435,47 @@
     }
 
     async function loadData() {
-      const serverData = await fetchPublicSchedules();
-      const serverHasData = serverData
-        && ((serverData.boats && serverData.boats.length > 0) || (serverData.trips && serverData.trips.length > 0));
+      if (isLoadingData) return;
+      isLoadingData = true;
+      try {
+        const serverData = await fetchPublicSchedules();
+        const serverHasData = serverData
+          && ((serverData.boats && serverData.boats.length > 0) || (serverData.trips && serverData.trips.length > 0));
 
-      if (serverHasData) {
-        allTrips = serverData.trips || [];
-        allBoats = serverData.boats || [];
-        allRoutes = serverData.routes || [];
-        allTerminals = serverData.terminals || [];
-        allLogs = serverData.gps_logs || [];
-      } else {
-        // Fresh install or offline static preview: seed local store once and read via api.
-        if (!localSeededOnce) {
-          await seedDatabase();
-          localSeededOnce = true;
+        if (serverHasData) {
+          allTrips = serverData.trips || [];
+          allBoats = serverData.boats || [];
+          allRoutes = serverData.routes || [];
+          allTerminals = serverData.terminals || [];
+          allLogs = serverData.gps_logs || [];
+        } else {
+          // Fresh install or offline static preview: seed local store once and read via api.
+          if (!localSeededOnce) {
+            await seedDatabase();
+            localSeededOnce = true;
+          }
+          [allTrips, allBoats, allRoutes, allTerminals, allLogs] = await Promise.all([
+            api.trips.list(),
+            api.boats.list(),
+            api.routes.list(),
+            api.terminals.list(),
+            api.gpsLogs.list()
+          ]);
         }
-        allTrips = await api.trips.list();
-        allBoats = await api.boats.list();
-        allRoutes = await api.routes.list();
-        allTerminals = await api.terminals.list();
-        allLogs = await api.gpsLogs.list();
-      }
 
-      latestLogByBoat = latestLogsByBoat(allLogs);
-      syncDestinationOptions();
-      await refreshLiveEtas(Date.now());
-      renderBoard();
+        latestLogByBoat = latestLogsByBoat(allLogs);
+        syncDestinationOptions();
+        await refreshLiveEtas(Date.now());
+        hasLoadedOnce = true;
+        renderBoard();
+      } catch (err) {
+        if (!hasLoadedOnce) {
+          const tbody = document.getElementById('schedulesTable');
+          tbody.innerHTML = `<tr><td colspan="6" class="table-message text-danger">Failed to load schedules: ${esc(err?.message || 'Unknown error')}</td></tr>`;
+        }
+      } finally {
+        isLoadingData = false;
+      }
     }
 
     // ---- Right-to-Left Text Reveal Announcement Banner ----
@@ -615,8 +569,8 @@
         if (destFilter && route.destination_terminal_id !== destFilter) return false;
 
         if (search) {
-          const matchBoat = boat.name.toLowerCase().includes(search);
-          const matchDest = dest && dest.name.toLowerCase().includes(search);
+          const matchBoat = (boat.name || '').toLowerCase().includes(search);
+          const matchDest = Boolean(dest && (dest.name || '').toLowerCase().includes(search));
           if (!matchBoat && !matchDest) return false;
         }
 
@@ -677,6 +631,7 @@
           }
         }
 
+        const boatName = boat.name || 'Vessel';
         if (crewAnnounced && status === 'Departing') {
           const withinCountdown = diffMs !== null && diffMs > 0 && diffMs <= DEPARTING_MINS * 60 * 1000;
           const timingPhrase = withinCountdown
@@ -685,19 +640,21 @@
           departingItems.push({
             id: trip.id,
             sortMs: trip.departing_announced_at ? Date.parse(trip.departing_announced_at) : nowMs,
-            message: `${boat.name} ${timingPhrase}: ${originName} → ${destName}`
+            message: `${boatName} ${timingPhrase}: ${originName} → ${destName}`
           });
         }
 
         const badgeClass = `badge-${status.toLowerCase().replace(/[^a-z0-9_-]/g, '')}`;
+        const parsedFare = route && route.fare != null ? parseFloat(route.fare) : NaN;
+        const fareDisplay = Number.isFinite(parsedFare) ? parsedFare.toFixed(2) : '0.00';
 
         return `
           <tr>
             <td data-label="Time"><strong>${esc(depTime)}</strong></td>
-            <td data-label="Vessel"><strong>${esc(boat.name)}</strong></td>
+            <td data-label="Vessel"><strong>${esc(boatName)}</strong></td>
             <td data-label="Route">${esc(originName)} → <strong>${esc(destName)}</strong></td>
             <td data-label="ETA"><strong>${esc(etaTime)}</strong>${etaLive ? ' <span class="badge badge-departed" style="font-size: 0.65rem; padding: 0.1rem 0.45rem; vertical-align: middle;">Live</span>' : ''}</td>
-            <td data-label="Fare">₱${Number(route.fare).toFixed(2)}</td>
+            <td data-label="Fare">₱${esc(fareDisplay)}</td>
             <td data-label="Status"><span class="badge ${badgeClass}">${esc(status)}</span></td>
           </tr>
         `;
