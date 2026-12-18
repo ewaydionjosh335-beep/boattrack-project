@@ -3,31 +3,38 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Private Booking Review - BoatTrack Receptionist</title>
+  <title>Booking Review - BoatTrack Receptionist</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .drawer {
+    .review-filters-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+      gap: 1rem;
+    }
+    .drawer-backdrop {
       display: none;
       position: fixed;
-      top: 0; right: 0; width: 450px; max-width: 100vw; height: 100dvh;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.45);
+      z-index: 2000;
+      justify-content: flex-end;
+      align-items: stretch;
+    }
+    .drawer {
+      width: 450px;
+      max-width: 100vw;
+      height: 100dvh;
       background: white;
       box-shadow: var(--shadow-lg);
-      z-index: 2000;
       padding: 1.5rem;
       overflow-y: auto;
       padding-bottom: calc(1.5rem + env(safe-area-inset-bottom));
+      border-radius: 0;
+      margin: 0;
     }
-    .drawer-overlay {
-      display: none;
-      position: fixed;
-      top: 0; left: 0; width: 100%; height: 100%;
-      background: rgba(0,0,0,0.4);
-      z-index: 1999;
-    }
-
     @media (max-width: 480px) {
       .drawer {
         width: 100vw;
@@ -35,8 +42,7 @@
         padding-bottom: calc(1rem + env(safe-area-inset-bottom));
       }
       .drawer h3 { font-size: 1rem; }
-      /* Filter grid stacks on mobile */
-      .card[style*="grid-template-columns"] { display: grid; grid-template-columns: 1fr !important; }
+      .review-filters-grid { grid-template-columns: 1fr; }
       .table-actions .btn { width: 100%; justify-content: center; }
     }
     @media (max-height: 480px) and (orientation: landscape) {
@@ -58,18 +64,20 @@
     <div class="admin-content">
       <!-- FILTERS -->
       <div class="card" style="margin-bottom: 1.5rem;">
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 1rem;">
+        <div class="review-filters-grid">
           <div class="form-group" style="margin-bottom: 0;">
-            <label class="form-label">Status Filter</label>
+            <label class="form-label" for="statusFilter">Status Filter</label>
             <select id="statusFilter" class="form-control">
               <option value="Reviewing">Reviewing (Pending)</option>
               <option value="Approved">Approved</option>
+              <option value="Paid">Paid</option>
               <option value="Rejected">Rejected</option>
+              <option value="Cancelled">Cancelled</option>
               <option value="">All Bookings</option>
             </select>
           </div>
           <div class="form-group" style="margin-bottom: 0;">
-            <label class="form-label">Type Filter</label>
+            <label class="form-label" for="typeFilter">Type Filter</label>
             <select id="typeFilter" class="form-control">
               <option value="">All Types</option>
               <option value="Passenger">Passenger</option>
@@ -77,7 +85,7 @@
             </select>
           </div>
           <div class="form-group" style="margin-bottom: 0;">
-            <label class="form-label">Date Filter</label>
+            <label class="form-label" for="dateFilter">Date Filter</label>
             <input type="date" id="dateFilter" class="form-control">
           </div>
         </div>
@@ -92,7 +100,7 @@
               <tr>
                 <th>Passenger / User</th>
                 <th>Type</th>
-                <th>Trip & Vessel</th>
+                <th>Trip &amp; Vessel</th>
                 <th>Details</th>
                 <th>Status</th>
                 <th>Action</th>
@@ -107,15 +115,14 @@
     </div>
   </div>
 
-  <!-- DETAIL DRAWER & OVERLAY -->
-  <div id="drawerOverlay" class="drawer-overlay"></div>
-  <div id="bookingDrawer" class="drawer">
-    <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); margin-bottom: 1.5rem;">
-      <h3 style="margin: 0; font-size: 1.15rem; font-weight: 600; line-height: 1.3;">Booking Review &amp; Details</h3>
-      <button type="button" class="modal-close" id="closeDrawerBtn" aria-label="Close">&times;</button>
-    </div>
-    <div id="drawerContent">
-      <!-- Populated dynamically -->
+  <!-- DETAIL DRAWER (wired through ui.modal for Escape, backdrop close, focus trap & ARIA) -->
+  <div id="drawerBackdrop" class="drawer-backdrop">
+    <div id="bookingDrawer" class="modal drawer">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding-bottom: 1rem; border-bottom: 1px solid var(--border); margin-bottom: 1.5rem;">
+        <h3 style="margin: 0; font-size: 1.15rem; font-weight: 600; line-height: 1.3;">Booking Review &amp; Details</h3>
+        <button type="button" class="modal-close" id="closeDrawerBtn" aria-label="Close">&times;</button>
+      </div>
+      <div id="drawerContent"></div>
     </div>
   </div>
 
@@ -131,212 +138,364 @@
 
     ReceptionistSidebar.mount({ activePage: 'booking-review' });
 
-    async function loadBookings() {
-      const statusVal = document.getElementById('statusFilter').value;
-      const typeVal = document.getElementById('typeFilter').value;
-      const dateVal = document.getElementById('dateFilter').value;
+    const esc = ui.escapeHtml;
 
-      const bookings = await api.bookings.list();
-      const passengers = await api.passengers.list();
-      const trips = await api.trips.list();
-      const boats = await api.boats.list();
-      const routes = await api.routes.list();
-      const terminals = await api.terminals.list();
-      const users = await api.users.list();
+    const STATUS_BADGE = {
+      Reviewing: 'badge-pending',
+      Approved: 'badge-active',
+      Paid: 'badge-paid',
+      Rejected: 'badge-rejected',
+      Cancelled: 'badge-cancelled',
+    };
 
-      const filtered = bookings.filter(b => {
-        if (statusVal && b.status !== statusVal) return false;
-        if (typeVal && b.booking_type !== typeVal) return false;
-        const trip = trips.find(t => t.id === b.trip_id);
-        if (dateVal && trip && trip.departure_time && ui.localDateStr(trip.departure_time) !== dateVal) return false;
-        return true;
-      });
+    const drawerBackdrop = document.getElementById('drawerBackdrop');
+    let isDrawerOpen = false;
+    const drawerDialog = ui.modal(drawerBackdrop, {
+      onClose: () => { isDrawerOpen = false; }
+    });
+    document.getElementById('closeDrawerBtn').onclick = () => drawerDialog.close();
 
-      const tbody = document.getElementById('bookingsBody');
-      if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="table-message">No booking requests found.</td></tr>';
-        return;
+    function evaluateApprovalChecks(booking, trip, boat, bookings, manifests, passengers) {
+      const reasons = [];
+      if (!trip || !trip.id) {
+        reasons.push('Assigned trip was not found.');
+      } else if (trip.trip_status !== 'Scheduled') {
+        reasons.push(`Trip is ${trip.trip_status} (only Scheduled trips can be approved).`);
       }
 
-      tbody.innerHTML = filtered.map(b => {
-        const passenger = passengers.find(p => p.id === b.passenger_id) || { full_name: 'Unknown Passenger' };
-        const trip = trips.find(t => t.id === b.trip_id) || {};
-        const boat = boats.find(boatObj => boatObj.id === trip.boat_id) || { name: 'Vessel' };
-        const timeStr = trip.departure_time ? new Date(trip.departure_time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' }) : 'Unscheduled';
+      if (!boat || !boat.id) {
+        reasons.push('Assigned vessel was not found.');
+      } else if (boat.registration_status !== 'Verified' || boat.boat_status !== 'Active') {
+        reasons.push(`Vessel is ${boat.registration_status || 'Unverified'} / ${boat.boat_status || 'Inactive'}.`);
+      }
 
-        let badgeClass = 'badge-pending';
-        if (b.status === 'Approved') badgeClass = 'badge-active';
-        else if (b.status === 'Rejected') badgeClass = 'badge-danger';
+      const otherBookings = bookings.filter(b => b.id !== booking.id);
+      const currentPax = trip?.id ? loadService.bookedPax(manifests, otherBookings, trip.id) : 0;
+      const currentLoad = trip?.id
+        ? loadService.computeTripLoad({ manifests, passengers, bookings: otherBookings, tripId: trip.id })
+        : { cargo_weight_kg: 0, total_load_kg: 0 };
 
-        const detailsText = b.booking_type === 'Cargo' ? `Cargo: ${b.cargo_weight_kg || 0} kg` : `Pax: ${b.passenger_count || 1}`;
+      const paxCap = Number(boat?.passenger_capacity) || 50;
+      const cargoCap = Number(boat?.cargo_capacity) || 0;
+      const maxLoadKg = Number(boat?.max_load_kg) || 0;
 
-        return `
-          <tr>
-            <td data-label="Passenger"><strong>${ui.escapeHtml(passenger.full_name)}</strong></td>
-            <td data-label="Type">${ui.escapeHtml(b.booking_type)}</td>
-            <td data-label="Trip" class="cell-stack">${ui.escapeHtml(boat.name)}<br><small style="color: var(--text-muted);">${ui.escapeHtml(timeStr)}</small></td>
-            <td data-label="Details">${ui.escapeHtml(detailsText)}</td>
-            <td data-label="Status"><span class="badge ${badgeClass}">${ui.escapeHtml(b.status)}</span></td>
-            <td class="cell-action">
-              <button class="btn btn-primary btn-sm review-btn" data-booking-id="${ui.escapeHtml(b.id)}">Review &amp; Action</button>
-            </td>
-          </tr>
-        `;
-      }).join('');
+      let addedPax = 0;
+      let addedCargoKg = 0;
+      let projectedLoadKg = currentLoad.total_load_kg;
 
-      document.querySelectorAll('.review-btn').forEach(btn => {
-        btn.onclick = async () => {
-          const bookingId = btn.getAttribute('data-booking-id');
-          await openBookingDrawer(bookingId);
-        };
-      });
+      if (booking.booking_type === 'Cargo') {
+        addedCargoKg = Number(booking.cargo_weight_kg) || 0;
+        projectedLoadKg = currentLoad.total_load_kg + addedCargoKg;
+        if (cargoCap > 0 && currentLoad.cargo_weight_kg + addedCargoKg > cargoCap) {
+          reasons.push(`Cargo exceeds capacity (${(currentLoad.cargo_weight_kg + addedCargoKg).toFixed(1)} / ${cargoCap} kg).`);
+        }
+        if (maxLoadKg > 0 && projectedLoadKg > maxLoadKg) {
+          reasons.push(`Total vessel load exceeds max load (${projectedLoadKg.toFixed(1)} / ${maxLoadKg} kg).`);
+        }
+      } else {
+        addedPax = Math.max(1, parseInt(booking.passenger_count, 10) || 1);
+        if (currentPax + addedPax > paxCap) {
+          reasons.push(`Passenger count exceeds capacity (${currentPax + addedPax} / ${paxCap}).`);
+        }
+        const psg = passengers.find(p => p.id === booking.passenger_id);
+        const unitWeight = Number(psg?.weight_kg) > 0 ? Number(psg.weight_kg) : 65;
+        const unmanifestedPaxWeight = otherBookings
+          .filter(b => b.trip_id === trip?.id && (b.status === 'Approved' || b.status === 'Paid') && b.booking_type !== 'Cargo')
+          .reduce((sum, b) => {
+            const booked = Math.max(1, parseInt(b.passenger_count, 10) || 1);
+            const boarded = manifests.filter(m => m.booking_id === b.id).length;
+            const rem = Math.max(0, booked - boarded);
+            const bp = passengers.find(p => p.id === b.passenger_id);
+            const bw = Number(bp?.weight_kg) > 0 ? Number(bp.weight_kg) : 65;
+            return sum + rem * bw;
+          }, 0);
+        projectedLoadKg = currentLoad.total_load_kg + unmanifestedPaxWeight + addedPax * unitWeight;
+        if (maxLoadKg > 0 && projectedLoadKg > maxLoadKg) {
+          reasons.push(`Projected vessel load exceeds max load (${projectedLoadKg.toFixed(1)} / ${maxLoadKg} kg).`);
+        }
+      }
+
+      return {
+        blocked: reasons.length > 0,
+        reasons,
+        currentPax,
+        paxCap,
+        currentCargoKg: currentLoad.cargo_weight_kg,
+        addedCargoKg,
+        cargoCap,
+        projectedLoadKg,
+        maxLoadKg,
+      };
+    }
+
+    async function loadBookings() {
+      const tbody = document.getElementById('bookingsBody');
+      try {
+        const statusVal = document.getElementById('statusFilter').value;
+        const typeVal = document.getElementById('typeFilter').value;
+        const dateVal = document.getElementById('dateFilter').value;
+
+        const [bookings, passengers, trips, boats] = await Promise.all([
+          api.bookings.list(),
+          api.passengers.list(),
+          api.trips.list(),
+          api.boats.list(),
+        ]);
+
+        const filtered = bookings
+          .filter(b => {
+            if (statusVal && b.status !== statusVal) return false;
+            if (typeVal && b.booking_type !== typeVal) return false;
+            const trip = trips.find(t => t.id === b.trip_id);
+            if (dateVal && (!trip || !trip.departure_time || ui.localDateStr(trip.departure_time) !== dateVal)) return false;
+            return true;
+          })
+          .sort((a, b) => (ui.parsePhtMs(b.created_at) || 0) - (ui.parsePhtMs(a.created_at) || 0));
+
+        if (filtered.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="table-message">No booking requests found.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = filtered.map(b => {
+          const passenger = passengers.find(p => p.id === b.passenger_id) || { full_name: 'Unknown Passenger' };
+          const trip = trips.find(t => t.id === b.trip_id) || {};
+          const boat = boats.find(boatObj => boatObj.id === trip.boat_id) || { name: 'Vessel' };
+          const timeStr = trip.departure_time
+            ? ui.formatDisplayDateTime(trip.departure_time, { dateStyle: 'short', timeStyle: 'short' })
+            : 'Unscheduled';
+
+          const badgeClass = STATUS_BADGE[b.status] || 'badge-pending';
+          const detailsText = b.booking_type === 'Cargo'
+            ? `Cargo: ${b.cargo_weight_kg || 0} kg`
+            : `Pax: ${b.passenger_count || 1}`;
+
+          return `
+            <tr>
+              <td data-label="Passenger"><strong>${esc(passenger.full_name)}</strong></td>
+              <td data-label="Type">${esc(b.booking_type)}</td>
+              <td data-label="Trip" class="cell-stack">${esc(boat.name)}<br><small class="text-muted">${esc(timeStr)}</small></td>
+              <td data-label="Details">${esc(detailsText)}</td>
+              <td data-label="Status"><span class="badge ${badgeClass}">${esc(b.status)}</span></td>
+              <td class="cell-action">
+                <button type="button" class="btn btn-primary btn-sm review-btn" data-booking-id="${esc(b.id)}">Review &amp; Action</button>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="6" class="table-message text-danger">Failed to load bookings: ${esc(err?.message || 'Unknown error')}</td></tr>`;
+        ui.showToast('Failed to load booking requests.', 'error');
+      }
     }
 
     async function openBookingDrawer(bookingId) {
-      const bookings = await api.bookings.list();
-      const booking = bookings.find(b => b.id === bookingId);
-      if (!booking) return;
+      try {
+        const [bookings, passengers, trips, boats, users, manifests] = await Promise.all([
+          api.bookings.list(),
+          api.passengers.list(),
+          api.trips.list(),
+          api.boats.list(),
+          api.users.list(),
+          api.manifests.list(),
+        ]);
 
-      const passengers = await api.passengers.list();
-      const trips = await api.trips.list();
-      const boats = await api.boats.list();
-      const users = await api.users.list();
-      const manifests = await api.manifests.list();
-
-      const passenger = passengers.find(p => p.id === booking.passenger_id) || {};
-      const trip = trips.find(t => t.id === booking.trip_id) || {};
-      const boat = boats.find(b => b.id === trip.boat_id) || {};
-      const owner = users.find(u => u.id === boat.owner_id) || { full_name: 'Boat Owner', email: 'N/A' };
-
-      // Capacity check — seat count must match the rest of the system:
-      // manifested passengers plus OTHER approved bookings holding seats,
-      // then this booking's seats added once on top.
-      const currentPax = loadService.bookedPax(
-        manifests,
-        bookings.filter(b => b.id !== booking.id),
-        trip.id
-      );
-      const capacity = boat.passenger_capacity || 50;
-      const bookingPax = booking.booking_type === 'Cargo' ? 0 : (parseInt(booking.passenger_count, 10) || 1);
-      const isOverCapacity = (currentPax + bookingPax) > capacity;
-      const isPending = booking.status === 'Reviewing';
-
-      const drawerContent = document.getElementById('drawerContent');
-      drawerContent.innerHTML = `
-        <div style="margin-bottom: 1.25rem;">
-          <h4 style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.25rem;">Passenger / Booker</h4>
-          <div style="font-size: 1.1rem; font-weight: 600;">${ui.escapeHtml(passenger.full_name || 'N/A')}</div>
-          <div style="font-size: 0.9rem; color: var(--text-muted);">Weight: ${passenger.weight_kg || 65} kg</div>
-        </div>
-
-        <div style="margin-bottom: 1.25rem;">
-          <h4 style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.25rem;">Trip & Vessel</h4>
-          <div style="font-size: 1.05rem; font-weight: 600;">${ui.escapeHtml(boat.name || 'Vessel')}</div>
-          <div style="font-size: 0.9rem; color: var(--text-muted);">Departure: ${trip.departure_time ? new Date(trip.departure_time).toLocaleString() : 'N/A'}</div>
-          <div style="font-size: 0.9rem; color: ${trip.trip_status === 'Held' ? 'var(--danger)' : 'var(--text-muted)'}; font-weight: ${trip.trip_status === 'Held' ? 600 : 400};">
-            Trip status: ${ui.escapeHtml(trip.trip_status || 'N/A')}${trip.held_reason ? ' — ' + ui.escapeHtml(trip.held_reason) : ''}
-          </div>
-        </div>
-
-        <div style="margin-bottom: 1.25rem; background: #f8fafc; padding: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border);">
-          <h4 style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.375rem;">Registered Boat Owner Contact (For Out-of-System Calling)</h4>
-          <div style="font-weight: 600;">${ui.escapeHtml(owner.full_name)}</div>
-          <div style="font-size: 0.9rem;">Email/Contact: ${ui.escapeHtml(owner.email)}</div>
-        </div>
-
-        <div style="margin-bottom: 1.25rem;">
-          <h4 style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.25rem;">Booking Specifications</h4>
-          <div>Type: <strong>${ui.escapeHtml(booking.booking_type)}</strong></div>
-          <div>Passengers / Cargo: <strong>${booking.booking_type === 'Cargo' ? booking.cargo_weight_kg + ' kg' : booking.passenger_count + ' passengers'}</strong></div>
-          <div style="margin-top: 0.5rem; padding: 0.5rem; background: ${isOverCapacity ? '#fef2f2' : '#f0fdf4'}; border-radius: 4px; color: ${isOverCapacity ? 'var(--danger)' : 'var(--success)'}; font-size: 0.85rem; font-weight: 600;">
-            Trip Capacity Check: ${currentPax} / ${capacity} currently booked. ${isOverCapacity ? '⚠️ Exceeds capacity!' : '✓ Within capacity limits.'}
-          </div>
-        </div>
-
-        <div style="margin-bottom: 1.5rem;">
-          <h4 style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.25rem;">Current Status</h4>
-          <div><span class="badge ${booking.status === 'Approved' ? 'badge-active' : booking.status === 'Rejected' ? 'badge-danger' : 'badge-pending'}">${ui.escapeHtml(booking.status)}</span></div>
-          ${booking.reviewed_at ? `<div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">Reviewed on ${new Date(booking.reviewed_at).toLocaleString()}</div>` : ''}
-          ${booking.review_remarks ? `<div style="font-size: 0.9rem; margin-top: 0.25rem;">Remarks: ${ui.escapeHtml(booking.review_remarks)}</div>` : ''}
-        </div>
-
-        <hr style="margin: 1.5rem 0; border: none; border-top: 1px solid var(--border);">
-
-        <form id="reviewActionForm">
-          <div class="form-group">
-            <label class="form-label">Review Remarks (Required for Rejection)</label>
-            <textarea id="reviewRemarks" class="form-control" rows="3" placeholder="Enter review notes or rejection reason...">${ui.escapeHtml(booking.review_remarks || '')}</textarea>
-          </div>
-          ${!isPending ? `<div style="margin-bottom: 0.75rem; font-size: 0.85rem; color: var(--text-muted);">This booking is already <strong>${ui.escapeHtml(booking.status)}</strong> and can no longer be reviewed.</div>` : ''}
-          ${isPending && isOverCapacity ? `<div style="margin-bottom: 0.75rem; font-size: 0.85rem; color: var(--danger); font-weight: 600;">Approval is blocked: this booking exceeds the trip's passenger capacity.</div>` : ''}
-          <div style="display: flex; gap: 0.75rem;">
-            <button type="button" id="approveBtn" class="btn btn-primary" style="flex: 1;" ${(!isPending || isOverCapacity) ? 'disabled' : ''}>Approve Booking</button>
-            <button type="button" id="rejectBtn" class="btn btn-danger" style="flex: 1;" ${!isPending ? 'disabled' : ''}>Reject Booking</button>
-          </div>
-        </form>
-      `;
-
-      document.getElementById('bookingDrawer').style.display = 'block';
-      document.getElementById('drawerOverlay').style.display = 'block';
-
-      document.getElementById('approveBtn').onclick = async () => {
-        const fresh = (await api.bookings.list()).find(b => b.id === booking.id);
-        if (!fresh || fresh.status !== 'Reviewing') {
-          ui.showToast('This booking is no longer pending review.', 'warning');
-          closeDrawer();
-          loadBookings();
+        const booking = bookings.find(b => b.id === bookingId);
+        if (!booking) {
+          ui.showToast('Booking not found.', 'error');
           return;
         }
-        const remarks = document.getElementById('reviewRemarks').value;
-        await api.bookings.updateReview(booking.id, {
-          status: 'Approved',
-          reviewed_by: session.user_id,
-          review_remarks: remarks || 'Approved by receptionist.'
-        });
-        ui.showToast('Booking approved successfully!', 'success');
-        closeDrawer();
-        loadBookings();
-      };
 
-      document.getElementById('rejectBtn').onclick = async () => {
-        const fresh = (await api.bookings.list()).find(b => b.id === booking.id);
-        if (!fresh || fresh.status !== 'Reviewing') {
-          ui.showToast('This booking is no longer pending review.', 'warning');
-          closeDrawer();
-          loadBookings();
-          return;
-        }
-        const remarks = document.getElementById('reviewRemarks').value;
-        if (!remarks.trim()) {
-          alert('Remarks are required when rejecting a booking.');
-          return;
-        }
-        await api.bookings.updateReview(booking.id, {
-          status: 'Rejected',
-          reviewed_by: session.user_id,
-          review_remarks: remarks
-        });
-        ui.showToast('Booking rejected.', 'error');
-        closeDrawer();
-        loadBookings();
-      };
+        const passenger = passengers.find(p => p.id === booking.passenger_id) || {};
+        const trip = trips.find(t => t.id === booking.trip_id) || {};
+        const boat = boats.find(b => b.id === trip.boat_id) || {};
+        const owner = users.find(u => u.id === boat.owner_id) || { full_name: 'Boat Owner', email: 'N/A', contact: '' };
+
+        const check = evaluateApprovalChecks(booking, trip, boat, bookings, manifests, passengers);
+        const isPending = booking.status === 'Reviewing';
+        const statusClass = STATUS_BADGE[booking.status] || 'badge-pending';
+        const amountDue = Number(booking.amount_due);
+
+        const drawerContent = document.getElementById('drawerContent');
+        drawerContent.innerHTML = `
+          <div style="margin-bottom: 1.25rem;">
+            <h4 class="text-muted text-sm" style="margin-bottom: 0.25rem;">Passenger / Booker</h4>
+            <div style="font-size: 1.1rem; font-weight: 600;">${esc(passenger.full_name || 'N/A')}</div>
+            <div class="text-sm text-muted">Weight: ${esc(passenger.weight_kg || 65)} kg</div>
+          </div>
+
+          <div style="margin-bottom: 1.25rem;">
+            <h4 class="text-muted text-sm" style="margin-bottom: 0.25rem;">Trip &amp; Vessel</h4>
+            <div style="font-size: 1.05rem; font-weight: 600;">${esc(boat.name || 'Vessel')}</div>
+            <div class="text-sm text-muted">Departure: ${trip.departure_time ? esc(ui.formatDisplayDateTime(trip.departure_time, { dateStyle: 'short', timeStyle: 'short' })) : 'N/A'}</div>
+            <div class="text-sm ${trip.trip_status !== 'Scheduled' ? 'text-danger' : 'text-muted'}" style="font-weight: ${trip.trip_status !== 'Scheduled' ? 600 : 400};">
+              Trip status: ${esc(trip.trip_status || 'N/A')}${trip.held_reason ? ' — ' + esc(trip.held_reason) : ''}
+            </div>
+            <div class="text-sm ${boat.boat_status !== 'Active' || boat.registration_status !== 'Verified' ? 'text-danger' : 'text-muted'}">
+              Vessel status: ${esc(boat.registration_status || 'N/A')} / ${esc(boat.boat_status || 'N/A')}
+            </div>
+          </div>
+
+          <div style="margin-bottom: 1.25rem; background: var(--bg-main); padding: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border);">
+            <h4 class="text-muted text-sm" style="margin-bottom: 0.375rem;">Registered Boat Owner Contact</h4>
+            <div style="font-weight: 600;">${esc(owner.full_name)}</div>
+            <div class="text-sm">Email: ${esc(owner.email || 'N/A')}</div>
+            <div class="text-sm">Phone: ${owner.contact ? `<a href="tel:${esc(owner.contact)}">${esc(owner.contact)}</a>` : 'Not provided'}</div>
+          </div>
+
+          <div style="margin-bottom: 1.25rem;">
+            <h4 class="text-muted text-sm" style="margin-bottom: 0.25rem;">Booking Specifications</h4>
+            <div>Type: <strong>${esc(booking.booking_type)}</strong></div>
+            <div>${booking.booking_type === 'Cargo' ? 'Cargo Weight' : 'Passengers'}: <strong>${booking.booking_type === 'Cargo' ? `${esc(booking.cargo_weight_kg || 0)} kg` : `${esc(booking.passenger_count || 1)} passenger(s)`}</strong></div>
+            <div>Amount Due: <strong>${Number.isFinite(amountDue) ? `₱${amountDue.toFixed(2)}` : '-'}</strong></div>
+            ${booking.discount_type ? `<div>Discount Type: <strong>${esc(booking.discount_type)}</strong></div>` : ''}
+            ${booking.cargo_area_sqm ? `<div>Cargo Area: <strong>${esc(booking.cargo_area_sqm)} sqm</strong></div>` : ''}
+            ${booking.cargo_crowding ? `<div>Cargo Crowding: <strong>${esc(booking.cargo_crowding)}</strong></div>` : ''}
+            ${booking.notes ? `<div class="text-sm" style="margin-top: 0.25rem;">Notes: ${esc(booking.notes)}</div>` : ''}
+
+            <div style="margin-top: 0.5rem; padding: 0.625rem; background: ${check.blocked ? '#fef2f2' : '#f0fdf4'}; border-radius: 4px; color: ${check.blocked ? 'var(--danger)' : 'var(--success)'}; font-size: 0.85rem; font-weight: 600;">
+              <div>Passengers: ${check.currentPax} / ${check.paxCap} booked</div>
+              ${check.cargoCap > 0 ? `<div>Cargo: ${check.currentCargoKg.toFixed(1)} / ${check.cargoCap} kg</div>` : ''}
+              ${check.maxLoadKg > 0 ? `<div>Projected Load: ${check.projectedLoadKg.toFixed(1)} / ${check.maxLoadKg} kg</div>` : ''}
+              ${check.blocked ? `<div style="margin-top: 0.25rem;">${check.reasons.map(r => esc(r)).join('<br>')}</div>` : '<div>Within capacity and vessel limits.</div>'}
+            </div>
+          </div>
+
+          <div style="margin-bottom: 1.5rem;">
+            <h4 class="text-muted text-sm" style="margin-bottom: 0.25rem;">Current Status</h4>
+            <div><span class="badge ${statusClass}">${esc(booking.status)}</span></div>
+            ${booking.reviewed_at ? `<div class="text-sm text-muted" style="margin-top: 0.25rem;">Reviewed on ${esc(ui.formatDisplayDateTime(booking.reviewed_at, { dateStyle: 'short', timeStyle: 'short' }))}</div>` : ''}
+            ${booking.review_remarks ? `<div class="text-sm" style="margin-top: 0.25rem;">Remarks: ${esc(booking.review_remarks)}</div>` : ''}
+          </div>
+
+          <hr style="margin: 1.5rem 0; border: none; border-top: 1px solid var(--border);">
+
+          <form id="reviewActionForm">
+            <div class="form-group">
+              <label class="form-label" for="reviewRemarks">Review Remarks (Required for Rejection)</label>
+              <textarea id="reviewRemarks" class="form-control" rows="3" placeholder="Enter review notes or rejection reason...">${esc(booking.review_remarks || '')}</textarea>
+            </div>
+            ${!isPending ? `<div class="text-sm text-muted" style="margin-bottom: 0.75rem;">This booking is already <strong>${esc(booking.status)}</strong> and can no longer be reviewed.</div>` : ''}
+            ${isPending && check.blocked ? `<div class="text-sm text-danger" style="margin-bottom: 0.75rem; font-weight: 600;">Approval is blocked: ${esc(check.reasons[0])}</div>` : ''}
+            <div style="display: flex; gap: 0.75rem;">
+              <button type="button" id="approveBtn" class="btn btn-primary" style="flex: 1;" ${(!isPending || check.blocked) ? 'disabled' : ''}>Approve Booking</button>
+              <button type="button" id="rejectBtn" class="btn btn-danger" style="flex: 1;" ${!isPending ? 'disabled' : ''}>Reject Booking</button>
+            </div>
+          </form>
+        `;
+
+        isDrawerOpen = true;
+        drawerDialog.open();
+
+        const approveBtn = document.getElementById('approveBtn');
+        const rejectBtn = document.getElementById('rejectBtn');
+        let actionBusy = false;
+
+        const lockButtons = (activeBtn) => {
+          actionBusy = true;
+          approveBtn.disabled = true;
+          rejectBtn.disabled = true;
+          activeBtn.classList.add('is-loading');
+          return () => {
+            actionBusy = false;
+            activeBtn.classList.remove('is-loading');
+            approveBtn.disabled = !isPending || check.blocked;
+            rejectBtn.disabled = !isPending;
+          };
+        };
+
+        approveBtn.onclick = async () => {
+          if (actionBusy) return;
+          const unlock = lockButtons(approveBtn);
+          try {
+            const [freshBookings, freshTrips, freshBoats, freshManifests, freshPassengers] = await Promise.all([
+              api.bookings.list(),
+              api.trips.list(),
+              api.boats.list(),
+              api.manifests.list(),
+              api.passengers.list(),
+            ]);
+            const fresh = freshBookings.find(b => b.id === booking.id);
+            if (!fresh || fresh.status !== 'Reviewing') {
+              ui.showToast('This booking is no longer pending review.', 'warning');
+              drawerDialog.close();
+              await loadBookings();
+              return;
+            }
+            const freshTrip = freshTrips.find(t => t.id === fresh.trip_id);
+            const freshBoat = freshTrip ? freshBoats.find(b => b.id === freshTrip.boat_id) : null;
+            const liveCheck = evaluateApprovalChecks(fresh, freshTrip, freshBoat, freshBookings, freshManifests, freshPassengers);
+            if (liveCheck.blocked) {
+              ui.showToast(`Cannot approve: ${liveCheck.reasons[0]}`, 'error');
+              return;
+            }
+            const remarks = document.getElementById('reviewRemarks').value.trim();
+            await api.bookings.updateReview(booking.id, {
+              status: 'Approved',
+              reviewed_by: session.user_id,
+              review_remarks: remarks || 'Approved by receptionist.'
+            });
+            ui.showToast('Booking approved successfully!', 'success');
+            drawerDialog.close();
+            await loadBookings();
+          } catch (err) {
+            ui.showToast(err?.message || 'Failed to approve booking.', 'error');
+          } finally {
+            unlock();
+          }
+        };
+
+        rejectBtn.onclick = async () => {
+          if (actionBusy) return;
+          const remarksInput = document.getElementById('reviewRemarks');
+          const remarks = remarksInput.value.trim();
+          if (!remarks) {
+            ui.showToast('Remarks are required when rejecting a booking.', 'warning');
+            remarksInput.focus();
+            return;
+          }
+          const unlock = lockButtons(rejectBtn);
+          try {
+            const fresh = (await api.bookings.list()).find(b => b.id === booking.id);
+            if (!fresh || fresh.status !== 'Reviewing') {
+              ui.showToast('This booking is no longer pending review.', 'warning');
+              drawerDialog.close();
+              await loadBookings();
+              return;
+            }
+            await api.bookings.updateReview(booking.id, {
+              status: 'Rejected',
+              reviewed_by: session.user_id,
+              review_remarks: remarks
+            });
+            ui.showToast('Booking rejected.', 'info');
+            drawerDialog.close();
+            await loadBookings();
+          } catch (err) {
+            ui.showToast(err?.message || 'Failed to reject booking.', 'error');
+          } finally {
+            unlock();
+          }
+        };
+      } catch (err) {
+        ui.showToast(err?.message || 'Failed to open booking details.', 'error');
+      }
     }
 
-    function closeDrawer() {
-      document.getElementById('bookingDrawer').style.display = 'none';
-      document.getElementById('drawerOverlay').style.display = 'none';
-    }
-
-    document.getElementById('closeDrawerBtn').onclick = closeDrawer;
-    document.getElementById('drawerOverlay').onclick = closeDrawer;
+    document.getElementById('bookingsBody').addEventListener('click', (e) => {
+      const btn = e.target.closest('.review-btn');
+      if (!btn) return;
+      openBookingDrawer(btn.dataset.bookingId);
+    });
 
     document.getElementById('statusFilter').onchange = loadBookings;
     document.getElementById('typeFilter').onchange = loadBookings;
     document.getElementById('dateFilter').onchange = loadBookings;
 
     loadBookings();
-    ui.setupSync(loadBookings);
-
+    ui.setupSync(() => {
+      if (!isDrawerOpen) loadBookings();
+    });
   </script>
 </body>
 </html>

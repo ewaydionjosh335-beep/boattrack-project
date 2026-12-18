@@ -1,6 +1,7 @@
 // ReceptionistSidebar component - shared sidebar for all Receptionist pages.
 // Mirrors /admin/_sidebar.js and /manager/_sidebar.js so all three roles match.
 import { api } from "/js/api.js";
+import { ui } from "/js/ui.js";
 
 const icon = (name, cls = "") =>
   `<svg${cls ? ` class="${cls}"` : ""} aria-hidden="true"><use href="/assets/icons.svg#i-${name}"></use></svg>`;
@@ -17,8 +18,8 @@ const SIDEBAR_HTML = `
     <a href="/receptionist/dashboard.html" data-page="dashboard">${icon("dashboard")} Dashboard</a>
     <a href="/receptionist/register-guest.html" data-page="register-guest">${icon("users")} Register Guest</a>
     <a href="/receptionist/boarding.html" data-page="boarding">${icon("boat")} Boarding Station</a>
-    <a href="/receptionist/manifests.html" data-page="manifests">${icon("manifests")} Today's Manifests</a>
-    <a href="/receptionist/remittance.html" data-page="remittance">${icon("bookings")} Payments</a>
+    <a href="/receptionist/manifests.html" data-page="manifests">${icon("manifests")} Trip Manifests</a>
+    <a href="/receptionist/remittance.html" data-page="remittance">${icon("bookings")} Payments &amp; Remittance</a>
     <a href="/receptionist/booking-review.html" data-page="booking-review">${icon("routes")} Booking Review</a>
     <a href="/receptionist/profile.html" data-page="profile">${icon("users")} Profile</a>
     <button type="button" class="sidebar-logout" id="logoutBtn">${icon("logout")} Logout</button>
@@ -28,10 +29,7 @@ const SIDEBAR_HTML = `
 export const ReceptionistSidebar = {
   mount({ activePage } = {}) {
     const container = document.getElementById("sidebarContainer");
-    if (!container) {
-      console.warn("[ReceptionistSidebar] sidebarContainer not found in DOM");
-      return;
-    }
+    if (!container) return;
     if (!container.querySelector(".admin-sidebar")) {
       container.innerHTML = SIDEBAR_HTML;
     }
@@ -53,8 +51,15 @@ export const ReceptionistSidebar = {
     const logoutBtn = document.getElementById("logoutBtn");
     if (logoutBtn) {
       logoutBtn.onclick = async () => {
-        await api.auth.logout();
-        window.location.href = "/login.html";
+        if (logoutBtn.disabled) return;
+        logoutBtn.disabled = true;
+        try {
+          await api.auth.logout();
+          window.location.href = "/login.html";
+        } catch (err) {
+          logoutBtn.disabled = false;
+          ui.showToast(err?.message || "Logout failed. Please try again.", "error");
+        }
       };
     }
   },

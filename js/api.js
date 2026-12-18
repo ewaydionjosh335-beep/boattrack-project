@@ -1101,6 +1101,32 @@ export const api = {
       const passengers = api._get('passengers') || [];
       return passengers.find(p => p.user_id === userId);
     },
+    async create(data) {
+      // FUTURE: POST /api/passengers
+      const session = api._requireAnyRole(['receptionist']);
+      const full_name = String(data?.full_name ?? '').trim();
+      if (!full_name) throw new Error('Full name is required.');
+      if (full_name.length > 80) throw new Error('Full name must be 80 characters or fewer.');
+      const weight_kg = Number(data?.weight_kg);
+      if (!Number.isFinite(weight_kg) || weight_kg < 1 || weight_kg > 300) {
+        throw new Error('Weight must be between 1 and 300 kg.');
+      }
+      const passengers = api._get('passengers') || [];
+      const id = 'psg_' + Math.random().toString(36).substring(2, 9);
+      const qr_code = JSON.stringify({ passenger_id: id, full_name, weight_kg });
+      const newPassenger = {
+        id,
+        user_id: null,
+        full_name,
+        weight_kg,
+        qr_code,
+        created_at: new Date().toISOString()
+      };
+      passengers.push(newPassenger);
+      api._set('passengers', passengers);
+      logAuditAction(session, 'CREATE', 'passenger', id, { full_name, weight_kg });
+      return newPassenger;
+    },
     async update(id, data, sessionArg) {
       // FUTURE: PUT /api/passengers/:id
       const session = api._requireAnyRole(['passenger', 'receptionist']);
@@ -2451,6 +2477,9 @@ export const api = {
       const payments = api._get('payments') || [];
       const idx = payments.findIndex(p => p.id === id);
       if (idx === -1) throw new Error('Payment not found.');
+      if (data.remittance_id && payments[idx].remittance_id && payments[idx].remittance_id !== data.remittance_id) {
+        throw new Error('Payment has already been remitted.');
+      }
       const oldData = { ...payments[idx] };
       payments[idx] = { ...payments[idx], ...data };
       api._set('payments', payments);
@@ -2707,6 +2736,87 @@ export const api = {
       const newStatus = data.status || bookings[idx].status;
       if (!['Reviewing', 'Approved', 'Rejected'].includes(newStatus)) {
         throw new Error(`Invalid review status: ${newStatus}`);
+      }
+      if (newStatus === 'Approved') {
+        const booking = bookings[idx];
+        const trips = api._get('trips') || [];
+        const trip = trips.find(t => t.id === booking.trip_id);
+        if (!trip) throw new Error('Cannot approve: trip not found.');
+        if (trip.trip_status !== 'Scheduled') {
+          throw new Error(`Cannot approve booking: trip is ${trip.trip_status}.`);
+        }
+        const boats = api._get('boats') || [];
+        const boat = trip.boat_id ? boats.find(b => b.id === trip.boat_id) : null;
+        if (trip.boat_id && (!boat || boat.registration_status !== 'Verified' || boat.boat_status !== 'Active')) {
+          throw new Error('Cannot approve booking: assigned boat is not Verified and Active.');
+        }
+        if (boat) {
+          const manifests = api._get('manifests') || [];
+          const passengers = api._get('passengers') || [];
+          const tripManifests = manifests.filter(m => m.trip_id === trip.id);
+          const otherBookings = bookings.filter(b => b.id !== booking.id && b.trip_id === trip.id && (b.status === 'Approved' || b.status === 'Paid'));
+
+          let manifestPaxWeight = 0;
+          let manifestBagWeight = 0;
+          const manifestedByBooking = new Map();
+          for (const m of tripManifests) {
+            if (m.booking_id) {
+              manifestedByBooking.set(m.booking_id, (manifestedByBooking.get(m.booking_id) || 0) + 1);
+            }
+            const mp = passengers.find(p => p.id === m.passenger_id);
+            const mw = Number(mp?.weight_kg);
+            manifestPaxWeight += (Number.isFinite(mw) && mw > 0) ? mw : 65;
+            const bw = Number(m.baggage_weight_kg);
+            manifestBagWeight += (Number.isFinite(bw) && bw > 0) ? bw : 0;
+          }
+
+          let currentCargoKg = 0;
+          let extraBookedPax = 0;
+          let unmanifestedPaxWeight = 0;
+          for (const b of otherBookings) {
+            if (b.booking_type === 'Cargo') {
+              const cw = Number(b.cargo_weight_kg);
+              if (Number.isFinite(cw) && cw > 0) currentCargoKg += cw;
+            } else {
+              const booked = Math.max(1, parseInt(b.passenger_count, 10) || 1);
+              const boarded = manifestedByBooking.get(b.id) || 0;
+              const rem = Math.max(0, booked - boarded);
+              extraBookedPax += rem;
+              if (rem > 0) {
+                const bp = passengers.find(p => p.id === b.passenger_id);
+                const bw = Number(bp?.weight_kg);
+                unmanifestedPaxWeight += rem * ((Number.isFinite(bw) && bw > 0) ? bw : 65);
+              }
+            }
+          }
+
+          const currentLoadKg = manifestPaxWeight + manifestBagWeight + currentCargoKg;
+          const maxLoadKg = Number(boat.max_load_kg);
+
+          if (booking.booking_type === 'Cargo') {
+            const cargoKg = Number(booking.cargo_weight_kg) || 0;
+            const cargoCap = Number(boat.cargo_capacity);
+            if (Number.isFinite(cargoCap) && cargoCap > 0 && currentCargoKg + cargoKg > cargoCap) {
+              throw new Error(`Cannot approve: cargo weight exceeds boat cargo capacity (${(currentCargoKg + cargoKg).toFixed(1)} / ${cargoCap} kg).`);
+            }
+            if (Number.isFinite(maxLoadKg) && maxLoadKg > 0 && currentLoadKg + cargoKg > maxLoadKg) {
+              throw new Error(`Cannot approve: total load exceeds vessel max load (${(currentLoadKg + cargoKg).toFixed(1)} / ${maxLoadKg} kg).`);
+            }
+          } else {
+            const paxCount = Math.max(1, parseInt(booking.passenger_count, 10) || 1);
+            const currentPax = tripManifests.length + extraBookedPax;
+            const paxCap = Number(boat.passenger_capacity);
+            if (Number.isFinite(paxCap) && paxCap > 0 && currentPax + paxCount > paxCap) {
+              throw new Error(`Cannot approve: passenger count exceeds boat capacity (${currentPax + paxCount} / ${paxCap}).`);
+            }
+            const psg = passengers.find(p => p.id === booking.passenger_id);
+            const unitWeight = (Number.isFinite(Number(psg?.weight_kg)) && Number(psg?.weight_kg) > 0) ? Number(psg.weight_kg) : 65;
+            const projectedLoad = currentLoadKg + unmanifestedPaxWeight + paxCount * unitWeight;
+            if (Number.isFinite(maxLoadKg) && maxLoadKg > 0 && projectedLoad > maxLoadKg) {
+              throw new Error(`Cannot approve: projected vessel load exceeds max load (${projectedLoad.toFixed(1)} / ${maxLoadKg} kg).`);
+            }
+          }
+        }
       }
       const amountDue = api._calculateAmountDue(
         bookings[idx].trip_id,

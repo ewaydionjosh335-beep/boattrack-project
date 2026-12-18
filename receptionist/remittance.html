@@ -3,79 +3,19 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Payments & Remittance - BoatTrack Receptionist</title>
+  <title>Payments &amp; Remittance - BoatTrack Receptionist</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
-    .stat-card { background: white; padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
-    .stat-card h4 { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.375rem; }
-    .stat-card .val { font-size: 1.5rem; font-weight: 700; color: var(--primary); }
-
-    /* Receipt Slip Styles (~80mm thermal width) */
-    .receipt-modal {
-      display: none;
-      position: fixed;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background: rgba(0,0,0,0.5);
-      align-items: center;
-      justify-content: center;
-      z-index: 2000;
-      padding: calc(1rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
-    }
-    .receipt-card {
-      background: white;
-      width: 100%;
-      max-width: 80mm;
-      padding: 6mm;
-      font-family: monospace;
-      font-size: 12px;
-      line-height: 1.4;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      box-shadow: var(--shadow-lg);
-      max-height: 80dvh;
-      overflow-y: auto;
-    }
-    @media print {
-      body * { visibility: hidden; }
-      .receipt-card, .receipt-card * { visibility: visible; }
-      .receipt-card {
-        position: absolute;
-        left: 0; top: 0;
-        width: 80mm;
-        max-width: none;
-        max-height: none;
-        border: none;
-        box-shadow: none;
-      }
-      .no-print { display: none !important; }
-    }
-
-    /* Remit confirmation modal responsive */
-    #remitModal .card {
-      width: 100%;
-      max-width: 500px;
-      max-height: 80dvh;
-      overflow-y: auto;
-    }
-
     @media (max-width: 480px) {
-      .receipt-card { font-size: 11px; padding: 5mm; }
-      #remitModal .card { margin: 1rem; max-width: calc(100% - 2rem); }
       .filter-input { min-width: 0; max-width: 100%; }
       .table-actions .btn { width: 100%; justify-content: center; }
     }
-    @media (max-height: 480px) and (orientation: landscape) {
-      .receipt-card { max-height: 70dvh; }
-      .receipt-modal { align-items: flex-start; padding-top: calc(0.5rem + env(safe-area-inset-top)); }
-      #remitModal .card { max-height: 70dvh; }
-    }
   </style>
 </head>
-<body class="admin-layout receptionist-portal">
+<body class="admin-layout receptionist-portal printing-receipt">
 
   <!-- SIDEBAR -->
   <div id="sidebarContainer"></div>
@@ -83,16 +23,22 @@
   <!-- MAIN -->
   <div class="admin-main">
     <header class="admin-header">
-      <h2>Walk-in Payments</h2>
-      <button id="exportCsvBtn" class="btn btn-primary">Export CSV</button>
+      <h2>Payments &amp; Remittance</h2>
+      <button type="button" id="exportCsvBtn" class="btn btn-primary">Export CSV</button>
     </header>
 
     <div class="admin-content">
+      <!-- PRIOR-DAY UNREMITTED BANNER -->
+      <div id="priorUnremittedBanner" class="alert-warning" style="display: none; margin: 0 0 1.25rem; padding: 0.75rem 1rem; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+        <span id="priorUnremittedText"></span>
+        <button type="button" id="jumpPriorDateBtn" class="btn btn-outline btn-sm">View Earliest Date</button>
+      </div>
+
       <!-- DATE FILTER CARD -->
       <div class="card" style="margin-bottom: 1.5rem;">
         <div style="display: flex; gap: 1rem; align-items: center; flex-wrap: wrap;">
-          <div style="flex: 1; min-width: 200px;">
-            <label class="form-label">Remittance Date</label>
+          <div style="flex: 1; min-width: min(200px, 100%);">
+            <label class="form-label" for="filterDate">Remittance Date</label>
             <input type="date" id="filterDate" class="form-control">
           </div>
         </div>
@@ -100,7 +46,7 @@
 
       <!-- VESSEL REMITTANCE QUEUE -->
       <div class="card" style="margin-bottom: 2rem;">
-        <h3 style="margin-bottom: 1rem;">Unremitted Payments Grouped by Vessel</h3>
+        <h3 style="margin-bottom: 1rem;">Unremitted Paid Payments Grouped by Vessel</h3>
         <div class="table-container table-scroll table-cards">
           <table>
             <thead>
@@ -144,57 +90,63 @@
   </div>
 
   <!-- REMIT CONFIRMATION MODAL -->
-  <div id="remitModal" class="receipt-modal" style="display: none;">
-    <div class="card" style="width: 100%; max-width: 500px; position: relative;">
-      <h3 style="margin-bottom: 1rem;">Confirm Vessel Remittance</h3>
+  <div id="remitModal" class="modal-backdrop" style="display: none;">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h3>Confirm Vessel Remittance</h3>
+        <button type="button" class="modal-close" id="closeRemitModalBtn" aria-label="Close">&times;</button>
+      </div>
       <form id="remitForm">
-        <input type="hidden" id="modalBoatId">
-        <input type="hidden" id="modalDate">
-        <div class="form-group">
-          <label class="form-label">Vessel Name</label>
-          <input type="text" id="modalBoatName" class="form-control" disabled>
+        <div class="modal-body">
+          <input type="hidden" id="modalBoatId">
+          <input type="hidden" id="modalDate">
+          <div class="form-group">
+            <label class="form-label" for="modalBoatName">Vessel Name</label>
+            <input type="text" id="modalBoatName" class="form-control" disabled>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="modalTotalAmount">Total Amount to Remit (₱)</label>
+            <input type="text" id="modalTotalAmount" class="form-control" disabled style="font-weight: 700; color: var(--success);">
+            <small id="modalPaymentCountHint" class="form-hint"></small>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="modalCrewSelect">Select Receiving Crew Member</label>
+            <select id="modalCrewSelect" class="form-control" required>
+              <option value="">-- Choose authorized crew member --</option>
+            </select>
+            <div id="noCrewWarning" class="alert-warning" style="display: none; font-size: 0.85rem;"></div>
+          </div>
+          <div id="remitError" class="error-text"></div>
         </div>
-        <div class="form-group">
-          <label class="form-label">Total Amount to Remit (₱)</label>
-          <input type="text" id="modalTotalAmount" class="form-control" disabled style="font-weight: 700; color: var(--success);">
-        </div>
-        <div class="form-group">
-          <label class="form-label">Select Receiving Crew Member</label>
-          <select id="modalCrewSelect" class="form-control" required>
-            <option value="">-- Choose authorized crew member --</option>
-          </select>
-        </div>
-        <div style="display: flex; justify-content: flex-end; gap: 0.75rem; margin-top: 1.5rem;">
+        <div class="modal-footer">
           <button type="button" id="cancelRemitBtn" class="btn btn-outline">Cancel</button>
-          <button type="submit" class="btn btn-primary">Confirm & Remit</button>
+          <button type="submit" id="confirmRemitBtn" class="btn btn-primary">Confirm &amp; Remit</button>
         </div>
       </form>
     </div>
   </div>
 
   <!-- PRINTABLE SLIP MODAL (~80mm) -->
-  <div id="slipModal" class="receipt-modal">
-    <div class="receipt-card">
+  <div id="slipModal" class="modal-backdrop" style="display: none;">
+    <div class="modal receipt-card">
       <div class="no-print" style="display: flex; justify-content: flex-end; margin-bottom: 0.25rem;">
         <button type="button" class="modal-close" id="closeSlipBtn" aria-label="Close">&times;</button>
       </div>
       <div style="text-align: center; margin-bottom: 10px;">
         <strong>BOATTRACK PORT SYSTEM</strong><br>
-        Binangonan Port, Rizal<br>
-        ----------------------------------------<br>
-        <strong>OFFICIAL REMITTANCE SLIP</strong><br>
-        ----------------------------------------
+        Binangonan Port, Rizal
+        <hr class="receipt-divider">
+        <strong>OFFICIAL REMITTANCE SLIP</strong>
+        <hr class="receipt-divider">
       </div>
-      <div id="slipContent" style="margin-bottom: 15px;">
-        <!-- Filled dynamically -->
-      </div>
+      <div id="slipContent" style="margin-bottom: 15px;"></div>
       <div style="text-align: center; margin-bottom: 15px;">
-        ----------------------------------------<br>
-        Received by Crew Signature:<br><br><br>
-        ________________________________________
+        <hr class="receipt-divider">
+        Received by Crew Signature:
+        <div class="receipt-signature-line"></div>
       </div>
       <div class="no-print" style="display: flex; gap: 0.5rem; justify-content: center;">
-        <button onclick="window.print()" class="btn btn-primary btn-sm">Print Slip</button>
+        <button type="button" id="printSlipBtn" class="btn btn-primary btn-sm">Print Slip</button>
       </div>
     </div>
   </div>
@@ -211,229 +163,399 @@
 
     ReceptionistSidebar.mount({ activePage: 'remittance' });
 
+    const esc = ui.escapeHtml;
     const todayStr = ui.localDateStr();
     const dateInput = document.getElementById('filterDate');
     dateInput.value = todayStr;
 
-    async function loadRemittancesData() {
-      const selectedDate = dateInput.value || todayStr;
-      const payments = await api.payments.list();
-      const boats = await api.boats.list();
-      const crewMembers = await api.crewMembers.list();
-      const users = await api.users.list();
-      const remittances = await api.remittances.list();
+    let cachedData = {
+      payments: [], boats: [], crewMembers: [], users: [],
+      remittances: [], manifests: [], bookings: [], trips: []
+    };
+    let activeRemitSnapshot = null; // { boatId, date, paymentIds, expectedTotal }
+    let isRemitModalOpen = false;
+    let isSlipModalOpen = false;
+    let earliestPriorDate = null;
 
-      // 1. Group unremitted Paid payments by boat for selectedDate
-      // Only Paid payments, remittance_id is null/undefined
-      const unremittedPayments = payments.filter(p => {
-        if (p.status !== 'Paid') return false;
-        if (p.remittance_id) return false;
-        if (!p.created_at || ui.localDateStr(p.created_at) !== selectedDate) return false;
-        return true;
-      });
+    const remitModal = document.getElementById('remitModal');
+    const remitDialog = ui.modal(remitModal, {
+      onClose: () => {
+        isRemitModalOpen = false;
+        activeRemitSnapshot = null;
+      }
+    });
+    document.getElementById('closeRemitModalBtn').onclick = () => remitDialog.close();
+    document.getElementById('cancelRemitBtn').onclick = () => remitDialog.close();
 
-      const boatMap = {}; // boat_id => { cash, gcash, total, payments: [] }
-      unremittedPayments.forEach(p => {
-        const boatId = p.boat_id || 'unknown';
-        if (!boatMap[boatId]) {
-          boatMap[boatId] = { cash: 0, gcash: 0, total: 0, payments: [] };
+    const slipModal = document.getElementById('slipModal');
+    const slipDialog = ui.modal(slipModal, {
+      onClose: () => { isSlipModalOpen = false; }
+    });
+    document.getElementById('closeSlipBtn').onclick = () => slipDialog.close();
+    document.getElementById('printSlipBtn').onclick = () => window.print();
+
+    function resolvePaymentBoatId(p, manifests, bookings, trips) {
+      if (p.boat_id) return p.boat_id;
+      if (p.manifest_id) {
+        const man = manifests.find(m => m.id === p.manifest_id);
+        if (man) {
+          const trip = trips.find(t => t.id === man.trip_id);
+          if (trip?.boat_id) return trip.boat_id;
         }
-        const amt = parseFloat(p.amount) || 0;
-        if (p.method === 'Cash') boatMap[boatId].cash += amt;
-        else if (p.method === 'GCash') boatMap[boatId].gcash += amt;
-        boatMap[boatId].total += amt;
-        boatMap[boatId].payments.push(p);
-      });
-
-      const vesselBody = document.getElementById('vesselRemitBody');
-      const boatEntries = Object.entries(boatMap);
-
-      if (boatEntries.length === 0) {
-        vesselBody.innerHTML = `<tr><td colspan="5" class="table-message">No unremitted payments for ${selectedDate}.</td></tr>`;
-      } else {
-        vesselBody.innerHTML = boatEntries.map(([boatId, data]) => {
-          const boat = boats.find(b => b.id === boatId) || { name: 'Unknown Vessel' };
-          return `
-            <tr>
-              <td data-label="Vessel"><strong>${boat.name}</strong></td>
-              <td data-label="Cash">₱${data.cash.toFixed(2)}</td>
-              <td data-label="GCash">₱${data.gcash.toFixed(2)}</td>
-              <td data-label="Unremitted"><strong style="color: var(--warning);">₱${data.total.toFixed(2)}</strong></td>
-              <td class="cell-action">
-                <button class="btn btn-primary btn-sm remit-action-btn" data-boat-id="${boatId}" data-boat-name="${boat.name}" data-total="${data.total}">
-                  Remit to Crew
-                </button>
-              </td>
-            </tr>
-          `;
-        }).join('');
       }
-
-      // Attach click events to remit buttons
-      document.querySelectorAll('.remit-action-btn').forEach(btn => {
-        btn.onclick = async () => {
-          const boatId = btn.getAttribute('data-boat-id');
-          const boatName = btn.getAttribute('data-boat-name');
-          const total = parseFloat(btn.getAttribute('data-total'));
-
-          document.getElementById('modalBoatId').value = boatId;
-          document.getElementById('modalDate').value = selectedDate;
-          document.getElementById('modalBoatName').value = boatName;
-          document.getElementById('modalTotalAmount').value = total.toFixed(2);
-
-          // Populate crew members for this boat — only Active crew can receive remittance
-          const crewSelect = document.getElementById('modalCrewSelect');
-          const boatCrew = crewMembers.filter(c => c.boat_id === boatId && c.status === 'Active');
-          crewSelect.innerHTML = '<option value="">-- Choose authorized crew member --</option>' +
-            boatCrew.map(c => `<option value="${c.id}">${ui.escapeHtml(c.full_name)} (${ui.escapeHtml(c.role || 'Crew')})</option>`).join('');
-
-          document.getElementById('remitModal').style.display = 'flex';
-        };
-      });
-
-      // 2. Remittance History for the selected date (today by default; past dates viewable)
-      const dateRemittances = remittances.filter(r => r.date === selectedDate);
-      const historyBody = document.getElementById('historyBody');
-      if (dateRemittances.length === 0) {
-        historyBody.innerHTML = `<tr><td colspan="6" class="table-message">No remittance records found for ${selectedDate}.</td></tr>`;
-      } else {
-        historyBody.innerHTML = dateRemittances.map(r => {
-          const boat = boats.find(b => b.id === r.boat_id) || { name: 'Vessel' };
-          const crew = crewMembers.find(c => c.id === r.received_by_crew_id) || { full_name: 'Crew Member' };
-          const timeStr = r.remitted_at ? new Date(r.remitted_at).toLocaleString() : '';
-          return `
-            <tr>
-              <td data-label="Date">${r.date}</td>
-              <td data-label="Vessel"><strong>${boat.name}</strong></td>
-              <td data-label="Amount">₱${(r.total_amount || 0).toFixed(2)}</td>
-              <td data-label="Received By">${crew.full_name}</td>
-              <td data-label="Recorded">${timeStr}</td>
-              <td class="cell-action">
-                <button class="btn btn-outline btn-sm view-slip-btn" data-rem-id="${r.id}">View Slip</button>
-              </td>
-            </tr>
-          `;
-        }).join('');
-
-        document.querySelectorAll('.view-slip-btn').forEach(btn => {
-          btn.onclick = async () => {
-            const remId = btn.getAttribute('data-rem-id');
-            const rem = await api.remittances.get(remId);
-            if (!rem) return;
-            const boat = boats.find(b => b.id === rem.boat_id) || { name: 'Vessel' };
-            const crew = crewMembers.find(c => c.id === rem.received_by_crew_id) || { full_name: 'Crew' };
-            
-            document.getElementById('slipContent').innerHTML = `
-              Date: ${ui.escapeHtml(rem.date)}<br>
-              Vessel: ${ui.escapeHtml(boat.name)}<br>
-              Total Remitted: ₱${(rem.total_amount || 0).toFixed(2)}<br>
-              Received By: ${ui.escapeHtml(crew.full_name)}<br>
-              Recorded By: ${ui.escapeHtml(session.full_name)}<br>
-              Timestamp: ${ui.escapeHtml(new Date(rem.remitted_at).toLocaleString())}
-            `;
-            document.getElementById('slipModal').style.display = 'flex';
-          };
-        });
+      if (p.booking_id) {
+        const book = bookings.find(b => b.id === p.booking_id);
+        if (book) {
+          const trip = trips.find(t => t.id === book.trip_id);
+          if (trip?.boat_id) return trip.boat_id;
+        }
       }
+      return 'unknown';
     }
 
-    dateInput.onchange = loadRemittancesData;
-    // Live sync replaces the old manual refresh button (same as the other pages).
-    ui.setupSync(loadRemittancesData);
+    function resolveRecorderName(recordedBy, users) {
+      if (!recordedBy) return '-';
+      const user = users.find(u => u.id === recordedBy);
+      return user ? user.full_name : recordedBy;
+    }
 
-    document.getElementById('cancelRemitBtn').onclick = () => {
-      document.getElementById('remitModal').style.display = 'none';
-    };
+    function openSlipModal(rem) {
+      const { boats, crewMembers, users } = cachedData;
+      const boat = boats.find(b => b.id === rem.boat_id) || { name: 'Vessel' };
+      const crew = crewMembers.find(c => c.id === rem.received_by_crew_id) || { full_name: 'Crew' };
+      const recorderName = resolveRecorderName(rem.recorded_by, users);
+      const ts = ui.formatDisplayDateTime(rem.remitted_at, { dateStyle: 'short', timeStyle: 'short' });
 
-    document.getElementById('closeSlipBtn').onclick = () => {
-      document.getElementById('slipModal').style.display = 'none';
-    };
+      document.getElementById('slipContent').innerHTML = `
+        Date: ${esc(rem.date || '-')}<br>
+        Vessel: ${esc(boat.name)}<br>
+        Total Remitted: ₱${(Number(rem.total_amount) || 0).toFixed(2)}<br>
+        Received By: ${esc(crew.full_name)}<br>
+        Recorded By: ${esc(recorderName)}<br>
+        Timestamp: ${esc(ts)}
+      `;
+      isSlipModalOpen = true;
+      slipDialog.open();
+    }
 
-    // Handle Remit Submit
-    document.getElementById('remitForm').onsubmit = async (e) => {
-      e.preventDefault();
-      const boatId = document.getElementById('modalBoatId').value;
-      const date = document.getElementById('modalDate').value;
-      const crewId = document.getElementById('modalCrewSelect').value;
+    function openRemitModalForBoat(boatId, selectedDate) {
+      const { payments, boats, crewMembers, manifests, bookings, trips } = cachedData;
+      const boat = boats.find(b => b.id === boatId) || { name: 'Unknown Vessel' };
 
-      if (!crewId) {
-        alert('Please select a receiving crew member.');
+      const matchedPayments = payments.filter(p =>
+        p.status === 'Paid' &&
+        !p.remittance_id &&
+        p.created_at &&
+        ui.localDateStr(p.created_at) === selectedDate &&
+        resolvePaymentBoatId(p, manifests, bookings, trips) === boatId
+      );
+      if (matchedPayments.length === 0) {
+        ui.showToast('No unremitted payments remaining for this vessel on this date.', 'warning');
+        loadRemittancesData();
         return;
       }
 
+      const expectedTotal = matchedPayments.reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+      activeRemitSnapshot = {
+        boatId,
+        date: selectedDate,
+        paymentIds: matchedPayments.map(p => p.id),
+        expectedTotal,
+      };
+
+      document.getElementById('modalBoatId').value = boatId;
+      document.getElementById('modalDate').value = selectedDate;
+      document.getElementById('modalBoatName').value = boat.name;
+      document.getElementById('modalTotalAmount').value = expectedTotal.toFixed(2);
+      document.getElementById('modalPaymentCountHint').textContent = `${matchedPayments.length} unremitted payment(s) selected for ${selectedDate}.`;
+      document.getElementById('remitError').textContent = '';
+
+      const crewSelect = document.getElementById('modalCrewSelect');
+      const noCrewWarning = document.getElementById('noCrewWarning');
+      const confirmBtn = document.getElementById('confirmRemitBtn');
+
+      if (boatId === 'unknown') {
+        crewSelect.innerHTML = '<option value="">-- No vessel linked --</option>';
+        crewSelect.disabled = true;
+        noCrewWarning.textContent = 'These payments have no linked vessel and cannot be remitted to vessel crew until assigned.';
+        noCrewWarning.style.display = 'block';
+        confirmBtn.disabled = true;
+      } else {
+        const boatCrew = crewMembers.filter(c => c.boat_id === boatId && c.status === 'Active');
+        if (boatCrew.length === 0) {
+          crewSelect.innerHTML = '<option value="">-- No active crew assigned --</option>';
+          crewSelect.disabled = true;
+          noCrewWarning.textContent = `No active crew member is assigned to ${boat.name}. Ask an Administrator or Boat Operator to assign active crew before remitting.`;
+          noCrewWarning.style.display = 'block';
+          confirmBtn.disabled = true;
+        } else {
+          crewSelect.disabled = false;
+          crewSelect.innerHTML = '<option value="">-- Choose authorized crew member --</option>' +
+            boatCrew.map(c => `<option value="${esc(c.id)}">${esc(c.full_name)} (${esc(c.role || 'Crew')})</option>`).join('');
+          noCrewWarning.style.display = 'none';
+          confirmBtn.disabled = false;
+        }
+      }
+
+      isRemitModalOpen = true;
+      remitDialog.open();
+    }
+
+    async function loadRemittancesData() {
+      if (isRemitModalOpen || isSlipModalOpen) return;
+
+      const vesselBody = document.getElementById('vesselRemitBody');
+      const historyBody = document.getElementById('historyBody');
+
       try {
-        // 1. Re-read payments and select exactly the rows the queue showed —
-        //    same PHT day rule as the grouping above — so the recorded total
-        //    always matches the payments actually marked as remitted.
-        const payments = await api.payments.list();
-        const toMark = payments.filter(p =>
-          p.status === 'Paid' && !p.remittance_id && p.boat_id === boatId
-          && p.created_at && ui.localDateStr(p.created_at) === date
+        const selectedDate = dateInput.value || todayStr;
+        const [payments, boats, crewMembers, users, remittances, manifests, bookings, trips] = await Promise.all([
+          api.payments.list(),
+          api.boats.list(),
+          api.crewMembers.list(),
+          api.users.list(),
+          api.remittances.list(),
+          api.manifests.list(),
+          api.bookings.list(),
+          api.trips.list(),
+        ]);
+        cachedData = { payments, boats, crewMembers, users, remittances, manifests, bookings, trips };
+
+        // Check for unremitted Paid payments on dates earlier than today (RC-15)
+        const priorUnremitted = payments.filter(p =>
+          p.status === 'Paid' && !p.remittance_id && p.created_at && ui.localDateStr(p.created_at) < todayStr
         );
-        if (toMark.length === 0) {
-          ui.showToast('No unremitted payments found for this vessel on this date.', 'warning');
+        const banner = document.getElementById('priorUnremittedBanner');
+        if (priorUnremitted.length > 0) {
+          const priorTotal = priorUnremitted.reduce((s, p) => s + (parseFloat(p.amount) || 0), 0);
+          const dates = priorUnremitted.map(p => ui.localDateStr(p.created_at)).filter(Boolean).sort();
+          earliestPriorDate = dates[0] || null;
+          document.getElementById('priorUnremittedText').textContent =
+            `Prior-day collections pending remittance: ₱${priorTotal.toFixed(2)} across ${priorUnremitted.length} payment(s) (earliest: ${earliestPriorDate || 'earlier'}).`;
+          banner.style.display = 'flex';
+        } else {
+          earliestPriorDate = null;
+          banner.style.display = 'none';
+        }
+
+        // 1. Group unremitted Paid payments by resolved vessel for selectedDate
+        const unremittedPayments = payments.filter(p =>
+          p.status === 'Paid' && !p.remittance_id && p.created_at && ui.localDateStr(p.created_at) === selectedDate
+        );
+
+        const boatMap = {};
+        unremittedPayments.forEach(p => {
+          const boatId = resolvePaymentBoatId(p, manifests, bookings, trips);
+          if (!boatMap[boatId]) {
+            boatMap[boatId] = { cash: 0, gcash: 0, total: 0, payments: [] };
+          }
+          const amt = parseFloat(p.amount) || 0;
+          if (p.method === 'Cash') boatMap[boatId].cash += amt;
+          else if (p.method === 'GCash') boatMap[boatId].gcash += amt;
+          boatMap[boatId].total += amt;
+          boatMap[boatId].payments.push(p);
+        });
+
+        const boatEntries = Object.entries(boatMap);
+        if (boatEntries.length === 0) {
+          vesselBody.innerHTML = `<tr><td colspan="5" class="table-message">No unremitted payments for ${esc(selectedDate)}.</td></tr>`;
+        } else {
+          vesselBody.innerHTML = boatEntries.map(([boatId, data]) => {
+            const boat = boats.find(b => b.id === boatId) || { name: 'Unassigned Vessel' };
+            return `
+              <tr>
+                <td data-label="Vessel"><strong>${esc(boat.name)}</strong></td>
+                <td data-label="Cash">₱${data.cash.toFixed(2)}</td>
+                <td data-label="GCash">₱${data.gcash.toFixed(2)}</td>
+                <td data-label="Unremitted"><strong class="text-warning">₱${data.total.toFixed(2)}</strong></td>
+                <td class="cell-action">
+                  <button type="button" class="btn btn-primary btn-sm remit-action-btn" data-boat-id="${esc(boatId)}">
+                    Remit to Crew
+                  </button>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+
+        // 2. Remittance History for selectedDate
+        const dateRemittances = remittances
+          .filter(r => r.date === selectedDate)
+          .sort((a, b) => (ui.parsePhtMs(b.remitted_at) || 0) - (ui.parsePhtMs(a.remitted_at) || 0));
+
+        if (dateRemittances.length === 0) {
+          historyBody.innerHTML = `<tr><td colspan="6" class="table-message">No remittance records found for ${esc(selectedDate)}.</td></tr>`;
+        } else {
+          historyBody.innerHTML = dateRemittances.map(r => {
+            const boat = boats.find(b => b.id === r.boat_id) || { name: 'Vessel' };
+            const crew = crewMembers.find(c => c.id === r.received_by_crew_id) || { full_name: 'Crew Member' };
+            const timeStr = ui.formatDisplayDateTime(r.remitted_at, { dateStyle: 'short', timeStyle: 'short' });
+            return `
+              <tr>
+                <td data-label="Date">${esc(r.date || '-')}</td>
+                <td data-label="Vessel"><strong>${esc(boat.name)}</strong></td>
+                <td data-label="Amount">₱${(Number(r.total_amount) || 0).toFixed(2)}</td>
+                <td data-label="Received By">${esc(crew.full_name)}</td>
+                <td data-label="Recorded">${esc(timeStr)}</td>
+                <td class="cell-action">
+                  <button type="button" class="btn btn-outline btn-sm view-slip-btn" data-rem-id="${esc(r.id)}">View Slip</button>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+      } catch (err) {
+        vesselBody.innerHTML = `<tr><td colspan="5" class="table-message text-danger">Failed to load payments: ${esc(err?.message || 'Unknown error')}</td></tr>`;
+        historyBody.innerHTML = '<tr><td colspan="6" class="table-message text-danger">Failed to load remittance history.</td></tr>';
+        ui.showToast('Failed to load remittance data.', 'error');
+      }
+    }
+
+    document.getElementById('jumpPriorDateBtn').onclick = () => {
+      if (earliestPriorDate) {
+        dateInput.value = earliestPriorDate;
+        loadRemittancesData();
+      }
+    };
+
+    document.getElementById('vesselRemitBody').addEventListener('click', (e) => {
+      const btn = e.target.closest('.remit-action-btn');
+      if (!btn) return;
+      openRemitModalForBoat(btn.dataset.boatId, dateInput.value || todayStr);
+    });
+
+    document.getElementById('historyBody').addEventListener('click', async (e) => {
+      const btn = e.target.closest('.view-slip-btn');
+      if (!btn) return;
+      try {
+        const rem = await api.remittances.get(btn.dataset.remId);
+        if (rem) openSlipModal(rem);
+      } catch (err) {
+        ui.showToast(err?.message || 'Failed to load remittance slip.', 'error');
+      }
+    });
+
+    // Handle Remit Submit (RC-05: submit lock + snapshot verification)
+    document.getElementById('remitForm').onsubmit = async (e) => {
+      e.preventDefault();
+      const confirmBtn = document.getElementById('confirmRemitBtn');
+      const errBox = document.getElementById('remitError');
+      errBox.textContent = '';
+
+      if (confirmBtn.disabled) return;
+      if (!activeRemitSnapshot) {
+        errBox.textContent = 'Remittance session expired. Close and reopen the dialog.';
+        return;
+      }
+
+      const crewSelect = document.getElementById('modalCrewSelect');
+      const crewId = crewSelect.value;
+      if (!crewId) {
+        ui.showToast('Please select a receiving crew member.', 'warning');
+        crewSelect.focus();
+        return;
+      }
+
+      const { boatId, date, paymentIds, expectedTotal } = activeRemitSnapshot;
+      confirmBtn.disabled = true;
+      confirmBtn.classList.add('is-loading');
+
+      try {
+        const [freshPayments, freshManifests, freshBookings, freshTrips] = await Promise.all([
+          api.payments.list(),
+          api.manifests.list(),
+          api.bookings.list(),
+          api.trips.list(),
+        ]);
+
+        const currentUnremitted = freshPayments.filter(p =>
+          p.status === 'Paid' &&
+          !p.remittance_id &&
+          p.created_at &&
+          ui.localDateStr(p.created_at) === date &&
+          resolvePaymentBoatId(p, freshManifests, freshBookings, freshTrips) === boatId
+        );
+
+        const currentIds = new Set(currentUnremitted.map(p => p.id));
+        const snapshotIds = new Set(paymentIds);
+        const exactMatch =
+          currentIds.size === snapshotIds.size &&
+          paymentIds.every(id => currentIds.has(id));
+
+        if (!exactMatch) {
+          ui.showToast('Unremitted payments changed while this dialog was open. Queue refreshed — please verify the updated total and try again.', 'warning');
+          remitDialog.close();
+          await loadRemittancesData();
           return;
         }
-        const markedTotal = toMark.reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
 
-        // 2. Create remittance record with the verified total
+        const markedTotal = currentUnremitted.reduce((sum, p) => sum + (parseFloat(p.amount) || 0), 0);
+        if (Math.abs(markedTotal - expectedTotal) > 0.005) {
+          ui.showToast('Payment total changed while this dialog was open. Queue refreshed — please confirm the new amount.', 'warning');
+          remitDialog.close();
+          await loadRemittancesData();
+          return;
+        }
+
         const newRem = await api.remittances.create({
           boat_id: boatId,
-          date: date,
+          date,
           total_amount: markedTotal,
           received_by_crew_id: crewId,
           recorded_by: session.user_id,
           remitted_at: new Date().toISOString()
         });
 
-        // 3. Mark the selected payments as remitted
-        for (const p of toMark) {
-          await api.payments.update(p.id, { remittance_id: newRem.id });
+        for (const p of currentUnremitted) {
+          await api.payments.update(p.id, { remittance_id: newRem.id, boat_id: p.boat_id || boatId });
         }
 
-        document.getElementById('remitModal').style.display = 'none';
+        remitDialog.close();
         ui.showToast('Remittance recorded successfully!', 'success');
-
-        // Show printable slip modal
-        const boats = await api.boats.list();
-        const crewMembers = await api.crewMembers.list();
-        const boat = boats.find(b => b.id === boatId) || { name: 'Vessel' };
-        const crew = crewMembers.find(c => c.id === crewId) || { full_name: 'Crew' };
-
-        document.getElementById('slipContent').innerHTML = `
-          Date: ${ui.escapeHtml(newRem.date)}<br>
-          Vessel: ${ui.escapeHtml(boat.name)}<br>
-          Total Remitted: ₱${markedTotal.toFixed(2)}<br>
-          Received By: ${ui.escapeHtml(crew.full_name)}<br>
-          Recorded By: ${ui.escapeHtml(session.full_name)}<br>
-          Timestamp: ${ui.escapeHtml(new Date(newRem.remitted_at).toLocaleString())}
-        `;
-        document.getElementById('slipModal').style.display = 'flex';
-
-        loadRemittancesData();
+        await loadRemittancesData();
+        openSlipModal(newRem);
       } catch (err) {
-        ui.showToast(err.message, 'error');
+        errBox.textContent = err?.message || 'Remittance failed.';
+        ui.showToast(err?.message || 'Remittance failed.', 'error');
+      } finally {
+        confirmBtn.disabled = false;
+        confirmBtn.classList.remove('is-loading');
       }
     };
 
-    // Export CSV
+    // Export CSV (respects #filterDate, resolves recorder name & PHT timestamp)
     document.getElementById('exportCsvBtn').onclick = async () => {
-      const remittances = await api.remittances.list();
-      const boats = await api.boats.list();
-      const crewMembers = await api.crewMembers.list();
-      const csvRows = remittances.map(r => ({
-        ID: r.id,
-        Date: r.date,
-        Vessel: boats.find(b => b.id === r.boat_id)?.name || r.boat_id,
-        'Total Amount': r.total_amount,
-        'Received By Crew': crewMembers.find(c => c.id === r.received_by_crew_id)?.full_name || r.received_by_crew_id || '',
-        Timestamp: r.remitted_at
-      }));
-      exportToCSV('remittances_export.csv', csvRows);
+      try {
+        const selectedDate = dateInput.value;
+        const [remittances, boats, crewMembers, users] = await Promise.all([
+          api.remittances.list(),
+          api.boats.list(),
+          api.crewMembers.list(),
+          api.users.list(),
+        ]);
+        const filtered = selectedDate ? remittances.filter(r => r.date === selectedDate) : remittances;
+        if (filtered.length === 0) {
+          ui.showToast(`No remittance records to export${selectedDate ? ` for ${selectedDate}` : ''}.`, 'warning');
+          return;
+        }
+        const csvRows = filtered.map(r => ({
+          ID: r.id,
+          Date: r.date,
+          Vessel: boats.find(b => b.id === r.boat_id)?.name || r.boat_id || '',
+          'Total Amount': Number(r.total_amount) || 0,
+          'Received By Crew': crewMembers.find(c => c.id === r.received_by_crew_id)?.full_name || r.received_by_crew_id || '',
+          'Recorded By': resolveRecorderName(r.recorded_by, users),
+          Timestamp: ui.formatDisplayDateTime(r.remitted_at, { dateStyle: 'short', timeStyle: 'short' })
+        }));
+        exportToCSV(selectedDate ? `remittances_${selectedDate}.csv` : 'remittances_export.csv', csvRows);
+      } catch (err) {
+        ui.showToast(err?.message || 'CSV export failed.', 'error');
+      }
     };
 
+    dateInput.onchange = loadRemittancesData;
     loadRemittancesData();
-
+    ui.setupSync(loadRemittancesData);
   </script>
 </body>
 </html>

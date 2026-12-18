@@ -11,70 +11,24 @@
   <!-- QR Code Generator CDN -->
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <style>
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
-    .stat-card { background: white; padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .stat-card { background: white; padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm); min-width: 0; }
     .stat-card h4 { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.375rem; }
-    .stat-card .val { font-size: 1.5rem; font-weight: 700; color: var(--primary); }
-
-    /* Receipt Print Styles */
-    .receipt-modal {
-      display: none;
-      position: fixed;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background: rgba(0,0,0,0.5);
-      align-items: center;
-      justify-content: center;
-      z-index: 2000;
-      padding: calc(1rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
-    }
-    .receipt-card {
-      background: white;
-      width: 100%;
-      max-width: 80mm;
-      padding: 5mm;
-      font-family: monospace;
-      font-size: 12px;
-      line-height: 1.4;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      box-shadow: var(--shadow-lg);
-      max-height: 80dvh;
-      overflow-y: auto;
-    }
-    @media print {
-      body * { visibility: hidden; }
-      .receipt-card, .receipt-card * { visibility: visible; }
-      .receipt-card {
-        position: absolute;
-        left: 0; top: 0;
-        width: 80mm;
-        max-width: none;
-        max-height: none;
-        border: none;
-        box-shadow: none;
-      }
-      .no-print { display: none !important; }
-    }
-
+    .stat-card .val { font-size: clamp(1.1rem, 3.5vw, 1.5rem); font-weight: 700; color: var(--primary); overflow-wrap: anywhere; }
     @media (max-width: 480px) {
-      .receipt-card { font-size: 11px; padding: 4mm; }
       .filter-input { min-width: 0; max-width: 100%; }
       .table-actions .btn { width: 100%; justify-content: center; }
     }
-    @media (max-height: 480px) and (orientation: landscape) {
-      .receipt-card { max-height: 70dvh; }
-      .receipt-modal { align-items: flex-start; padding-top: calc(0.5rem + env(safe-area-inset-top)); }
-    }
   </style>
 </head>
-<body class="admin-layout receptionist-portal">
+<body class="admin-layout receptionist-portal printing-receipt">
 
   <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
       <h2>Trip Manifests</h2>
-      <button id="exportCsvBtn" class="btn btn-primary" disabled>Export Manifest CSV</button>
+      <button type="button" id="exportCsvBtn" class="btn btn-primary" disabled>Export Manifest CSV</button>
     </header>
 
     <div class="admin-content">
@@ -95,16 +49,18 @@
 
       <div class="stats-grid" id="tripStatsGrid" style="display: none;">
         <div class="stat-card">
-          <h4>Passenger Count / Required</h4>
-          <div class="val" id="statPaxCount">0 / 0</div>
+          <h4>Manifested / Booked / Req</h4>
+          <div class="val" id="statPaxCount">0 / 0 / 0</div>
+          <div class="text-xs text-muted" id="statPaxSub" style="margin-top: 0.25rem;"></div>
         </div>
         <div class="stat-card">
           <h4>Total Load (Pax + Baggage + Cargo)</h4>
           <div class="val" id="statTotalLoad">0 kg / 0 kg</div>
+          <div class="text-xs text-muted" id="statLoadBreakdown" style="margin-top: 0.25rem;"></div>
         </div>
         <div class="stat-card">
           <h4>Boat Capacity Status</h4>
-          <div class="val" id="statCapStatus" style="color: var(--success);">Normal</div>
+          <div class="val text-success" id="statCapStatus">Normal</div>
         </div>
       </div>
 
@@ -133,19 +89,20 @@
   </div>
 
   <!-- Reprint Receipt Modal -->
-  <div id="receiptModal" class="receipt-modal">
-    <div class="receipt-card">
+  <div id="receiptModal" class="modal-backdrop" style="display: none;">
+    <div class="modal receipt-card">
       <div class="no-print" style="display: flex; justify-content: flex-end; margin-bottom: 0.25rem;">
         <button type="button" class="modal-close" id="closeReceiptModal" aria-label="Close">&times;</button>
       </div>
-      <div style="text-align: center; border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
-        <strong style="font-size: 14px;">BOATRACK / BINANGONAN PORT</strong><br>
+      <div style="text-align: center; padding-bottom: 6px; margin-bottom: 6px;">
+        <strong style="font-size: 14px;">BOATTRACK / BINANGONAN PORT</strong><br>
         <span style="font-size: 10px;">Official Passenger Ticket (REPRINT)</span>
+        <hr class="receipt-divider">
       </div>
       <div id="receiptContent"></div>
       <div style="text-align: center; margin-top: 10px;" id="receiptQrContainer"></div>
       <div class="no-print" style="margin-top: 15px; display: flex; gap: 5px; justify-content: center;">
-        <button onclick="window.print()" class="btn btn-primary btn-sm">Print Receipt</button>
+        <button type="button" id="printReceiptBtn" class="btn btn-primary btn-sm">Print Receipt</button>
       </div>
     </div>
   </div>
@@ -156,11 +113,14 @@
     import { exportToCSV } from '/admin/common.js';
     import { ReceptionistSidebar } from '/receptionist/_sidebar.js';
     import { ui } from '/js/ui.js';
+    import { loadService } from '/js/services/loadService.js';
 
     const session = await auth.requireAuth(['receptionist']);
     if (!session) throw new Error('Unauthorized');
 
     ReceptionistSidebar.mount({ activePage: 'manifests' });
+
+    const esc = ui.escapeHtml;
 
     let allTrips = [];
     let allBoats = [];
@@ -170,29 +130,62 @@
     let allManifests = [];
     let allPayments = [];
     let allBookings = [];
+    let allUsers = [];
 
-    // Resolve the payment shown for a manifest. Private-booking manifests have
-    // no manifest-linked payment: show the booking's own payment if one exists,
-    // otherwise the fare was waived at the gate and must not read as cash paid.
+    const receiptModal = document.getElementById('receiptModal');
+    const receiptDialog = ui.modal(receiptModal);
+    document.getElementById('closeReceiptModal').onclick = () => receiptDialog.close();
+    document.getElementById('printReceiptBtn').onclick = () => window.print();
+
+    function resolveCashierName(recordedBy) {
+      if (!recordedBy) return session.full_name || '-';
+      const user = allUsers.find(u => u.id === recordedBy);
+      return user ? user.full_name : recordedBy;
+    }
+
+    function normalizePassengerType(discountType) {
+      if (!discountType || String(discountType).toLowerCase() === 'none') return 'Adult';
+      return discountType;
+    }
+
+    // RC-10: Prefer Paid payment over earlier Failed attempts; never fabricate Paid (Cash) when missing.
     function manifestPayment(m) {
-      const pay = allPayments.find(p => p.manifest_id === m.id)
-        || (m.booking_id ? allPayments.find(p => p.booking_id === m.booking_id) : null);
+      const manifestPays = allPayments.filter(p => p.manifest_id === m.id);
+      const bookingPays = m.booking_id ? allPayments.filter(p => p.booking_id === m.booking_id) : [];
+      const candidates = [...manifestPays, ...bookingPays];
+      const pay = candidates.find(p => p.status === 'Paid') || candidates[0] || null;
       if (pay) return { status: pay.status, method: pay.method, reference_no: pay.reference_no || '' };
       if (m.booking_id) return { status: 'Waived', method: 'Private Booking', reference_no: '' };
-      return { status: 'Paid', method: 'Cash', reference_no: '' };
+      return { status: 'Unpaid', method: 'N/A', reference_no: '' };
     }
 
     async function init() {
-      allTrips = await api.trips.list();
-      allBoats = await api.boats.list();
-      allRoutes = await api.routes.list();
-      allTerminals = await api.terminals.list();
-      allPassengers = await api.passengers.list();
-      allManifests = await api.manifests.list();
-      allPayments = await api.payments.list();
-      allBookings = await api.bookings.list();
+      try {
+        const [trips, boats, routes, terminals, passengers, manifests, payments, bookings, users] = await Promise.all([
+          api.trips.list(),
+          api.boats.list(),
+          api.routes.list(),
+          api.terminals.list(),
+          api.passengers.list(),
+          api.manifests.list(),
+          api.payments.list(),
+          api.bookings.list(),
+          api.users.list(),
+        ]);
+        allTrips = trips;
+        allBoats = boats;
+        allRoutes = routes;
+        allTerminals = terminals;
+        allPassengers = passengers;
+        allManifests = manifests;
+        allPayments = payments;
+        allBookings = bookings;
+        allUsers = users;
 
-      populateTripSelect();
+        populateTripSelect();
+      } catch (err) {
+        ui.showToast(err?.message || 'Failed to load manifests.', 'error');
+      }
     }
 
     function resetTripPanels() {
@@ -205,12 +198,12 @@
       const select = document.getElementById('tripSelect');
       const previous = select.value;
       const selectedDate = dateFilterInput.value;
-      const dateTrips = allTrips.filter(t =>
-        t.departure_time && (!selectedDate || ui.localDateStr(t.departure_time) === selectedDate)
-      );
+      const dateTrips = allTrips
+        .filter(t => t.departure_time && (!selectedDate || ui.localDateStr(t.departure_time) === selectedDate))
+        .sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
 
       if (dateTrips.length === 0) {
-        select.innerHTML = `<option value="">No trips scheduled${selectedDate ? ` on ${selectedDate}` : ''}</option>`;
+        select.innerHTML = `<option value="">No trips scheduled${selectedDate ? ` on ${esc(selectedDate)}` : ''}</option>`;
         resetTripPanels();
         return;
       }
@@ -220,12 +213,10 @@
         const route = allRoutes.find(r => r.id === t.route_id) || {};
         const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
         const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
-        const time = new Date(t.departure_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        return `<option value="${ui.escapeHtml(t.id)}">${ui.escapeHtml(boat.name)} | ${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)} (${time}) [${ui.escapeHtml(t.trip_status)}]</option>`;
+        const time = ui.formatDisplayTime(t.departure_time);
+        return `<option value="${esc(t.id)}">${esc(boat.name)} | ${esc(origin)} → ${esc(dest)} (${esc(time)}) [${esc(t.trip_status)}]</option>`;
       }).join('');
 
-      // Preserve the user's selection across the 5s sync refreshes and re-render
-      // it with the fresh data, instead of snapping back and leaving stale stats.
       if (previous && dateTrips.some(t => t.id === previous)) {
         select.value = previous;
         renderTripManifest(previous);
@@ -257,77 +248,70 @@
       document.getElementById('exportCsvBtn').disabled = false;
       document.getElementById('manifestTableTitle').textContent = `Manifest: ${boat.name} (${origin} → ${dest})`;
 
-      const tripManifests = allManifests.filter(m => m.trip_id === tripId);
-      const paxCount = tripManifests.length;
+      // RC-16: Use shared loadService for load math and bookedPax
+      const load = loadService.computeTripLoad({
+        manifests: allManifests,
+        passengers: allPassengers,
+        bookings: allBookings,
+        tripId
+      });
+      const bookedCount = loadService.bookedPax(allManifests, allBookings, tripId);
+      const manifestedCount = load.passenger_count;
       const required = trip.required_passengers || 0;
+      const maxLoad = Number(boat.max_load_kg) || 2000;
 
-      // Calculate total load: passengers weight + baggage weight + approved cargo weight for this trip
-      let paxWeightSum = 0;
-      let baggageWeightSum = 0;
-      tripManifests.forEach(m => {
-        const psg = allPassengers.find(p => p.id === m.passenger_id) || { weight_kg: 65 };
-        paxWeightSum += (psg.weight_kg || 65);
-        baggageWeightSum += (m.baggage_weight_kg || 0);
-      });
-
-      // Also add cargo weight from approved bookings for this trip
-      let cargoWeightSum = 0;
-      allBookings.forEach(b => {
-        if (b.trip_id === tripId && api.bookings.isApproved(b) && b.booking_type === 'Cargo') {
-          cargoWeightSum += (b.cargo_weight_kg || 0);
-        }
-      });
-
-      const totalLoad = paxWeightSum + baggageWeightSum + cargoWeightSum;
-      const maxLoad = boat.max_load_kg || 2000;
-
-      document.getElementById('statPaxCount').textContent = `${paxCount} / ${required}`;
-      document.getElementById('statTotalLoad').textContent = `${totalLoad.toFixed(1)} kg / ${maxLoad} kg`;
+      document.getElementById('statPaxCount').textContent = `${manifestedCount} / ${bookedCount} / ${required}`;
+      document.getElementById('statPaxSub').textContent = `Manifested: ${manifestedCount} · Booked: ${bookedCount} · Cap: ${boat.passenger_capacity}`;
+      document.getElementById('statTotalLoad').textContent = `${load.total_load_kg.toFixed(1)} kg / ${maxLoad} kg`;
+      document.getElementById('statLoadBreakdown').textContent =
+        `Pax: ${load.passenger_weight_kg.toFixed(1)} kg · Bag: ${load.baggage_weight_kg.toFixed(1)} kg · Cargo: ${load.cargo_weight_kg.toFixed(1)} kg`;
 
       const capStatus = document.getElementById('statCapStatus');
-      if (totalLoad > maxLoad || paxCount > boat.passenger_capacity) {
+      if (load.total_load_kg > maxLoad || bookedCount > boat.passenger_capacity) {
         capStatus.textContent = 'OVER CAPACITY!';
-        capStatus.style.color = 'var(--danger)';
+        capStatus.className = 'val text-danger';
       } else {
         capStatus.textContent = 'Normal';
-        capStatus.style.color = 'var(--success)';
+        capStatus.className = 'val text-success';
       }
 
       const tbody = document.getElementById('manifestTableBody');
-      if (tripManifests.length === 0) {
+      if (load.manifests.length === 0) {
         tbody.innerHTML = '<tr><td colspan="7" class="table-message">No passengers recorded on this trip yet.</td></tr>';
         return;
       }
 
-      tbody.innerHTML = tripManifests.map(m => {
+      tbody.innerHTML = load.manifests.map(m => {
         const psg = allPassengers.find(p => p.id === m.passenger_id) || { full_name: 'Unknown Guest' };
         const pay = manifestPayment(m);
+        const typeLabel = normalizePassengerType(m.discount_type);
+        const payBadge = pay.status === 'Waived'
+          ? '<span class="badge badge-neutral">Waived (Private Booking)</span>'
+          : pay.status === 'Unpaid'
+            ? '<span class="badge badge-pending">Unpaid</span>'
+            : `<span class="badge badge-${esc(pay.status.toLowerCase())}">${esc(pay.status)} (${esc(pay.method)})</span>`;
 
         return `
           <tr>
-            <td data-label="Ticket" class="cell-stack"><strong>${ui.escapeHtml(m.ticket_no)}</strong></td>
-            <td data-label="Passenger">${ui.escapeHtml(psg.full_name)}</td>
-            <td data-label="Type"><span class="badge" style="background:#e2e8f0; color:#334155;">${ui.escapeHtml(m.discount_type || 'Adult')}</span></td>
-            <td data-label="Fare">₱${(m.fare || 0).toFixed(2)}</td>
-            <td data-label="Baggage">${m.baggage_weight_kg || 0} kg</td>
-            <td data-label="Payment" class="cell-stack">${pay.status === 'Waived'
-              ? '<span class="badge" style="background:#e2e8f0; color:#334155;">Waived (Private Booking)</span>'
-              : `<span class="badge badge-${ui.escapeHtml(pay.status.toLowerCase())}">${ui.escapeHtml(pay.status)} (${ui.escapeHtml(pay.method)})</span>`}</td>
+            <td data-label="Ticket" class="cell-stack"><strong>${esc(m.ticket_no)}</strong></td>
+            <td data-label="Passenger">${esc(psg.full_name)}</td>
+            <td data-label="Type"><span class="badge badge-neutral">${esc(typeLabel)}</span></td>
+            <td data-label="Fare">₱${(Number(m.fare) || 0).toFixed(2)}</td>
+            <td data-label="Baggage">${esc(m.baggage_weight_kg || 0)} kg</td>
+            <td data-label="Payment" class="cell-stack">${payBadge}</td>
             <td class="cell-action">
-              <button class="btn btn-outline btn-sm reprint-btn" data-manifest-id="${ui.escapeHtml(m.id)}">Reprint Ticket</button>
+              <button type="button" class="btn btn-outline btn-sm reprint-btn" data-manifest-id="${esc(m.id)}">Reprint Ticket</button>
             </td>
           </tr>
         `;
       }).join('');
-
-      // Attach reprint handlers
-      document.querySelectorAll('.reprint-btn').forEach(btn => {
-        btn.onclick = () => {
-          const mId = btn.getAttribute('data-manifest-id');
-          showReprintReceipt(mId);
-        };
-      });
     }
+
+    document.getElementById('manifestTableBody').addEventListener('click', (e) => {
+      const btn = e.target.closest('.reprint-btn');
+      if (!btn) return;
+      showReprintReceipt(btn.dataset.manifestId);
+    });
 
     function showReprintReceipt(manifestId) {
       const man = allManifests.find(m => m.id === manifestId);
@@ -340,42 +324,45 @@
       const psg = allPassengers.find(p => p.id === man.passenger_id) || { full_name: 'Guest', weight_kg: 65 };
       const pay = manifestPayment(man);
 
-      const timeStr = trip.departure_time ? new Date(trip.departure_time).toLocaleString() : 'N/A';
-      const printedAt = new Date().toLocaleString();
+      const timeStr = trip.departure_time
+        ? ui.formatDisplayDateTime(trip.departure_time, { dateStyle: 'short', timeStyle: 'short' })
+        : 'N/A';
+      const printedAt = ui.formatDisplayDateTime(new Date().toISOString(), { dateStyle: 'short', timeStyle: 'short' });
+      const paymentLabel = pay.status === 'Waived'
+        ? 'Waived (Private Booking)'
+        : pay.status === 'Unpaid'
+          ? 'Unpaid'
+          : `${pay.status} (${pay.method}${pay.reference_no ? ' · ' + pay.reference_no : ''})`;
 
       const html = `
-        <div style="margin-bottom: 4px; text-align: center; color: red; font-weight: bold;">[ REPRINTED TICKET ]</div>
-        <div><strong>Ticket No:</strong> ${ui.escapeHtml(man.ticket_no)}</div>
-        <div><strong>Passenger:</strong> ${ui.escapeHtml(psg.full_name)}</div>
-        <div><strong>Type:</strong> ${ui.escapeHtml(man.discount_type || 'Adult')}</div>
-        <div style="border-top: 1px dashed #000; margin: 4px 0; padding-top: 4px;"></div>
-        <div><strong>Boat:</strong> ${ui.escapeHtml(boat.name)}</div>
-        <div><strong>Route:</strong> ${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)}</div>
-        <div><strong>Departure:</strong> ${ui.escapeHtml(timeStr)}</div>
-        <div style="border-top: 1px dashed #000; margin: 4px 0; padding-top: 4px;"></div>
-        <div><strong>Fare Paid:</strong> ₱${(man.fare || 0).toFixed(2)}</div>
-        <div><strong>Baggage:</strong> ${man.baggage_weight_kg || 0} kg</div>
-        <div><strong>Payment:</strong> ${pay.status === 'Waived' ? 'Waived (Private Booking)' : `${ui.escapeHtml(pay.method)}${pay.reference_no ? ' (' + ui.escapeHtml(pay.reference_no) + ')' : ''}`}</div>
-        <div style="border-top: 1px dashed #000; margin: 4px 0; padding-top: 4px;"></div>
-        <div><strong>Cashier:</strong> ${ui.escapeHtml(man.recorded_by || session.full_name)}</div>
-        <div><strong>Printed:</strong> ${ui.escapeHtml(printedAt)}</div>
+        <div style="margin-bottom: 4px; text-align: center; color: var(--danger); font-weight: bold;">[ REPRINTED TICKET ]</div>
+        <div><strong>Ticket No:</strong> ${esc(man.ticket_no)}</div>
+        <div><strong>Passenger:</strong> ${esc(psg.full_name)}</div>
+        <div><strong>Type:</strong> ${esc(normalizePassengerType(man.discount_type))}</div>
+        <hr class="receipt-divider">
+        <div><strong>Boat:</strong> ${esc(boat.name)}</div>
+        <div><strong>Route:</strong> ${esc(origin)} &rarr; ${esc(dest)}</div>
+        <div><strong>Departure:</strong> ${esc(timeStr)}</div>
+        <hr class="receipt-divider">
+        <div><strong>Fare Paid:</strong> ₱${(Number(man.fare) || 0).toFixed(2)}</div>
+        <div><strong>Baggage:</strong> ${esc(man.baggage_weight_kg || 0)} kg</div>
+        <div><strong>Payment:</strong> ${esc(paymentLabel)}</div>
+        <hr class="receipt-divider">
+        <div><strong>Cashier:</strong> ${esc(resolveCashierName(man.recorded_by))}</div>
+        <div><strong>Printed:</strong> ${esc(printedAt)}</div>
       `;
 
       document.getElementById('receiptContent').innerHTML = html;
       const qrDiv = document.getElementById('receiptQrContainer');
       qrDiv.innerHTML = '';
-      new QRCode(qrDiv, {
-        text: man.ticket_no,
-        width: 120,
-        height: 120
-      });
+      if (typeof QRCode === 'function') {
+        new QRCode(qrDiv, { text: man.ticket_no, width: 120, height: 120 });
+      } else {
+        qrDiv.innerHTML = `<div style="font-weight: 700; padding: 0.5rem; border: 1px dashed #000;">${esc(man.ticket_no)}</div>`;
+      }
 
-      document.getElementById('receiptModal').style.display = 'flex';
+      receiptDialog.open();
     }
-
-    document.getElementById('closeReceiptModal').onclick = () => {
-      document.getElementById('receiptModal').style.display = 'none';
-    };
 
     document.getElementById('exportCsvBtn').onclick = () => {
       const tripId = document.getElementById('tripSelect').value;
@@ -391,13 +378,14 @@
         return {
           ticket_no: m.ticket_no,
           passenger_name: psg.full_name || 'Unknown',
-          passenger_type: m.discount_type || 'Adult',
+          passenger_type: normalizePassengerType(m.discount_type),
           fare: m.fare,
           baggage_weight_kg: m.baggage_weight_kg,
           payment_method: pay.method,
           payment_status: pay.status,
           reference_no: pay.reference_no,
-          recorded_at: m.created_at
+          recorded_by: resolveCashierName(m.recorded_by),
+          recorded_at: ui.formatDisplayDateTime(m.created_at, { dateStyle: 'short', timeStyle: 'short' })
         };
       });
       exportToCSV('trip_manifest.csv', rows);
@@ -409,7 +397,6 @@
 
     init();
     ui.setupSync(init);
-
   </script>
 </body>
 </html>

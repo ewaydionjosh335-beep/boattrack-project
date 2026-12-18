@@ -11,7 +11,6 @@
   <!-- QR Code Generator CDN -->
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <style>
-    /* Print only the guest QR handout, same pattern as the receipt pages. */
     @media print {
       body * { visibility: hidden; }
       #qrResultCard, #qrResultCard * { visibility: visible; }
@@ -23,10 +22,9 @@
       }
       .no-print { display: none !important; }
     }
-
     @media (max-width: 480px) {
       #qrcodeDisplay { max-width: 100%; }
-      #qrcodeDisplay canvas { max-width: 100%; height: auto; }
+      #qrcodeDisplay canvas, #qrcodeDisplay img { max-width: 100%; height: auto; }
       .no-print { flex-direction: column; }
       .no-print .btn { width: 100%; justify-content: center; }
     }
@@ -42,16 +40,16 @@
     </header>
 
     <div class="admin-content">
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 1.5rem; align-items: start;">
+      <div class="profile-grid">
         <div class="card">
           <h3 style="margin-bottom: 1rem; color: var(--primary);">Walk-in Registration Guide</h3>
-          <p style="color: var(--text-muted); font-size: 0.9rem; line-height: 1.6; margin-bottom: 1rem;">
+          <p class="text-muted text-sm" style="line-height: 1.6; margin-bottom: 1rem;">
             Use this portal to instantly register walk-in passengers who do not have an existing BoatTrack account or mobile app.
           </p>
-          <ul style="color: var(--text-muted); font-size: 0.875rem; padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.5rem;">
+          <ul class="text-muted text-sm" style="padding-left: 1.25rem; display: flex; flex-direction: column; gap: 0.5rem;">
             <li><strong>Instant QR Code:</strong> Generates a permanent boarding QR code upon registration.</li>
-            <li><strong>Accurate Weight:</strong> Enter the passenger's exact weight in kg (1–300 kg) for vessel manifest load calculations.</li>
-            <li><strong>Direct Boarding:</strong> After generation, you can directly proceed to assign the guest to an active boarding station or print/download their QR code.</li>
+            <li><strong>Accurate Weight:</strong> Enter the passenger's actual weight in kg (1–300 kg) for vessel manifest load calculations.</li>
+            <li><strong>Direct Boarding:</strong> After generation, you can directly proceed to assign the guest at the boarding station or print/download their QR code.</li>
           </ul>
         </div>
 
@@ -60,30 +58,30 @@
             <h3 style="margin-bottom: 1rem;">Walk-in Guest Details</h3>
             <form id="registerGuestForm">
               <div class="form-group">
-                <label class="form-label">Full Name</label>
-                <input type="text" id="fullNameInput" class="form-control" placeholder="e.g. Juan dela Cruz" required>
+                <label class="form-label" for="fullNameInput">Full Name</label>
+                <input type="text" id="fullNameInput" class="form-control" maxlength="80" autocomplete="name" placeholder="e.g. Juan dela Cruz" required>
               </div>
               <div class="form-group">
-                <label class="form-label">Weight in kg (1–300)</label>
-                <input type="number" id="weightInput" class="form-control" min="1" max="300" step="0.1" value="65" required>
+                <label class="form-label" for="weightInput">Weight in kg (1–300)</label>
+                <input type="number" id="weightInput" class="form-control" min="1" max="300" step="0.1" placeholder="e.g. 65" required>
               </div>
-              <button type="submit" class="btn btn-primary" style="width: 100%;">Generate Guest QR Code</button>
+              <button type="submit" id="registerGuestBtn" class="btn btn-primary" style="width: 100%;">Generate Guest QR Code</button>
             </form>
           </div>
 
           <div class="card" id="qrResultCard" style="display: none; text-align: center;">
-            <h3 style="margin-bottom: 0.5rem; color: var(--success);">Guest Registered Successfully!</h3>
-            <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1.5rem;" id="registeredGuestInfo"></p>
+            <h3 class="text-success" style="margin-bottom: 0.5rem;">Guest Registered Successfully!</h3>
+            <p class="text-muted text-sm" style="margin-bottom: 1.5rem;" id="registeredGuestInfo"></p>
 
             <div id="qrcodeDisplay" style="display: inline-block; padding: 1rem; background: white; border: 1px solid var(--border); border-radius: var(--radius-md); margin-bottom: 1.5rem;"></div>
 
             <div class="no-print" style="display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap;">
-              <button id="printQrBtn" class="btn btn-outline">Print QR</button>
-              <button id="downloadQrBtn" class="btn btn-outline">Download PNG</button>
+              <button type="button" id="printQrBtn" class="btn btn-outline">Print QR</button>
+              <button type="button" id="downloadQrBtn" class="btn btn-outline">Download PNG</button>
               <a id="continueBoardingBtn" href="#" class="btn btn-primary">Continue to Boarding &rarr;</a>
             </div>
             <div class="no-print" style="margin-top: 1rem;">
-              <button id="registerAnotherBtn" class="btn btn-outline btn-sm">Register Another Guest</button>
+              <button type="button" id="registerAnotherBtn" class="btn btn-outline btn-sm">Register Another Guest</button>
             </div>
           </div>
         </div>
@@ -102,86 +100,78 @@
 
     ReceptionistSidebar.mount({ activePage: 'register-guest' });
 
+    const esc = ui.escapeHtml;
     let createdPassengerId = null;
 
     document.getElementById('registerGuestForm').onsubmit = async (e) => {
       e.preventDefault();
+      const submitBtn = document.getElementById('registerGuestBtn');
+      if (submitBtn.disabled) return;
+
       const full_name = document.getElementById('fullNameInput').value.trim();
       const weight_kg = parseFloat(document.getElementById('weightInput').value);
 
-      if (!full_name || isNaN(weight_kg) || weight_kg < 1 || weight_kg > 300) {
-        ui.showToast('Please enter a valid full name and weight between 1 and 300 kg.', 'danger');
+      if (!full_name || full_name.length > 80 || !Number.isFinite(weight_kg) || weight_kg < 1 || weight_kg > 300) {
+        ui.showToast('Please enter a valid full name (max 80 chars) and weight between 1 and 300 kg.', 'error');
         return;
       }
 
+      submitBtn.disabled = true;
+      submitBtn.classList.add('is-loading');
       try {
-        const passengers = api._get('passengers') || [];
-        const passengerId = 'psg_' + Math.random().toString(36).substring(2, 9);
-        createdPassengerId = passengerId;
+        const newPassenger = await api.passengers.create({ full_name, weight_kg });
+        createdPassengerId = newPassenger.id;
 
-        const qrPayload = JSON.stringify({
-          passenger_id: passengerId,
-          full_name: full_name,
-          weight_kg: weight_kg
-        });
-
-        const newPassenger = {
-          id: passengerId,
-          user_id: null,
-          full_name: full_name,
-          weight_kg: weight_kg,
-          qr_code: qrPayload,
-          created_at: new Date().toISOString()
-        };
-
-        passengers.push(newPassenger);
-        api._set('passengers', passengers);
-
-        // Hide form, show QR
         document.getElementById('formCard').style.display = 'none';
         document.getElementById('qrResultCard').style.display = 'block';
-        document.getElementById('registeredGuestInfo').textContent = `${full_name} (${weight_kg} kg) - ID: ${passengerId}`;
+        document.getElementById('registeredGuestInfo').textContent = `${newPassenger.full_name} (${newPassenger.weight_kg} kg) - ID: ${newPassenger.id}`;
 
         const qrContainer = document.getElementById('qrcodeDisplay');
         qrContainer.innerHTML = '';
-        new QRCode(qrContainer, {
-          text: qrPayload,
-          width: 200,
-          height: 200
-        });
+        if (typeof QRCode === 'function') {
+          new QRCode(qrContainer, {
+            text: newPassenger.qr_code,
+            width: 200,
+            height: 200
+          });
+        } else {
+          qrContainer.innerHTML = `<div style="padding: 1rem; font-family: monospace; font-weight: 700;">Passenger ID: ${esc(newPassenger.id)}<br><small class="text-muted">QR renderer unavailable offline</small></div>`;
+        }
 
-        document.getElementById('continueBoardingBtn').href = `/receptionist/boarding.html?passenger_id=${passengerId}`;
+        document.getElementById('continueBoardingBtn').href = `/receptionist/boarding.html?passenger_id=${encodeURIComponent(newPassenger.id)}`;
         ui.showToast('Guest registered successfully!', 'success');
       } catch (err) {
-        ui.showToast(err.message, 'danger');
+        ui.showToast(err?.message || 'Failed to register guest.', 'error');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('is-loading');
       }
     };
 
-    document.getElementById('printQrBtn').onclick = () => {
-      window.print();
-    };
+    document.getElementById('printQrBtn').onclick = () => window.print();
 
     document.getElementById('downloadQrBtn').onclick = () => {
       const qrContainer = document.getElementById('qrcodeDisplay');
       const canvas = qrContainer.querySelector('canvas');
-      if (canvas) {
+      const img = qrContainer.querySelector('img');
+      const dataUrl = canvas ? canvas.toDataURL('image/png') : (img && img.src ? img.src : null);
+      if (dataUrl) {
         const link = document.createElement('a');
-        link.download = `guest_qr_${createdPassengerId}.png`;
-        link.href = canvas.toDataURL('image/png');
+        link.download = `guest_qr_${createdPassengerId || 'passenger'}.png`;
+        link.href = dataUrl;
         link.click();
       } else {
-        ui.showToast('QR canvas not found.', 'danger');
+        ui.showToast('QR image is unavailable for download.', 'warning');
       }
     };
 
     document.getElementById('registerAnotherBtn').onclick = () => {
       document.getElementById('registerGuestForm').reset();
-      document.getElementById('weightInput').value = '65';
       document.getElementById('qrResultCard').style.display = 'none';
       document.getElementById('formCard').style.display = 'block';
       createdPassengerId = null;
+      document.getElementById('fullNameInput').focus();
     };
-
   </script>
 </body>
 </html>

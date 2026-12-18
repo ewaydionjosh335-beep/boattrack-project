@@ -12,11 +12,11 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
   <style>
-    /* Equal-width connected segments: the strip mirrors the card below instead
-       of scattering auto-width chips with space-between's huge gaps. */
     .wizard-steps {
       display: flex;
-      margin-bottom: 2rem;
+      list-style: none;
+      margin: 0 0 2rem;
+      padding: 0;
       gap: 0.5rem;
     }
     .wizard-step {
@@ -50,78 +50,26 @@
     .step-content { display: none; }
     .step-content.active { display: block; }
 
-    /* Step 1: camera + manual entry side by side on desktop, stacked on phones. */
     .step1-split {
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 1.5rem;
       margin-bottom: 1.5rem;
     }
-
-    /* Camera scanner responsive */
     #cameraContainer {
       max-width: 100%;
       height: auto;
       aspect-ratio: 4 / 3;
     }
 
-    /* Receipt Print Styles */
-    .receipt-modal {
-      display: none;
-      position: fixed;
-      top: 0; left: 0; right: 0; bottom: 0;
-      background: rgba(0,0,0,0.5);
-      align-items: center;
-      justify-content: center;
-      z-index: 2000;
-      padding: calc(1rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
-    }
-    .receipt-card {
-      background: white;
-      width: 100%;
-      max-width: 80mm;
-      padding: 5mm;
-      font-family: monospace;
-      font-size: 12px;
-      line-height: 1.4;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-sm);
-      box-shadow: var(--shadow-lg);
-      max-height: 80dvh;
-      overflow-y: auto;
-    }
-    @media print {
-      body * { visibility: hidden; }
-      .receipt-card, .receipt-card * { visibility: visible; }
-      .receipt-card {
-        position: absolute;
-        left: 0; top: 0;
-        width: 80mm;
-        max-width: none;
-        max-height: none;
-        border: none;
-        box-shadow: none;
-      }
-      .no-print { display: none !important; }
-    }
-
-    /* Responsive fixes for boarding page */
     @media (max-width: 480px) {
       .wizard-step { font-size: 0.75rem; padding: 0.5rem 0.75rem; }
       #cameraContainer { max-width: 100%; }
-      .receipt-card { font-size: 11px; padding: 4mm; }
-      /* Step navigation buttons stack on mobile */
       .step-nav { flex-direction: column; gap: 0.75rem; }
       .step-nav .btn { width: 100%; justify-content: center; }
-      /* Scanner buttons */
       #startCamBtn, #stopCamBtn { width: 100%; justify-content: center; }
-      /* Payment method toggle */
       #cashPaymentGroup, #gcashPaymentGroup { width: 100%; }
     }
-
-    /* Phones/tablets: wrap the wizard steps into a grid instead of a horizontal
-       scroll strip, so steps 4–5 are never hidden off-screen (touch devices show
-       no scroll cue). Three columns up to 640px, two below 480px. */
     @media (max-width: 640px) {
       .wizard-steps {
         display: grid;
@@ -130,68 +78,64 @@
       }
       .step1-split { grid-template-columns: 1fr; gap: 1rem; }
     }
-
     @media (min-width: 481px) and (max-width: 640px) {
       .wizard-steps { grid-template-columns: repeat(3, minmax(0, 1fr)); }
     }
-
     @media (max-height: 480px) and (orientation: landscape) {
-      .receipt-card { max-height: 70dvh; }
-      .receipt-modal { align-items: flex-start; padding-top: calc(0.5rem + env(safe-area-inset-top)); }
       .step-content { max-height: 70dvh; overflow-y: auto; }
     }
   </style>
 </head>
-<body class="admin-layout receptionist-portal">
+<body class="admin-layout receptionist-portal printing-receipt">
 
   <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
-      <h2>Boarding & Ticketing</h2>
+      <h2>Boarding Station</h2>
     </header>
 
     <div class="admin-content">
       <!-- Wizard Steps Header -->
-      <div class="wizard-steps" role="tablist" aria-label="Boarding steps">
-        <div class="wizard-step active" id="wStep1" role="tab" aria-selected="true">1. Scan QR</div>
-        <div class="wizard-step" id="wStep2" role="tab" aria-selected="false">2. Type & ID</div>
-        <div class="wizard-step" id="wStep3" role="tab" aria-selected="false">3. Boat Assignment</div>
-        <div class="wizard-step" id="wStep4" role="tab" aria-selected="false">4. Baggage</div>
-        <div class="wizard-step" id="wStep5" role="tab" aria-selected="false">5. Payment</div>
-      </div>
+      <ol class="wizard-steps" aria-label="Boarding steps">
+        <li class="wizard-step active" id="wStep1" aria-current="step">1. Scan QR</li>
+        <li class="wizard-step" id="wStep2">2. Type &amp; ID</li>
+        <li class="wizard-step" id="wStep3">3. Boat Assignment</li>
+        <li class="wizard-step" id="wStep4">4. Baggage</li>
+        <li class="wizard-step" id="wStep5">5. Payment</li>
+      </ol>
 
       <!-- STEP 1: Scan QR -->
       <div class="card step-content active" id="step1Content">
         <h3 style="margin-bottom: 1rem;">Step 1 — Identify Passenger</h3>
-        
+
         <div class="step1-split">
           <!-- Camera Scanner -->
-          <div style="border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1rem; text-align: center; background: #f8fafc;">
+          <div style="border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 1rem; text-align: center; background: var(--bg-main);">
             <h4 style="margin-bottom: 0.5rem; font-size: 0.9rem;">Camera QR Scanner</h4>
             <div id="cameraContainer" style="position: relative; width: 100%; max-width: 280px; aspect-ratio: 4 / 3; margin: 0 auto 0.75rem; background: #000; border-radius: 4px; overflow: hidden; display: none;">
               <video id="scannerVideo" style="width: 100%; height: 100%; object-fit: cover;" autoplay playsinline></video>
               <canvas id="scannerCanvas" style="display: none;"></canvas>
             </div>
-            <div id="cameraMsg" style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.75rem;">Camera inactive. Click Start Camera below.</div>
+            <div id="cameraMsg" class="text-sm text-muted" style="margin-bottom: 0.75rem;">Camera inactive. Click Start Camera below.</div>
             <div style="display: flex; gap: 0.5rem; justify-content: center;">
-              <button id="startCamBtn" class="btn btn-primary btn-sm">Start Camera</button>
-              <button id="stopCamBtn" class="btn btn-outline btn-sm" style="display: none;">Stop Camera</button>
+              <button type="button" id="startCamBtn" class="btn btn-primary btn-sm">Start Camera</button>
+              <button type="button" id="stopCamBtn" class="btn btn-outline btn-sm" style="display: none;">Stop Camera</button>
             </div>
           </div>
 
           <!-- Typed QR / Hardware Scanner or Passenger Search -->
           <div style="display: flex; flex-direction: column; gap: 1rem;">
             <div class="form-group" style="margin-bottom: 0;">
-              <label class="form-label">Scan / Paste QR Payload (Hardware Scanner)</label>
+              <label class="form-label" for="qrInputBox">Scan / Paste QR Payload (Hardware Scanner)</label>
               <input type="text" id="qrInputBox" class="form-control" placeholder="Click here and scan/paste QR payload..." autofocus>
-              <button id="processQrBtn" class="btn btn-outline btn-sm" style="margin-top: 0.5rem; width: 100%;">Process Payload</button>
+              <button type="button" id="processQrBtn" class="btn btn-outline btn-sm" style="margin-top: 0.5rem; width: 100%;">Process Payload</button>
             </div>
 
             <hr style="border: none; border-top: 1px solid var(--border);">
 
             <div class="form-group" style="margin-bottom: 0;">
-              <label class="form-label">Or Search Passenger by Name</label>
+              <label class="form-label" for="passengerSelect">Or Search Passenger by Name</label>
               <select id="passengerSelect" class="form-control">
                 <option value="">-- Select registered passenger --</option>
               </select>
@@ -200,69 +144,77 @@
         </div>
 
         <div id="selectedPassengerCard" style="display: none; background: #f0fdf4; border: 1px solid #bbf7d0; padding: 1rem; border-radius: var(--radius-sm); margin-bottom: 1.5rem;">
-          <h4 style="color: var(--success); margin-bottom: 0.25rem;">Passenger Identified</h4>
+          <h4 class="text-success" style="margin-bottom: 0.25rem;">Passenger Identified</h4>
           <p id="passengerDetailsText" style="font-size: 0.95rem; margin: 0;"></p>
         </div>
 
         <div style="text-align: right;">
-          <button id="toStep2Btn" class="btn btn-primary" disabled>Next: Passenger Type &rarr;</button>
+          <button type="button" id="toStep2Btn" class="btn btn-primary" disabled>Next: Passenger Type &rarr;</button>
         </div>
       </div>
 
       <!-- STEP 2: Passenger Type & ID Check -->
       <div class="card step-content" id="step2Content">
-        <h3 style="margin-bottom: 1rem;">Step 2 — Passenger Type & ID Verification</h3>
-        
+        <h3 style="margin-bottom: 1rem;">Step 2 — Passenger Type &amp; ID Verification</h3>
+
         <div class="form-group">
-          <label class="form-label">Passenger Fare Type</label>
+          <label class="form-label" for="passengerTypeSelect">Passenger Fare Type</label>
           <select id="passengerTypeSelect" class="form-control">
             <option value="Adult">Adult (Regular Fare)</option>
-            <option value="Senior Citizen">Senior Citizen (20% Discount)</option>
-            <option value="PWD">PWD (20% Discount)</option>
-            <option value="Student">Student (20% Discount)</option>
+            <option value="Senior Citizen">Senior Citizen (Discounted)</option>
+            <option value="PWD">PWD (Discounted)</option>
+            <option value="Student">Student (Discounted)</option>
           </select>
         </div>
 
         <div id="idVerificationBox" class="form-group" style="display: none; background: #fffbeb; border: 1px solid #fde68a; padding: 1rem; border-radius: var(--radius-sm);">
-          <label style="display: flex; align-items: center; gap: 0.5rem; font-weight: 600; cursor: pointer;">
+          <label for="idVerifiedCheckbox" style="display: flex; align-items: center; gap: 0.5rem; font-weight: 600; cursor: pointer;">
             <input type="checkbox" id="idVerifiedCheckbox" style="width: 18px; height: 18px;">
             I have verified a valid ID for this passenger (Required for discount)
           </label>
-          <div style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.25rem; margin-left: 1.5rem;">
+          <div class="text-xs text-muted" style="margin-top: 0.25rem; margin-left: 1.5rem;">
             If unchecked, the passenger will be charged the regular Adult fare.
           </div>
         </div>
 
         <div class="step-nav" style="display: flex; justify-content: space-between; margin-top: 1.5rem;">
-          <button class="btn btn-outline" onclick="goToStep(1)">&larr; Back</button>
-          <button class="btn btn-primary" onclick="goToStep(3)">Next: Boat Assignment &rarr;</button>
+          <button type="button" class="btn btn-outline" data-goto-step="1">&larr; Back</button>
+          <button type="button" class="btn btn-primary" data-goto-step="3">Next: Boat Assignment &rarr;</button>
         </div>
       </div>
 
       <!-- STEP 3: Boat Assignment -->
       <div class="card step-content" id="step3Content">
-        <h3 style="margin-bottom: 1rem;">Step 3 — Boat & Trip Assignment</h3>
-        <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">
-          Select from today's Scheduled trips only. (Verified & Active boats only. Held trips are disabled).
+        <h3 style="margin-bottom: 1rem;">Step 3 — Boat &amp; Trip Assignment</h3>
+        <p class="text-muted text-sm" style="margin-bottom: 1rem;">
+          Select from today's Scheduled trips only (Verified &amp; Active boats only; Held trips are excluded).
         </p>
 
         <div class="form-group">
-          <label class="form-label">Available Scheduled Trips Today</label>
-          <select id="tripAssignmentSelect" class="form-control" size="5" style="height: auto;">
+          <label class="form-label" for="tripAssignmentSelect">Available Scheduled Trips Today</label>
+          <select id="tripAssignmentSelect" class="form-control">
             <option value="">Loading trips...</option>
           </select>
         </div>
 
-        <div id="tripInfoBox" style="display: none; background: #f8fafc; border: 1px solid var(--border); padding: 1rem; border-radius: var(--radius-sm); margin-bottom: 1.5rem;">
-          <h4 style="margin-bottom: 0.5rem; font-size: 0.95rem;">Trip & Boat Status</h4>
+        <div id="groupBookingBox" class="form-group" style="display: none; background: #f0f9ff; border: 1px solid #bae6fd; padding: 1rem; border-radius: var(--radius-sm);">
+          <label class="form-label" for="companionBookingSelect">Link to Multi-Passenger Booking (Optional Companion Check-in)</label>
+          <select id="companionBookingSelect" class="form-control">
+            <option value="">-- Walk-in / Own Ticket (Do not link) --</option>
+          </select>
+          <small class="form-hint" id="groupBookingHint">Select a group booking if this passenger is boarding as one of its reserved companion seats.</small>
+        </div>
+
+        <div id="tripInfoBox" style="display: none; background: var(--bg-main); border: 1px solid var(--border); padding: 1rem; border-radius: var(--radius-sm); margin-bottom: 1.5rem;">
+          <h4 style="margin-bottom: 0.5rem; font-size: 0.95rem;">Trip &amp; Boat Status</h4>
           <div id="tripInfoDetails" style="font-size: 0.9rem; display: flex; flex-direction: column; gap: 0.25rem;"></div>
         </div>
 
         <div id="tripBlockReason" style="display: none; background: #fef2f2; border: 1px solid #fecaca; color: var(--danger); padding: 0.875rem; border-radius: var(--radius-sm); margin-bottom: 1rem; font-weight: 600;"></div>
 
         <div class="step-nav" style="display: flex; justify-content: space-between; margin-top: 1.5rem;">
-          <button class="btn btn-outline" onclick="goToStep(2)">&larr; Back</button>
-          <button id="toStep4Btn" class="btn btn-primary" onclick="goToStep(4)" disabled>Next: Baggage Weight &rarr;</button>
+          <button type="button" class="btn btn-outline" data-goto-step="2">&larr; Back</button>
+          <button type="button" id="toStep4Btn" class="btn btn-primary" data-goto-step="4" disabled>Next: Baggage Weight &rarr;</button>
         </div>
       </div>
 
@@ -271,36 +223,38 @@
         <h3 style="margin-bottom: 1rem;">Step 4 — Baggage Weight</h3>
 
         <div class="form-group">
-          <label class="form-label">Baggage Weight (kg ≥ 0, decimals allowed)</label>
+          <label class="form-label" for="baggageInput">Baggage Weight (kg &ge; 0, decimals allowed)</label>
           <input type="number" id="baggageInput" class="form-control" min="0" step="0.1" value="0.0">
         </div>
 
-        <div id="loadSummaryBox" style="background: #f8fafc; border: 1px solid var(--border); padding: 1rem; border-radius: var(--radius-sm); margin-bottom: 1.5rem; font-size: 0.9rem;"></div>
+        <div id="loadSummaryBox" style="background: var(--bg-main); border: 1px solid var(--border); padding: 1rem; border-radius: var(--radius-sm); margin-bottom: 1.5rem; font-size: 0.9rem;"></div>
 
         <div class="step-nav" style="display: flex; justify-content: space-between; margin-top: 1.5rem;">
-          <button class="btn btn-outline" onclick="goToStep(3)">&larr; Back</button>
-          <button class="btn btn-primary" onclick="goToStep(5)">Next: Payment &rarr;</button>
+          <button type="button" class="btn btn-outline" data-goto-step="3">&larr; Back</button>
+          <button type="button" class="btn btn-primary" data-goto-step="5">Next: Payment &rarr;</button>
         </div>
       </div>
 
       <!-- STEP 5: Payment & Private Booking -->
       <div class="card step-content" id="step5Content">
-        <h3 style="margin-bottom: 1rem;">Step 5 — Payment & Ticketing</h3>
+        <h3 style="margin-bottom: 1rem;">Step 5 — Payment &amp; Ticketing</h3>
 
         <div id="privateBookingNotice" style="display: none; background: #e0f2fe; border: 1px solid #bae6fd; padding: 1rem; border-radius: var(--radius-sm); margin-bottom: 1.5rem;">
           <h4 style="color: #0369a1; margin-bottom: 0.25rem;">Approved Private Booking Detected</h4>
-          <p style="margin: 0; font-size: 0.9rem;">This passenger has an Approved & Paid private booking for this trip. Payment is waived. Manifest entry will be linked automatically.</p>
+          <p id="privateBookingNoticeText" style="margin: 0; font-size: 0.9rem;">This passenger has an Approved &amp; Paid private booking for this trip. Payment is waived. Manifest entry will be linked automatically.</p>
         </div>
 
+        <div id="discountDowngradeNotice" class="alert-warning" style="display: none; margin: 0 0 1rem; font-size: 0.85rem;"></div>
+
         <div id="paymentSection">
-          <div style="background: #f8fafc; border: 1px solid var(--border); padding: 1rem; border-radius: var(--radius-sm); margin-bottom: 1.5rem;">
+          <div style="background: var(--bg-main); border: 1px solid var(--border); padding: 1rem; border-radius: var(--radius-sm); margin-bottom: 1.5rem;">
             <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;">
               <span>Route Regular Fare:</span>
               <strong id="summaryRouteFare">₱0.00</strong>
             </div>
             <div style="display: flex; justify-content: space-between; margin-bottom: 0.5rem;" id="discountRow">
-              <span>Discount (<span id="summaryDiscountLabel">20%</span>):</span>
-              <strong id="summaryDiscountAmount" style="color: var(--success);">-₱0.00</strong>
+              <span>Discount (<span id="summaryDiscountLabel">0%</span>):</span>
+              <strong id="summaryDiscountAmount" class="text-success">-₱0.00</strong>
             </div>
             <hr style="border: none; border-top: 1px solid var(--border); margin: 0.5rem 0;">
             <div style="display: flex; justify-content: space-between; font-size: 1.1rem;">
@@ -310,7 +264,7 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label">Payment Method</label>
+            <label class="form-label" for="paymentMethodSelect">Payment Method</label>
             <select id="paymentMethodSelect" class="form-control">
               <option value="Cash">Cash</option>
               <option value="GCash">GCash</option>
@@ -318,40 +272,41 @@
           </div>
 
           <div id="cashPaymentGroup" class="form-group">
-            <label class="form-label">Cash Tendered (₱)</label>
-            <input type="number" id="cashTenderedInput" class="form-control" min="0" step="1" placeholder="0.00">
-            <div style="margin-top: 0.5rem; font-size: 0.9rem;">Change: <strong id="changeOutput" style="color: var(--success);">₱0.00</strong></div>
+            <label class="form-label" for="cashTenderedInput">Cash Tendered (₱)</label>
+            <input type="number" id="cashTenderedInput" class="form-control" min="0" step="0.01" placeholder="0.00">
+            <div style="margin-top: 0.5rem; font-size: 0.9rem;">Change: <strong id="changeOutput" class="text-success">₱0.00</strong></div>
           </div>
 
           <div id="gcashPaymentGroup" class="form-group" style="display: none;">
-            <label class="form-label">GCash Reference Number (Required)</label>
+            <label class="form-label" for="gcashRefInput">GCash Reference Number (Required)</label>
             <input type="text" id="gcashRefInput" class="form-control" placeholder="e.g. REF123456789">
           </div>
         </div>
 
         <div class="step-nav" style="display: flex; justify-content: space-between; margin-top: 1.5rem;">
-          <button class="btn btn-outline" onclick="goToStep(4)">&larr; Back</button>
-          <button id="confirmBoardingBtn" class="btn btn-primary" style="background-color: var(--success);">Confirm & Issue Ticket</button>
+          <button type="button" class="btn btn-outline" data-goto-step="4">&larr; Back</button>
+          <button type="button" id="confirmBoardingBtn" class="btn btn-success">Confirm &amp; Issue Ticket</button>
         </div>
       </div>
     </div>
   </div>
 
   <!-- Printable Ticket Modal -->
-  <div id="receiptModal" class="receipt-modal">
-    <div class="receipt-card">
+  <div id="receiptModal" class="modal-backdrop" style="display: none;">
+    <div class="modal receipt-card">
       <div class="no-print" style="display: flex; justify-content: flex-end; margin-bottom: 0.25rem;">
         <button type="button" class="modal-close" id="closeReceiptBtn" aria-label="Close">&times;</button>
       </div>
-      <div style="text-align: center; border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 6px;">
-        <strong style="font-size: 14px;">BOATRACK / BINANGONAN PORT</strong><br>
+      <div style="text-align: center; padding-bottom: 6px; margin-bottom: 6px;">
+        <strong style="font-size: 14px;">BOATTRACK / BINANGONAN PORT</strong><br>
         <span style="font-size: 10px;">Official Passenger Ticket</span>
+        <hr class="receipt-divider">
       </div>
       <div id="receiptContent"></div>
       <div style="text-align: center; margin-top: 10px;" id="receiptQrContainer"></div>
-      <div class="no-print" style="margin-top: 15px; display: flex; gap: 5px; justify-content: center;">
-        <button onclick="window.print()" class="btn btn-primary btn-sm">Print Ticket</button>
-        <button id="nextPassengerBtn" class="btn btn-outline btn-sm">Next Passenger</button>
+      <div class="no-print" style="margin-top: 15px; display: flex; gap: 6px; justify-content: center; flex-wrap: wrap;">
+        <button type="button" id="printTicketBtn" class="btn btn-primary btn-sm">Print Ticket</button>
+        <button type="button" id="nextPassengerBtn" class="btn btn-outline btn-sm">Next Passenger</button>
       </div>
     </div>
   </div>
@@ -368,7 +323,9 @@
 
     ReceptionistSidebar.mount({ activePage: 'boarding' });
 
-    // State
+    const esc = ui.escapeHtml;
+
+    // Live data caches
     let allPassengers = [];
     let allTrips = [];
     let allBoats = [];
@@ -377,63 +334,132 @@
     let allManifests = [];
     let allBookings = [];
     let allPayments = [];
-    let settings = {};
 
+    // Active wizard state (never mutate objects inside allPassengers)
     let selectedPassenger = null;
     let selectedTrip = null;
     let currentStep = 1;
+    let ticketIssued = false;
+    let boardingDraft = {
+      matchedBookingId: null,
+      bookingWaived: false,
+      computedFare: 0,
+      discountType: 'Adult',
+      isCompanionSeat: false,
+      companionBookingId: null,
+    };
 
     let videoStream = null;
     let scanInterval = null;
 
+    function resetDraft() {
+      boardingDraft = {
+        matchedBookingId: null,
+        bookingWaived: false,
+        computedFare: 0,
+        discountType: 'Adult',
+        isCompanionSeat: false,
+        companionBookingId: null,
+      };
+    }
+
+    async function refreshCollections() {
+      const [passengers, trips, boats, routes, terminals, manifests, bookings, payments] = await Promise.all([
+        api.passengers.list(),
+        api.trips.list(),
+        api.boats.list(),
+        api.routes.list(),
+        api.terminals.list(),
+        api.manifests.list(),
+        api.bookings.list(),
+        api.payments.list(),
+      ]);
+      allPassengers = passengers;
+      allTrips = trips;
+      allBoats = boats;
+      allRoutes = routes;
+      allTerminals = terminals;
+      allManifests = manifests;
+      allBookings = bookings;
+      allPayments = payments;
+    }
+
     async function init() {
-      allPassengers = await api.passengers.list();
-      allTrips = await api.trips.list();
-      allBoats = await api.boats.list();
-      allRoutes = await api.routes.list();
-      allTerminals = await api.terminals.list();
-      allManifests = await api.manifests.list();
-      allBookings = await api.bookings.list();
-      allPayments = await api.payments.list();
-      settings = await api.settings.get();
+      try {
+        await refreshCollections();
+        populatePassengerSelect();
 
-      populatePassengerSelect();
-
-      // Check URL params for ?passenger_id=xxx
-      const urlParams = new URLSearchParams(window.location.search);
-      const urlPsgId = urlParams.get('passenger_id');
-      if (urlPsgId) {
-        const found = allPassengers.find(p => p.id === urlPsgId);
-        if (found) {
-          selectPassenger(found);
+        const urlParams = new URLSearchParams(window.location.search);
+        const urlPsgId = urlParams.get('passenger_id');
+        if (urlPsgId) {
+          const found = allPassengers.find(p => p.id === urlPsgId);
+          if (found) selectPassenger(found, { silent: false });
         }
+      } catch (err) {
+        ui.showToast(err?.message || 'Failed to load boarding station data.', 'error');
+      }
+    }
+
+    async function syncBackground() {
+      try {
+        await refreshCollections();
+        if (currentStep === 1 && !selectedPassenger) {
+          populatePassengerSelect();
+        } else if (selectedPassenger) {
+          const updated = allPassengers.find(p => p.id === selectedPassenger.id);
+          if (updated) selectedPassenger = updated;
+        }
+        if (currentStep === 3 && selectedTrip) {
+          selectedTrip = allTrips.find(t => t.id === selectedTrip.id) || null;
+          if (selectedTrip) inspectSelectedTrip();
+        } else if (currentStep === 4 && selectedTrip) {
+          updateLoadSummary();
+        }
+      } catch {
+        // Silent background sync retry on next interval
       }
     }
 
     function populatePassengerSelect() {
       const select = document.getElementById('passengerSelect');
+      const currentVal = selectedPassenger ? selectedPassenger.id : select.value;
       select.innerHTML = '<option value="">-- Select registered passenger --</option>' + allPassengers.map(p => `
-        <option value="${ui.escapeHtml(p.id)}">${ui.escapeHtml(p.full_name)} (${p.weight_kg} kg)</option>
+        <option value="${esc(p.id)}">${esc(p.full_name)} (${esc(p.weight_kg || 65)} kg)</option>
       `).join('');
-
-      select.onchange = (e) => {
-        const pId = e.target.value;
-        if (!pId) return;
-        const p = allPassengers.find(x => x.id === pId);
-        if (p) selectPassenger(p);
-      };
+      if (currentVal && allPassengers.some(p => p.id === currentVal)) {
+        select.value = currentVal;
+      }
     }
 
-    function selectPassenger(p) {
+    function clearPassengerSelection() {
+      selectedPassenger = null;
+      resetDraft();
+      document.getElementById('selectedPassengerCard').style.display = 'none';
+      document.getElementById('passengerDetailsText').textContent = '';
+      document.getElementById('toStep2Btn').disabled = true;
+    }
+
+    function selectPassenger(p, { silent = false } = {}) {
       selectedPassenger = p;
-      document.getElementById('passengerDetailsText').innerHTML = `<strong>${ui.escapeHtml(p.full_name)}</strong> — Weight: <strong>${p.weight_kg} kg</strong> (ID: ${ui.escapeHtml(p.id)})`;
+      resetDraft();
+      document.getElementById('passengerDetailsText').innerHTML = `<strong>${esc(p.full_name)}</strong> — Weight: <strong>${esc(p.weight_kg || 65)} kg</strong> (ID: ${esc(p.id)})`;
       document.getElementById('selectedPassengerCard').style.display = 'block';
-      // Keep the dropdown in step with QR scans and ?passenger_id= deep links.
       const select = document.getElementById('passengerSelect');
       if (select && Array.from(select.options).some(o => o.value === p.id)) select.value = p.id;
       document.getElementById('toStep2Btn').disabled = false;
-      ui.showToast(`Passenger selected: ${p.full_name}`, 'success');
+      if (!silent) ui.showToast(`Passenger selected: ${p.full_name}`, 'success');
     }
+
+    document.getElementById('passengerSelect').onchange = (e) => {
+      const pId = e.target.value;
+      if (!pId) {
+        clearPassengerSelection();
+        return;
+      }
+      const p = allPassengers.find(x => x.id === pId);
+      if (p) selectPassenger(p);
+      else clearPassengerSelection();
+    };
 
     // Process typed/scanned QR payload
     document.getElementById('processQrBtn').onclick = () => {
@@ -451,12 +477,13 @@
         }
         selectPassenger(found);
       } catch (err) {
-        ui.showToast(`Invalid QR payload: ${err.message}`, 'danger');
+        ui.showToast(`Invalid QR payload: ${err.message}`, 'error');
       }
     };
 
     document.getElementById('qrInputBox').onkeydown = (e) => {
       if (e.key === 'Enter') {
+        e.preventDefault();
         document.getElementById('processQrBtn').click();
       }
     };
@@ -464,35 +491,54 @@
     // Camera Scanner (jsQR)
     const video = document.getElementById('scannerVideo');
     const canvas = document.getElementById('scannerCanvas');
-    const canvasCtx = canvas.getContext('2d');
+    const canvasCtx = canvas.getContext('2d', { willReadFrequently: true });
 
     document.getElementById('startCamBtn').onclick = async () => {
+      if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+        document.getElementById('cameraContainer').style.display = 'none';
+        document.getElementById('cameraMsg').textContent = 'Camera unavailable in this browser context (HTTPS or localhost required). Use manual payload or dropdown search.';
+        ui.showToast('Camera is unavailable on this connection.', 'warning');
+        return;
+      }
+      if (typeof jsQR !== 'function') {
+        document.getElementById('cameraContainer').style.display = 'none';
+        document.getElementById('cameraMsg').textContent = 'QR decoder library unavailable offline. Use manual payload or dropdown search.';
+        ui.showToast('QR scanner library unavailable offline.', 'warning');
+        return;
+      }
       try {
-        document.getElementById('cameraContainer').style.display = 'block';
         videoStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+        document.getElementById('cameraContainer').style.display = 'block';
         video.srcObject = videoStream;
         video.setAttribute('playsinline', true);
-        video.play();
+        await video.play();
 
         document.getElementById('startCamBtn').style.display = 'none';
         document.getElementById('stopCamBtn').style.display = 'inline-block';
         document.getElementById('cameraMsg').textContent = 'Scanning camera feed for QR code...';
 
+        if (scanInterval) clearInterval(scanInterval);
         scanInterval = setInterval(scanTick, 300);
       } catch (err) {
+        stopCamera();
         document.getElementById('cameraMsg').textContent = `Camera access denied or unavailable: ${err.message}`;
-        ui.showToast('Camera access failed.', 'danger');
+        ui.showToast('Camera access failed.', 'error');
       }
     };
 
     document.getElementById('stopCamBtn').onclick = stopCamera;
+    window.addEventListener('pagehide', stopCamera);
 
     function stopCamera() {
-      if (scanInterval) clearInterval(scanInterval);
+      if (scanInterval) {
+        clearInterval(scanInterval);
+        scanInterval = null;
+      }
       if (videoStream) {
         videoStream.getTracks().forEach(track => track.stop());
         videoStream = null;
       }
+      video.srcObject = null;
       document.getElementById('cameraContainer').style.display = 'none';
       document.getElementById('startCamBtn').style.display = 'inline-block';
       document.getElementById('stopCamBtn').style.display = 'none';
@@ -500,7 +546,11 @@
     }
 
     function scanTick() {
-      if (video.readyState === video.HAVE_ENOUGH_DATA) {
+      if (typeof jsQR !== 'function') {
+        stopCamera();
+        return;
+      }
+      if (video.readyState === video.HAVE_ENOUGH_DATA && video.videoWidth > 0 && video.videoHeight > 0) {
         canvas.height = video.videoHeight;
         canvas.width = video.videoWidth;
         canvasCtx.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -514,10 +564,39 @@
       }
     }
 
-    // Baggage + max-load gate, shared by the step 4→5 transition and the final
-    // confirm, so the safety check always runs on the freshest data before write.
+    // Helper: remaining unboarded seats for a Passenger booking
+    function remainingBookingSeats(booking, manifests = allManifests) {
+      if (!booking || booking.booking_type !== 'Passenger' || !api.bookings.isApproved(booking)) return 0;
+      const totalSeats = Math.max(1, parseInt(booking.passenger_count, 10) || 1);
+      const boarded = manifests.filter(m => m.booking_id === booking.id).length;
+      return Math.max(0, totalSeats - boarded);
+    }
+
+    // Helper: resolve the active Passenger booking applicable to this boarding attempt (RC-01, RC-02, RC-03)
+    function resolvePassengerBooking(tripId, passengerId, bookings = allBookings, manifests = allManifests) {
+      if (boardingDraft.companionBookingId) {
+        const comp = bookings.find(b =>
+          b.id === boardingDraft.companionBookingId &&
+          b.trip_id === tripId &&
+          b.booking_type === 'Passenger' &&
+          api.bookings.isApproved(b) &&
+          remainingBookingSeats(b, manifests) > 0
+        );
+        if (comp) return { booking: comp, isCompanion: comp.passenger_id !== passengerId };
+      }
+      const own = bookings.find(b =>
+        b.passenger_id === passengerId &&
+        b.trip_id === tripId &&
+        b.booking_type === 'Passenger' &&
+        api.bookings.isApproved(b) &&
+        remainingBookingSeats(b, manifests) > 0
+      );
+      if (own) return { booking: own, isCompanion: false };
+      return { booking: null, isCompanion: false };
+    }
+
     function baggageLoadError(baggageKg) {
-      if (baggageKg < 0) return 'Baggage weight cannot be negative.';
+      if (!Number.isFinite(baggageKg) || baggageKg < 0) return 'Baggage weight cannot be negative.';
       const boat = allBoats.find(b => b.id === selectedTrip.boat_id) || { max_load_kg: 2000 };
       const load = loadService.computeTripLoad({
         manifests: allManifests,
@@ -525,15 +604,42 @@
         bookings: allBookings,
         tripId: selectedTrip.id
       });
-      const total = load.total_load_kg + (selectedPassenger?.weight_kg || 65) + baggageKg;
+      const psgWeight = Number(selectedPassenger?.weight_kg) > 0 ? Number(selectedPassenger.weight_kg) : 65;
+      const total = load.total_load_kg + psgWeight + baggageKg;
       if (total > boat.max_load_kg) {
         return `Max load capacity exceeded (${total.toFixed(1)} kg > ${boat.max_load_kg} kg). Reduce baggage.`;
       }
       return null;
     }
 
-    // Step navigation
-    window.goToStep = (step) => {
+    function updateLoadSummary() {
+      if (!selectedTrip || !selectedPassenger) return;
+      const baggageKg = Math.max(0, parseFloat(document.getElementById('baggageInput').value) || 0);
+      const boat = allBoats.find(b => b.id === selectedTrip.boat_id) || { max_load_kg: 2000 };
+      const load = loadService.computeTripLoad({
+        manifests: allManifests,
+        passengers: allPassengers,
+        bookings: allBookings,
+        tripId: selectedTrip.id
+      });
+      const psgWeight = Number(selectedPassenger?.weight_kg) > 0 ? Number(selectedPassenger.weight_kg) : 65;
+      const loadSum = load.total_load_kg + psgWeight + baggageKg;
+      const over = loadSum > boat.max_load_kg;
+
+      document.getElementById('loadSummaryBox').innerHTML = `
+        <div><strong>Current Trip Load:</strong> ${load.total_load_kg.toFixed(1)} kg (Manifested Pax + Baggage + Approved Cargo)</div>
+        <div><strong>Candidate Passenger Weight:</strong> ${psgWeight} kg</div>
+        <div><strong>Baggage Weight:</strong> ${baggageKg.toFixed(1)} kg</div>
+        <div class="${over ? 'text-danger' : ''}" style="margin-top: 0.25rem;">
+          <strong>Projected Total Trip Load:</strong> <strong>${loadSum.toFixed(1)} kg</strong> / Max Load: ${esc(boat.max_load_kg)} kg
+          ${over ? ' — Exceeds vessel limit!' : ''}
+        </div>
+      `;
+    }
+
+    function goToStep(step) {
+      if (step !== 1) stopCamera();
+
       if (step === 2 && !selectedPassenger) {
         ui.showToast('Please select a passenger first.', 'warning');
         return;
@@ -541,14 +647,18 @@
       if (step === 3) {
         populateTripAssignment();
       }
-      if (step === 4 && !selectedTrip) {
-        ui.showToast('Please select a boat and trip.', 'warning');
-        return;
+      if (step === 4) {
+        if (!selectedTrip) {
+          ui.showToast('Please select a boat and trip.', 'warning');
+          return;
+        }
+        updateLoadSummary();
       }
       if (step === 5) {
-        const err = baggageLoadError(parseFloat(document.getElementById('baggageInput').value) || 0);
+        const baggageKg = parseFloat(document.getElementById('baggageInput').value);
+        const err = baggageLoadError(Number.isNaN(baggageKg) ? 0 : baggageKg);
         if (err) {
-          ui.showToast(err, 'danger');
+          ui.showToast(err, 'error');
           return;
         }
         setupPaymentStep();
@@ -559,17 +669,23 @@
         const stepEl = document.getElementById(`wStep${i}`);
         const contentEl = document.getElementById(`step${i}Content`);
         stepEl.classList.remove('active', 'completed');
+        stepEl.removeAttribute('aria-current');
         contentEl.classList.remove('active');
 
         if (i < step) stepEl.classList.add('completed');
-        else if (i === step) stepEl.classList.add('active');
+        else if (i === step) {
+          stepEl.classList.add('active');
+          stepEl.setAttribute('aria-current', 'step');
+        }
       }
       document.getElementById(`step${step}Content`).classList.add('active');
-    };
+    }
 
     document.getElementById('toStep2Btn').onclick = () => goToStep(2);
+    document.querySelectorAll('[data-goto-step]').forEach(btn => {
+      btn.addEventListener('click', () => goToStep(Number(btn.dataset.gotoStep)));
+    });
 
-    // Passenger type handler for ID check checkbox
     const typeSelect = document.getElementById('passengerTypeSelect');
     const idBox = document.getElementById('idVerificationBox');
     typeSelect.onchange = () => {
@@ -581,19 +697,70 @@
       }
     };
 
-    // Step 3: Populate Trip Assignment
+    document.getElementById('baggageInput').addEventListener('input', updateLoadSummary);
+
     function resetTripSelection() {
       selectedTrip = null;
+      boardingDraft.companionBookingId = null;
+      document.getElementById('groupBookingBox').style.display = 'none';
       document.getElementById('tripInfoBox').style.display = 'none';
       document.getElementById('tripBlockReason').style.display = 'none';
       document.getElementById('toStep4Btn').disabled = true;
     }
 
+    function populateCompanionOptions() {
+      const box = document.getElementById('groupBookingBox');
+      const select = document.getElementById('companionBookingSelect');
+      if (!selectedTrip || !selectedPassenger) {
+        box.style.display = 'none';
+        return;
+      }
+      // Check if passenger already has their own unboarded booking on this trip
+      const ownBooking = allBookings.find(b =>
+        b.passenger_id === selectedPassenger.id &&
+        b.trip_id === selectedTrip.id &&
+        b.booking_type === 'Passenger' &&
+        api.bookings.isApproved(b) &&
+        remainingBookingSeats(b) > 0
+      );
+      // Group bookings on this trip with remaining unboarded seats
+      const openGroupBookings = allBookings.filter(b =>
+        b.trip_id === selectedTrip.id &&
+        b.booking_type === 'Passenger' &&
+        api.bookings.isApproved(b) &&
+        (parseInt(b.passenger_count, 10) || 1) > 1 &&
+        remainingBookingSeats(b) > 0
+      );
+
+      if (!ownBooking && openGroupBookings.length > 0) {
+        const prev = boardingDraft.companionBookingId || '';
+        select.innerHTML = '<option value="">-- Walk-in / Own Ticket (Do not link) --</option>' + openGroupBookings.map(b => {
+          const booker = allPassengers.find(p => p.id === b.passenger_id);
+          const rem = remainingBookingSeats(b);
+          const total = parseInt(b.passenger_count, 10) || 1;
+          return `<option value="${esc(b.id)}">${esc(booker?.full_name || b.id)} — ${rem} of ${total} seat(s) left (${esc(b.status)})</option>`;
+        }).join('');
+        select.value = openGroupBookings.some(b => b.id === prev) ? prev : '';
+        boardingDraft.companionBookingId = select.value || null;
+        box.style.display = 'block';
+      } else {
+        boardingDraft.companionBookingId = null;
+        select.innerHTML = '<option value="">-- Walk-in / Own Ticket (Do not link) --</option>';
+        box.style.display = 'none';
+      }
+    }
+
+    document.getElementById('companionBookingSelect').onchange = (e) => {
+      boardingDraft.companionBookingId = e.target.value || null;
+      inspectSelectedTrip();
+    };
+
     function populateTripAssignment() {
       const select = document.getElementById('tripAssignmentSelect');
-      // Same PHT day-bucketing the rest of the module and admin/manager use.
       const todayStr = ui.localDateStr();
-      const todayTrips = allTrips.filter(t => t.departure_time && ui.localDateStr(t.departure_time) === todayStr && t.trip_status === 'Scheduled');
+      const todayTrips = allTrips
+        .filter(t => t.departure_time && ui.localDateStr(t.departure_time) === todayStr && t.trip_status === 'Scheduled')
+        .sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
 
       if (todayTrips.length === 0) {
         resetTripSelection();
@@ -607,8 +774,8 @@
         const route = allRoutes.find(r => r.id === t.route_id) || {};
         const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
         const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
-        const time = new Date(t.departure_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-        return `<option value="${ui.escapeHtml(t.id)}">${ui.escapeHtml(boat.name)} | ${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)} (${time}) [Req: ${t.required_passengers}]</option>`;
+        const time = ui.formatDisplayTime(t.departure_time);
+        return `<option value="${esc(t.id)}">${esc(boat.name)} | ${esc(origin)} → ${esc(dest)} (${esc(time)}) [Req: ${esc(t.required_passengers)}]</option>`;
       }).join('');
 
       select.onchange = (e) => {
@@ -618,10 +785,12 @@
           return;
         }
         selectedTrip = allTrips.find(x => x.id === tId) || null;
+        boardingDraft.companionBookingId = null;
         if (!selectedTrip) {
           resetTripSelection();
           return;
         }
+        populateCompanionOptions();
         inspectSelectedTrip();
       };
 
@@ -632,6 +801,7 @@
       if (autoSelectTrip) {
         select.value = autoSelectTrip.id;
         selectedTrip = autoSelectTrip;
+        populateCompanionOptions();
         inspectSelectedTrip();
       } else {
         resetTripSelection();
@@ -639,13 +809,12 @@
     }
 
     function inspectSelectedTrip() {
-      if (!selectedTrip) return;
+      if (!selectedTrip || !selectedPassenger) return;
       const boat = allBoats.find(b => b.id === selectedTrip.boat_id) || { name: 'Boat', passenger_capacity: 50, max_load_kg: 2000, registration_status: 'Verified', boat_status: 'Active' };
       const route = allRoutes.find(r => r.id === selectedTrip.route_id) || {};
       const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
       const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
 
-      // Calculate current passengers & load on this trip
       const load = loadService.computeTripLoad({
         manifests: allManifests,
         passengers: allPassengers,
@@ -653,37 +822,42 @@
         tripId: selectedTrip.id
       });
 
-      // Seat count must match the rest of the system (Port Manager dashboards):
-      // manifested passengers PLUS approved bookings that hold seats but have
-      // not been manifested yet. computeTripLoad alone only counts manifests.
       const paxCount = loadService.bookedPax(allManifests, allBookings, selectedTrip.id);
       const currentLoad = load.total_load_kg;
-      const candidateWeight = (selectedPassenger?.weight_kg || 65);
+      const candidateWeight = Number(selectedPassenger?.weight_kg) > 0 ? Number(selectedPassenger.weight_kg) : 65;
       const newTotalLoad = currentLoad + candidateWeight;
+
+      // RC-01 & RC-02: If passenger already holds an unboarded seat via own or linked group booking,
+      // their seat is already counted inside bookedPax — do not block them on a full boat!
+      const { booking: matchedBooking, isCompanion } = resolvePassengerBooking(selectedTrip.id, selectedPassenger.id);
+      const hasReservedSeat = Boolean(matchedBooking);
+      const seatsNeeded = hasReservedSeat ? 0 : 1;
+      const ownBookingSeatsLeft = matchedBooking ? remainingBookingSeats(matchedBooking) : 0;
 
       document.getElementById('tripInfoBox').style.display = 'block';
       document.getElementById('tripInfoDetails').innerHTML = `
-        <div><strong>Boat:</strong> ${ui.escapeHtml(boat.name)} (${ui.escapeHtml(boat.registration_status)} / ${ui.escapeHtml(boat.boat_status)})</div>
-        <div><strong>Route:</strong> ${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)}</div>
-        <div><strong>Current Booked Passengers:</strong> ${paxCount} / Capacity: ${boat.passenger_capacity}</div>
-        <div><strong>Current Total Load:</strong> ${currentLoad.toFixed(1)} kg / Max Load: ${boat.max_load_kg} kg</div>
-        <div><strong>Required Passengers Indicator:</strong> ${paxCount} vs ${selectedTrip.required_passengers} required</div>
+        <div><strong>Boat:</strong> ${esc(boat.name)} (${esc(boat.registration_status)} / ${esc(boat.boat_status)})</div>
+        <div><strong>Route:</strong> ${esc(origin)} &rarr; ${esc(dest)}</div>
+        <div><strong>Current Booked Passengers:</strong> ${paxCount} / Capacity: ${esc(boat.passenger_capacity)}</div>
+        <div><strong>Current Total Load:</strong> ${currentLoad.toFixed(1)} kg / Max Load: ${esc(boat.max_load_kg)} kg</div>
+        <div><strong>Required Passengers Indicator:</strong> ${paxCount} vs ${esc(selectedTrip.required_passengers)} required</div>
+        ${matchedBooking ? `<div class="text-success"><strong>Reserved Seat Found:</strong> Booking ${esc(matchedBooking.id)} (${esc(matchedBooking.status)}, ${ownBookingSeatsLeft} seat(s) remaining${isCompanion ? ' — companion' : ''})</div>` : ''}
       `;
 
-      // Validation / Blocking checks
       let blockReason = '';
       if (selectedTrip.trip_status !== 'Scheduled') {
         blockReason = `Error: This trip is ${selectedTrip.trip_status} and cannot accept boardings.`;
       } else if (boat.registration_status !== 'Verified' || boat.boat_status !== 'Active') {
         blockReason = 'Error: Boat is not Verified or is Suspended.';
-      } else if (paxCount >= boat.passenger_capacity) {
+      } else if (paxCount + seatsNeeded > boat.passenger_capacity) {
         blockReason = `Error: Passenger capacity reached (${paxCount}/${boat.passenger_capacity}).`;
       } else if (newTotalLoad > boat.max_load_kg) {
         blockReason = `Error: Max load capacity exceeded (${newTotalLoad.toFixed(1)} kg > ${boat.max_load_kg} kg).`;
       } else {
-        // Check duplicate passenger on this trip
         const isDuplicate = load.manifests.some(m => m.passenger_id === selectedPassenger.id);
-        if (isDuplicate) {
+        // Allow primary booker to board additional companion seats on their own multi-pax booking
+        const canBoardOwnCompanion = isDuplicate && matchedBooking && matchedBooking.passenger_id === selectedPassenger.id && ownBookingSeatsLeft > 0;
+        if (isDuplicate && !canBoardOwnCompanion) {
           blockReason = 'Error: This passenger is already manifested on this trip (duplicate boarding).';
         }
       }
@@ -701,66 +875,79 @@
       }
     }
 
-    // Step 4 -> 5 Setup
+    function updateChangeOutput() {
+      const tendered = parseFloat(document.getElementById('cashTenderedInput').value) || 0;
+      const finalFare = boardingDraft.computedFare || 0;
+      const change = Math.max(0, tendered - finalFare);
+      document.getElementById('changeOutput').textContent = `₱${change.toFixed(2)}`;
+    }
+
     function setupPaymentStep() {
-      const baggageKg = parseFloat(document.getElementById('baggageInput').value) || 0.0;
-      const boat = allBoats.find(b => b.id === selectedTrip.boat_id) || { max_load_kg: 2000 };
       const route = allRoutes.find(r => r.id === selectedTrip.route_id) || { fare: 100.00 };
+      const { booking: approvedBooking, isCompanion } = resolvePassengerBooking(selectedTrip.id, selectedPassenger.id);
 
-      // Calculate current load + candidate
-      const load = loadService.computeTripLoad({
-        manifests: allManifests,
-        passengers: allPassengers,
-        bookings: allBookings,
-        tripId: selectedTrip.id
-      });
-      const loadSum = load.total_load_kg + (selectedPassenger?.weight_kg || 65) + baggageKg;
-
-      document.getElementById('loadSummaryBox').innerHTML = `
-        <div><strong>Candidate Passenger Weight:</strong> ${selectedPassenger?.weight_kg || 65} kg</div>
-        <div><strong>Baggage Weight:</strong> ${baggageKg} kg</div>
-        <div><strong>New Total Trip Load:</strong> <strong>${loadSum.toFixed(1)} kg</strong> / Max Load: ${boat.max_load_kg} kg</div>
-      `;
-
-      // Check if passenger has an Approved private booking for this trip
-      const approvedBooking = allBookings.find(b => 
-        b.passenger_id === selectedPassenger.id && 
-        b.trip_id === selectedTrip.id && 
-        api.bookings.isApproved(b)
-      );
-      // A booking only waives the fare once it is actually settled (status Paid
-      // or a Paid payment linked to it). "Approved" alone still owes the fare.
       const bookingSettled = !!approvedBooking && (
         approvedBooking.status === 'Paid' ||
         allPayments.some(p => p.booking_id === approvedBooking.id && p.status === 'Paid')
       );
 
       const privNotice = document.getElementById('privateBookingNotice');
+      const privNoticeText = document.getElementById('privateBookingNoticeText');
+      const downgradeNotice = document.getElementById('discountDowngradeNotice');
       const paymentSection = document.getElementById('paymentSection');
+
+      downgradeNotice.style.display = 'none';
+      downgradeNotice.textContent = '';
 
       if (approvedBooking && bookingSettled) {
         privNotice.style.display = 'block';
+        privNoticeText.textContent = isCompanion
+          ? `Companion seat linked to Paid group booking (${approvedBooking.id}). Payment is waived. Manifest entry will be linked automatically.`
+          : 'This passenger has an Approved & Paid private booking for this trip. Payment is waived. Manifest entry will be linked automatically.';
         paymentSection.style.display = 'none';
-        selectedPassenger._matchedBookingId = approvedBooking.id;
-        selectedPassenger._bookingWaived = true;
+        boardingDraft.matchedBookingId = approvedBooking.id;
+        boardingDraft.bookingWaived = true;
+        boardingDraft.computedFare = 0;
+        boardingDraft.discountType = 'Private Booking';
+        boardingDraft.isCompanionSeat = isCompanion;
       } else {
         privNotice.style.display = 'none';
         paymentSection.style.display = 'block';
-        selectedPassenger._matchedBookingId = approvedBooking ? approvedBooking.id : null;
-        selectedPassenger._bookingWaived = false;
+        boardingDraft.matchedBookingId = approvedBooking ? approvedBooking.id : null;
+        boardingDraft.bookingWaived = false;
+        boardingDraft.isCompanionSeat = isCompanion;
 
         if (approvedBooking) {
-          // Collect exactly what the booking was approved for; the booking's
-          // amount already reflects its discount/cargo terms.
-          const due = Number(approvedBooking.amount_due) || 0;
-          document.getElementById('summaryRouteFare').textContent = `₱${due.toFixed(2)}`;
-          document.getElementById('summaryDiscountLabel').textContent = '0%';
-          document.getElementById('summaryDiscountAmount').textContent = '-₱0.00';
+          const bookingDiscountType = approvedBooking.discount_type || 'Adult';
+          const isDiscountedBooking = bookingDiscountType !== 'Adult' && bookingDiscountType !== 'None' && bookingDiscountType !== 'Regular';
+          const idChecked = document.getElementById('idVerifiedCheckbox').checked;
+          const paxCount = Math.max(1, parseInt(approvedBooking.passenger_count, 10) || 1);
+
+          let due = Number(approvedBooking.amount_due) || 0;
+          let appliedType = bookingDiscountType;
+          let regularBase = due;
+          let discountRate = 0;
+
+          if (isDiscountedBooking && !idChecked) {
+            // RC-14: Require ID verification before honoring a discounted Approved (unpaid) booking fare.
+            regularBase = api.bookings.calculateAmountDue(selectedTrip.id, 'Passenger', paxCount, 0, 'Adult');
+            due = regularBase;
+            appliedType = 'Adult';
+            downgradeNotice.textContent = `Booking requested a ${bookingDiscountType} discount, but valid ID was not verified in Step 2. Charging regular Adult fare (₱${due.toFixed(2)}). Go back to Step 2 to verify ID if eligible.`;
+            downgradeNotice.style.display = 'block';
+          } else if (isDiscountedBooking && idChecked) {
+            regularBase = api.bookings.calculateAmountDue(selectedTrip.id, 'Passenger', paxCount, 0, 'Adult');
+            discountRate = api.bookings.resolveDiscountRate(selectedTrip.id, bookingDiscountType);
+          }
+
+          const discountAmt = Math.max(0, regularBase - due);
+          document.getElementById('summaryRouteFare').textContent = `₱${regularBase.toFixed(2)}`;
+          document.getElementById('summaryDiscountLabel').textContent = `${discountRate}%`;
+          document.getElementById('summaryDiscountAmount').textContent = `-₱${discountAmt.toFixed(2)}`;
           document.getElementById('summaryTotalFare').textContent = `₱${due.toFixed(2)}`;
-          selectedPassenger._computedFare = due;
-          selectedPassenger._discountType = approvedBooking.discount_type || 'Adult';
+          boardingDraft.computedFare = due;
+          boardingDraft.discountType = appliedType;
         } else {
-          // Calculate fare using shared boat > route > global discount priority
           const regularFare = parseFloat(route.fare) || 100.00;
           const pType = document.getElementById('passengerTypeSelect').value;
           const idChecked = document.getElementById('idVerifiedCheckbox').checked;
@@ -773,13 +960,15 @@
           document.getElementById('summaryDiscountLabel').textContent = `${discountRate}%`;
           document.getElementById('summaryDiscountAmount').textContent = `-₱${discountAmt.toFixed(2)}`;
           document.getElementById('summaryTotalFare').textContent = `₱${finalFare.toFixed(2)}`;
-          selectedPassenger._computedFare = finalFare;
-          selectedPassenger._discountType = (discountRate > 0) ? pType : 'Adult';
+          boardingDraft.computedFare = finalFare;
+          boardingDraft.discountType = (discountRate > 0) ? pType : 'Adult';
         }
       }
+
+      // RC-20: Recompute change output cleanly whenever entering Step 5
+      updateChangeOutput();
     }
 
-    // Payment method toggle
     document.getElementById('paymentMethodSelect').onchange = (e) => {
       const method = e.target.value;
       if (method === 'Cash') {
@@ -791,159 +980,221 @@
       }
     };
 
-    // Cash tendered change calculation
-    document.getElementById('cashTenderedInput').oninput = (e) => {
-      const tendered = parseFloat(e.target.value) || 0;
-      const finalFare = selectedPassenger._computedFare || 0;
-      const change = Math.max(0, tendered - finalFare);
-      document.getElementById('changeOutput').textContent = `₱${change.toFixed(2)}`;
-    };
+    document.getElementById('cashTenderedInput').oninput = updateChangeOutput;
 
-    // Confirm Boarding & Issue Ticket
+    // Confirm Boarding & Issue Ticket (RC-07 full freshness re-check + submit lock)
     document.getElementById('confirmBoardingBtn').onclick = async () => {
-      const baggageKg = parseFloat(document.getElementById('baggageInput').value) || 0.0;
-      const hasBooking = Boolean(selectedPassenger._matchedBookingId);
-      const waived = Boolean(selectedPassenger._bookingWaived);
-
-      // Re-read current data so validation reflects what other stations may have
-      // changed since page load (trip held, duplicate boarding).
-      const freshTrips = await api.trips.list();
-      const freshTrip = freshTrips.find(t => t.id === selectedTrip.id);
-      if (!freshTrip) {
-        ui.showToast('This trip no longer exists.', 'danger');
-        return;
-      }
-      if (freshTrip.trip_status !== 'Scheduled') {
-        ui.showToast(`This trip is now ${freshTrip.trip_status}. Boarding cancelled.`, 'danger');
-        return;
-      }
-      allManifests = await api.manifests.list();
-      if (allManifests.some(m => m.trip_id === selectedTrip.id && m.passenger_id === selectedPassenger.id)) {
-        ui.showToast('This passenger is already manifested on this trip (duplicate boarding).', 'danger');
-        return;
-      }
-      const loadErr = baggageLoadError(baggageKg);
-      if (loadErr) {
-        ui.showToast(loadErr, 'danger');
+      const btn = document.getElementById('confirmBoardingBtn');
+      if (btn.disabled) return;
+      if (!selectedTrip || !selectedPassenger) {
+        ui.showToast('Select a passenger and trip first.', 'warning');
         return;
       }
 
-      let method = 'Cash';
-      let amount = 0;
-      let refNo = null;
-
-      if (!waived) {
-        method = document.getElementById('paymentMethodSelect').value;
-        amount = selectedPassenger._computedFare || 0;
-
-        if (method === 'Cash') {
-          const tendered = parseFloat(document.getElementById('cashTenderedInput').value) || 0;
-          if (tendered < amount) {
-            ui.showToast('Cash tendered is less than the total payable fare.', 'danger');
-            return;
-          }
-        } else {
-          refNo = document.getElementById('gcashRefInput').value.trim();
-          if (!refNo) {
-            ui.showToast('GCash reference number is required.', 'danger');
-            return;
-          }
-        }
-      }
+      btn.disabled = true;
+      btn.classList.add('is-loading');
 
       try {
-        // Atomic save: 1. Create manifest entry, 2. Create payment record (unless waived)
+        const baggageKg = parseFloat(document.getElementById('baggageInput').value) || 0.0;
+
+        // Re-read ALL collections before writing to prevent double-charge, oversell, or suspended-boat boarding
+        await refreshCollections();
+
+        const freshTrip = allTrips.find(t => t.id === selectedTrip.id);
+        if (!freshTrip) {
+          ui.showToast('This trip no longer exists.', 'error');
+          return;
+        }
+        if (freshTrip.trip_status !== 'Scheduled') {
+          ui.showToast(`This trip is now ${freshTrip.trip_status}. Boarding cancelled.`, 'error');
+          return;
+        }
+        const freshBoat = allBoats.find(b => b.id === freshTrip.boat_id);
+        if (!freshBoat || freshBoat.registration_status !== 'Verified' || freshBoat.boat_status !== 'Active') {
+          ui.showToast('Boat is no longer Verified and Active. Boarding cancelled.', 'error');
+          return;
+        }
+
+        // Re-check booking settlement and seat reservation on fresh state
+        const { booking: freshBooking } = resolvePassengerBooking(freshTrip.id, selectedPassenger.id, allBookings, allManifests);
+        const freshSettled = !!freshBooking && (
+          freshBooking.status === 'Paid' ||
+          allPayments.some(p => p.booking_id === freshBooking.id && p.status === 'Paid')
+        );
+        if (boardingDraft.matchedBookingId && freshBooking && freshSettled !== boardingDraft.bookingWaived) {
+          setupPaymentStep();
+          ui.showToast('Booking payment status changed. Please review the updated payment summary and confirm again.', 'warning');
+          return;
+        }
+
+        const hasReservedSeat = Boolean(freshBooking);
+        const paxCount = loadService.bookedPax(allManifests, allBookings, freshTrip.id);
+        if (paxCount + (hasReservedSeat ? 0 : 1) > freshBoat.passenger_capacity) {
+          ui.showToast(`Passenger capacity reached (${paxCount}/${freshBoat.passenger_capacity}).`, 'error');
+          return;
+        }
+
+        const alreadyManifested = allManifests.some(m => m.trip_id === freshTrip.id && m.passenger_id === selectedPassenger.id);
+        const canBoardOwnCompanion = alreadyManifested && freshBooking && freshBooking.passenger_id === selectedPassenger.id && remainingBookingSeats(freshBooking) > 0;
+        if (alreadyManifested && !canBoardOwnCompanion) {
+          ui.showToast('This passenger is already manifested on this trip (duplicate boarding).', 'error');
+          return;
+        }
+
+        const loadErr = baggageLoadError(baggageKg);
+        if (loadErr) {
+          ui.showToast(loadErr, 'error');
+          return;
+        }
+
+        const hasBooking = Boolean(freshBooking);
+        const waived = Boolean(freshBooking && freshSettled);
+
+        let method = 'Cash';
+        let amount = 0;
+        let refNo = null;
+
+        if (!waived) {
+          method = document.getElementById('paymentMethodSelect').value;
+          amount = boardingDraft.computedFare || 0;
+
+          if (method === 'Cash') {
+            const tendered = parseFloat(document.getElementById('cashTenderedInput').value) || 0;
+            if (tendered < amount) {
+              ui.showToast('Cash tendered is less than the total payable fare.', 'error');
+              return;
+            }
+          } else {
+            refNo = document.getElementById('gcashRefInput').value.trim();
+            if (!refNo) {
+              ui.showToast('GCash reference number is required.', 'error');
+              return;
+            }
+          }
+        }
+
         const ticketNo = api.generateTicketNo();
-        const discountType = waived ? 'Private Booking' : (selectedPassenger._discountType || 'Adult');
+        const discountType = waived ? 'Private Booking' : (boardingDraft.discountType || 'Adult');
 
         const newManifest = await api.manifests.create({
-          trip_id: selectedTrip.id,
+          trip_id: freshTrip.id,
           passenger_id: selectedPassenger.id,
           ticket_no: ticketNo,
           discount_type: discountType,
           id_verified: document.getElementById('idVerifiedCheckbox').checked,
           fare: waived ? 0 : amount,
           baggage_weight_kg: baggageKg,
-          booking_id: selectedPassenger._matchedBookingId || null,
+          booking_id: hasBooking ? freshBooking.id : null,
           is_walk_in: !hasBooking,
-          recorded_by: session.full_name
+          recorded_by: session.user_id
         });
 
         if (!waived) {
           await api.payments.create({
             manifest_id: newManifest.id,
-            booking_id: hasBooking ? selectedPassenger._matchedBookingId : null,
-            boat_id: selectedTrip.boat_id,
-            method: method,
-            amount: amount,
+            booking_id: hasBooking ? freshBooking.id : null,
+            boat_id: freshTrip.boat_id,
+            method,
+            amount,
             status: 'Paid',
             reference_no: refNo,
-            recorded_by: session.full_name
+            recorded_by: session.user_id
           });
-          // Counter payment settles an Approved booking so it cannot be
-          // collected twice or linger as unpaid in the booking records.
           if (hasBooking) {
-            await api.bookings.updateStatus(selectedPassenger._matchedBookingId, 'Paid');
+            await api.bookings.updateStatus(freshBooking.id, 'Paid');
           }
         }
 
-        // Show Printable Ticket Modal
-        showTicketModal(newManifest, ticketNo, baggageKg, waived ? 'Waived (Private Booking)' : `${method} ${refNo ? '('+refNo+')' : ''}`, waived ? 0 : amount);
+        ticketIssued = true;
+        await refreshCollections();
+        showTicketModal(
+          newManifest,
+          ticketNo,
+          baggageKg,
+          waived ? 'Waived (Private Booking)' : `${method}${refNo ? ' (' + refNo + ')' : ''}`,
+          waived ? 0 : amount
+        );
         ui.showToast('Ticket issued and manifest updated successfully!', 'success');
       } catch (err) {
-        ui.showToast(err.message, 'danger');
+        ui.showToast(err?.message || 'Boarding failed. Please try again.', 'error');
+      } finally {
+        btn.disabled = false;
+        btn.classList.remove('is-loading');
       }
     };
+
+    function resetWizardAfterIssue() {
+      ticketIssued = false;
+      clearPassengerSelection();
+      resetTripSelection();
+      document.getElementById('qrInputBox').value = '';
+      document.getElementById('passengerSelect').value = '';
+      document.getElementById('passengerTypeSelect').value = 'Adult';
+      document.getElementById('idVerificationBox').style.display = 'none';
+      document.getElementById('idVerifiedCheckbox').checked = false;
+      document.getElementById('baggageInput').value = '0.0';
+      document.getElementById('paymentMethodSelect').value = 'Cash';
+      document.getElementById('cashPaymentGroup').style.display = 'block';
+      document.getElementById('gcashPaymentGroup').style.display = 'none';
+      document.getElementById('cashTenderedInput').value = '';
+      document.getElementById('gcashRefInput').value = '';
+      document.getElementById('changeOutput').textContent = '₱0.00';
+      populatePassengerSelect();
+      goToStep(1);
+    }
+
+    const receiptModal = document.getElementById('receiptModal');
+    const receiptDialog = ui.modal(receiptModal, {
+      onClose: () => {
+        if (ticketIssued) resetWizardAfterIssue();
+      }
+    });
 
     function showTicketModal(manifest, ticketNo, baggageKg, paymentInfo, fareAmt) {
       const route = allRoutes.find(r => r.id === selectedTrip.route_id) || {};
       const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
       const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
       const boat = allBoats.find(b => b.id === selectedTrip.boat_id) || { name: 'Boat' };
-      const timeStr = new Date(selectedTrip.departure_time).toLocaleString();
-      const printedAt = new Date().toLocaleString();
+      const timeStr = ui.formatDisplayDateTime(selectedTrip.departure_time, { dateStyle: 'short', timeStyle: 'short' });
+      const printedAt = ui.formatDisplayDateTime(new Date().toISOString(), { dateStyle: 'short', timeStyle: 'short' });
 
       const html = `
-        <div><strong>Ticket No:</strong> ${ui.escapeHtml(ticketNo)}</div>
-        <div><strong>Passenger:</strong> ${ui.escapeHtml(selectedPassenger.full_name)}</div>
-        <div><strong>Type:</strong> ${ui.escapeHtml(manifest.discount_type)}</div>
-        <div style="border-top: 1px dashed #000; margin: 4px 0; padding-top: 4px;"></div>
-        <div><strong>Boat:</strong> ${ui.escapeHtml(boat.name)}</div>
-        <div><strong>Route:</strong> ${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)}</div>
-        <div><strong>Departure:</strong> ${ui.escapeHtml(timeStr)}</div>
-        <div style="border-top: 1px dashed #000; margin: 4px 0; padding-top: 4px;"></div>
+        <div><strong>Ticket No:</strong> ${esc(ticketNo)}</div>
+        <div><strong>Passenger:</strong> ${esc(selectedPassenger.full_name)}</div>
+        <div><strong>Type:</strong> ${esc(manifest.discount_type)}</div>
+        <hr class="receipt-divider">
+        <div><strong>Boat:</strong> ${esc(boat.name)}</div>
+        <div><strong>Route:</strong> ${esc(origin)} &rarr; ${esc(dest)}</div>
+        <div><strong>Departure:</strong> ${esc(timeStr)}</div>
+        <hr class="receipt-divider">
         <div><strong>Fare Paid:</strong> ₱${fareAmt.toFixed(2)}</div>
         <div><strong>Baggage:</strong> ${baggageKg} kg</div>
-        <div><strong>Payment:</strong> ${ui.escapeHtml(paymentInfo)}</div>
-        <div style="border-top: 1px dashed #000; margin: 4px 0; padding-top: 4px;"></div>
-        <div><strong>Cashier:</strong> ${ui.escapeHtml(session.full_name)}</div>
-        <div><strong>Printed:</strong> ${ui.escapeHtml(printedAt)}</div>
+        <div><strong>Payment:</strong> ${esc(paymentInfo)}</div>
+        <hr class="receipt-divider">
+        <div><strong>Cashier:</strong> ${esc(session.full_name)}</div>
+        <div><strong>Printed:</strong> ${esc(printedAt)}</div>
       `;
 
       document.getElementById('receiptContent').innerHTML = html;
       const qrDiv = document.getElementById('receiptQrContainer');
       qrDiv.innerHTML = '';
-      new QRCode(qrDiv, {
-        text: ticketNo,
-        width: 120,
-        height: 120
-      });
+      if (typeof QRCode === 'function') {
+        new QRCode(qrDiv, { text: ticketNo, width: 120, height: 120 });
+      } else {
+        qrDiv.innerHTML = `<div style="font-weight: 700; padding: 0.5rem; border: 1px dashed #000;">${esc(ticketNo)}</div>`;
+      }
 
-      document.getElementById('receiptModal').style.display = 'flex';
+      receiptDialog.open();
     }
 
-    document.getElementById('closeReceiptBtn').onclick = () => {
-      document.getElementById('receiptModal').style.display = 'none';
-    };
-
+    document.getElementById('closeReceiptBtn').onclick = () => receiptDialog.close();
+    document.getElementById('printTicketBtn').onclick = () => window.print();
     document.getElementById('nextPassengerBtn').onclick = () => {
-      document.getElementById('receiptModal').style.display = 'none';
-      // Reset flow
-      window.location.href = '/receptionist/boarding.html';
+      receiptDialog.close();
     };
 
     init();
-
+    ui.setupSync(syncBackground);
   </script>
 </body>
 </html>

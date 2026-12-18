@@ -1550,6 +1550,59 @@ tr:last-child td {
   }
 }
 
+/* Shared 80mm thermal receipt/slip modal styles (boarding, manifests, remittance) */
+.receipt-card {
+  background: white;
+  width: 100%;
+  max-width: 80mm;
+  padding: 5mm;
+  font-family: monospace;
+  font-size: 12px;
+  line-height: 1.4;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-lg);
+  max-height: 80dvh;
+  overflow-y: auto;
+}
+.receipt-divider {
+  border: 0;
+  border-top: 1px dashed #000;
+  margin: 6px 0;
+}
+.receipt-signature-line {
+  border-bottom: 1px solid #000;
+  width: 85%;
+  margin: 2rem auto 0;
+}
+@media (max-width: 480px) {
+  .receipt-card {
+    font-size: 11px;
+    padding: 4mm;
+  }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .receipt-card {
+    max-height: 70dvh;
+  }
+}
+@media print {
+  body.printing-receipt * { visibility: hidden; }
+  body.printing-receipt .receipt-card,
+  body.printing-receipt .receipt-card * { visibility: visible; }
+  body.printing-receipt .receipt-card {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 80mm;
+    max-width: none;
+    max-height: none;
+    border: none;
+    box-shadow: none;
+  }
+  .no-print { display: none !important; }
+}
+
 .modal-footer {
   padding: 1rem 1.25rem;
   border-top: 1px solid var(--border);
