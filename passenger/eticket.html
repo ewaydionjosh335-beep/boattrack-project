@@ -11,7 +11,14 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js"></script>
   <style>
-    .admin-layout { display: flex; min-height: 100dvh; }
+    .eticket-actions {
+      max-width: 80mm;
+      margin: 0 auto 1rem;
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
     .receipt-card {
       background: white;
       width: 80mm;
@@ -23,73 +30,46 @@
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
       box-shadow: var(--shadow-md);
-      margin-bottom: 1.5rem;
+      margin: 0 auto 1.5rem;
       text-align: left;
+      overflow-wrap: anywhere;
     }
-
+    @media (max-width: 480px) {
+      .receipt-card { padding: 4mm; font-size: 11px; }
+    }
     @media print {
       body * { visibility: hidden; }
       .receipt-card, .receipt-card * { visibility: visible; }
       .receipt-card {
         position: absolute;
-        left: 0; top: 0;
+        left: 0;
+        top: 0;
         width: 80mm;
         border: none;
         box-shadow: none;
         margin: 0;
       }
-      .no-print { display: none !important; }
-      .admin-sidebar, .admin-header, .bottom-tab-bar { display: none !important; }
+      .no-print, .admin-sidebar, .admin-header { display: none !important; }
       .admin-main { margin-left: 0 !important; padding: 0 !important; }
-    }
-
-    @media (max-width: 992px) {
-      .admin-main { margin-left: 0 !important; }
     }
   </style>
 </head>
 <body class="admin-layout passenger-portal">
 
-  <!-- Sidebar -->
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span class="sidebar-brand">
-        <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
-        <span class="sidebar-brand-text">Passenger</span>
-      </span>
-    </div>
-    <nav class="sidebar-menu" aria-label="Passenger">
-      <a href="/passenger/dashboard.html" data-page="dashboard"><svg aria-hidden="true"><use href="/assets/icons.svg#i-dashboard"></use></svg> Dashboard</a>
-      <a href="/passenger/schedules.html" data-page="schedules"><svg aria-hidden="true"><use href="/assets/icons.svg#i-routes"></use></svg> Schedules</a>
-      <a href="/passenger/my-bookings.html" data-page="my-bookings" class="active" aria-current="page"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Bookings</a>
-      <a href="/passenger/my-trips.html" data-page="my-trips"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Trips</a>
-      <a href="/passenger/notifications.html" data-page="notifications"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> Notifications</a>
-      <a href="/passenger/my-qr.html" data-page="my-qr"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> My QR</a>
-      <a href="/passenger/sos.html" data-page="sos"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> SOS Emergency</a>
-      <a href="/passenger/profile.html" data-page="profile"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> Profile</a>
-      <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
-    </nav>
-  </aside>
-  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+  <div id="sidebarContainer"></div>
 
-  <!-- Main Content Area -->
   <div class="admin-main">
-    <header class="admin-header">
-      <button class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false" style="flex-shrink: 0;">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
-      </button>
-      <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">Official E-Ticket</h2>
+    <header class="admin-header no-print">
+      <h2>Official E-Ticket</h2>
     </header>
 
     <div class="admin-content">
-      <!-- Action buttons -->
-      <div class="no-print" style="margin-bottom: 1rem; display: flex; gap: 0.75rem; flex-wrap: wrap;">
-        <button type="button" onclick="window.print()" class="btn btn-primary btn-sm" aria-label="Print e-ticket">Print Ticket</button>
-        <button type="button" id="downloadPngBtn" class="btn btn-outline btn-sm" aria-label="Download e-ticket as PNG">Download PNG</button>
+      <div class="no-print eticket-actions">
+        <button type="button" id="printTicketBtn" class="btn btn-primary btn-sm" aria-label="Print e-ticket" disabled>Print Ticket</button>
+        <button type="button" id="downloadPngBtn" class="btn btn-outline btn-sm" aria-label="Download e-ticket as PNG" disabled>Download PNG</button>
         <a href="/passenger/my-bookings.html" class="btn btn-outline btn-sm">Back to Bookings</a>
       </div>
 
-      <!-- Thermal E-Ticket Receipt Card (~80mm) -->
       <div class="receipt-card" id="eticketReceipt">
         <div style="text-align: center; border-bottom: 1px dashed #000; padding-bottom: 6px; margin-bottom: 8px;">
           <strong style="font-size: 14px;">BOATTRACK PORT SERVICES</strong><br>
@@ -108,178 +88,197 @@
       </div>
     </div>
   </div>
+
   <script type="module">
     import { api } from '/js/api.js';
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
+    import { PassengerSidebar } from '/passenger/_sidebar.js';
 
     const session = await auth.requireAuth(['passenger']);
     if (!session) throw new Error('Unauthorized');
 
-    const passenger = await api.passengers.getByUserId(session.user_id);
+    await PassengerSidebar.mount({ activePage: 'my-bookings' });
+
+    const esc = ui.escapeHtml;
     const urlParams = new URLSearchParams(window.location.search);
     const bookingId = urlParams.get('booking_id');
-    let eticket = null;
+    const printBtn = document.getElementById('printTicketBtn');
+    const downloadBtn = document.getElementById('downloadPngBtn');
+    const LOCK_TTL_MS = 15000;
 
-    async function loadETicket() {
-      if (!bookingId) {
-        ui.showToast('No booking ID specified', 'danger');
-        window.location.href = '/passenger/my-bookings.html';
-        return;
-      }
-
-      const bookings = await api.bookings.list();
-      const booking = bookings.find(b => b.id === bookingId);
-      if (!booking || !passenger || booking.passenger_id !== passenger.id) {
-        ui.showToast('Booking not found or unauthorized', 'danger');
-        window.location.href = '/passenger/my-bookings.html';
-        return;
-      }
-
-      // Check payment status
-      const payments = await api.payments.listByBooking(booking.id);
-      const paidPayment = payments.find(p => p.status === 'Paid');
-      const isPaid = booking.status === 'Paid' || paidPayment;
-
-      if (!isPaid) {
-        ui.showToast('Booking is not yet paid. Please complete payment first.', 'warning');
-        window.location.href = `/passenger/payment.html?booking_id=${booking.id}`;
-        return;
-      }
-
-      // Idempotency guard: prevent duplicate e-ticket creation across tabs
-      const eticketLockKey = `eticket_lock_${booking.id}`;
-      const existingEticketLock = localStorage.getItem(eticketLockKey);
-      if (existingEticketLock) {
-        // Another tab is creating; refresh and use the existing one
-        const refreshedEtickets = await api.etickets.list();
-        eticket = refreshedEtickets.find(e => e.booking_id === booking.id);
-        if (eticket) {
-          // Found after wait, proceed
-        } else {
-          ui.showToast('E-ticket already being generated. Please refresh.', 'warning');
-          window.location.href = `/passenger/my-bookings.html`;
-          return;
-        }
-      } else {
-        localStorage.setItem(eticketLockKey, Date.now().toString());
-        try {
-          const refreshedEtickets = await api.etickets.list();
-          let foundEticket = refreshedEtickets.find(e => e.booking_id === booking.id);
-          if (!foundEticket) {
-            foundEticket = await api.etickets.create({
-              booking_id: booking.id,
-              ticket_no: api.generateEticketNo(),
-              passenger_name: passenger.full_name,
-              gcash_ref: paidPayment ? paidPayment.reference_no : 'GC_PAID_REF'
-            });
-          }
-          eticket = foundEticket;
-        } finally {
-          localStorage.removeItem(eticketLockKey);
-        }
-      }
-
-      const trips = await api.trips.list();
-      const boats = await api.boats.list();
-      const routes = await api.routes.list();
-      const terminals = await api.terminals.list();
-
-      const trip = trips.find(t => t.id === booking.trip_id);
-      const boat = trip ? boats.find(b => b.id === trip.boat_id) : null;
-      const route = trip ? routes.find(r => r.id === trip.route_id) : null;
-      const orig = route ? terminals.find(t => t.id === route.origin_terminal_id) : null;
-      const dest = route ? terminals.find(t => t.id === route.destination_terminal_id) : null;
-
-      let specificsHtml = '';
-      if (booking.booking_type === 'Cargo') {
-        specificsHtml = `
-          <div>Cargo Weight: ${booking.cargo_weight_kg} kg</div>
-          <div>Cargo Area: ${booking.cargo_area_sqm} sqm</div>
-          <div>Crowding Level: ${booking.cargo_crowding}</div>
-        `;
-      } else {
-        specificsHtml = `
-          <div>Passenger Count: ${booking.passenger_count}</div>
-        `;
-      }
-
+    function showTicketError(message) {
+      printBtn.disabled = true;
+      downloadBtn.disabled = true;
       document.getElementById('receiptContent').innerHTML = `
-        <div style="margin-bottom: 6px;">
-          <strong>ETicket No:</strong> ${eticket.ticket_no}<br>
-          <strong>Booking ID:</strong> ${booking.id}<br>
-          <strong>Passenger:</strong> ${passenger.full_name}<br>
-          <strong>GCash Ref:</strong> ${eticket.gcash_ref || (paidPayment ? paidPayment.reference_no : 'N/A')}<br>
-          <strong>Type:</strong> ${booking.booking_type}
-        </div>
-        <div style="border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 6px 0; margin: 6px 0;">
-          <strong>Vessel:</strong> ${boat ? boat.name : 'Vessel'}<br>
-          <strong>Route:</strong> ${orig ? orig.name : 'Origin'} → ${dest ? dest.name : 'Dest'}<br>
-          <strong>Departure:</strong> ${trip ? new Date(trip.departure_time).toLocaleString() : 'N/A'}<br>
-          ${specificsHtml}
-          <strong>Amount Paid:</strong> ₱${booking.amount_due.toFixed(2)} (Paid)
-        </div>
-        <div style="text-align: center; margin: 8px 0;">
-          <div id="receiptQrCode" style="display: inline-block; background: white; padding: 4px;"></div>
-          <div style="font-size: 9px; margin-top: 4px; word-break: break-all;">Scan at Port Boarding</div>
+        <div class="text-danger" style="text-align: center; padding: 12px 0;">
+          <strong>E-Ticket Unavailable</strong><br>
+          <span>${esc(message)}</span>
         </div>
       `;
-
-      // Render QR code
-      const qrDiv = document.getElementById('receiptQrCode');
-      qrDiv.innerHTML = '';
-      new QRCode(qrDiv, {
-        text: passenger.qr_code,
-        width: 120,
-        height: 120
-      });
     }
 
-    loadETicket();
+    async function loadETicket() {
+      try {
+        if (!bookingId) {
+          showTicketError('No booking ID specified.');
+          return;
+        }
 
-    document.getElementById('downloadPngBtn').onclick = () => {
-      const receiptCard = document.getElementById('eticketReceipt');
-      html2canvas(receiptCard, { scale: 2 }).then(canvas => {
+        const [passenger, bookings, payments, trips, boats, routes, terminals] = await Promise.all([
+          api.passengers.getByUserId(session.user_id),
+          api.bookings.list(),
+          api.payments.listByBooking(bookingId),
+          api.trips.list(),
+          api.boats.list(),
+          api.routes.list(),
+          api.terminals.list()
+        ]);
+
+        const booking = bookings.find(b => b.id === bookingId);
+        if (!booking || !passenger || booking.passenger_id !== passenger.id) {
+          showTicketError('Booking not found or unauthorized.');
+          return;
+        }
+
+        // PX-08: Never render an e-ticket for Cancelled or Rejected bookings, even if a Paid payment lingered.
+        if (booking.status === 'Cancelled' || booking.status === 'Rejected') {
+          showTicketError(`This booking has been ${booking.status.toLowerCase()} and its e-ticket is no longer valid.`);
+          return;
+        }
+
+        const paidPayment = payments.find(p => p.status === 'Paid' || p.payment_status === 'Paid') || null;
+        const isPaid = booking.status === 'Paid' || Boolean(paidPayment);
+
+        if (!isPaid) {
+          ui.showToast('Booking is not yet paid. Please complete payment first.', 'warning');
+          window.location.href = `/passenger/payment.html?booking_id=${encodeURIComponent(booking.id)}`;
+          return;
+        }
+
+        // PX-07: Lock with 15s TTL to avoid permanent deadlock after a tab crash
+        const eticketLockKey = `eticket_lock_${booking.id}`;
+        const existingLockTs = Number(localStorage.getItem(eticketLockKey));
+        let eticket = null;
+
+        if (Number.isFinite(existingLockTs) && existingLockTs > 0 && (Date.now() - existingLockTs) < LOCK_TTL_MS) {
+          const refreshed = await api.etickets.list();
+          eticket = refreshed.find(e => e.booking_id === booking.id) || null;
+          if (!eticket) {
+            showTicketError('E-ticket is currently being generated. Please refresh in a moment.');
+            return;
+          }
+        } else {
+          localStorage.setItem(eticketLockKey, String(Date.now()));
+          try {
+            const refreshed = await api.etickets.list();
+            eticket = refreshed.find(e => e.booking_id === booking.id) || null;
+            if (!eticket) {
+              eticket = await api.etickets.create({
+                booking_id: booking.id,
+                ticket_no: api.generateEticketNo(),
+                passenger_name: passenger.full_name,
+                gcash_ref: paidPayment?.reference_no || null
+              });
+            }
+          } finally {
+            localStorage.removeItem(eticketLockKey);
+          }
+        }
+
+        const trip = trips.find(t => t.id === booking.trip_id) || null;
+        const boat = trip ? boats.find(b => b.id === trip.boat_id) : null;
+        const route = trip ? routes.find(r => r.id === trip.route_id) : null;
+        const orig = route ? terminals.find(t => t.id === route.origin_terminal_id) : null;
+        const dest = route ? terminals.find(t => t.id === route.destination_terminal_id) : null;
+        const depText = trip?.departure_time
+          ? ui.formatDisplayDateTime(trip.departure_time, { dateStyle: 'short', timeStyle: 'short' })
+          : 'N/A';
+        const amountText = Number(booking.amount_due ?? 0).toFixed(2);
+        const paymentMethod = paidPayment?.method || paidPayment?.payment_method || 'Paid';
+        const paymentRef = eticket.gcash_ref || paidPayment?.reference_no || 'Verified Payment';
+
+        let specificsHtml = '';
+        if (booking.booking_type === 'Cargo') {
+          specificsHtml = `
+            <div>Cargo Weight: ${esc(booking.cargo_weight_kg ?? 0)} kg</div>
+            <div>Cargo Area: ${esc(booking.cargo_area_sqm ?? 0)} sqm</div>
+            <div>Crowding Level: ${esc(booking.cargo_crowding || 'Low')}</div>
+          `;
+        } else {
+          specificsHtml = `
+            <div>Passenger Count: ${esc(booking.passenger_count ?? 1)}</div>
+          `;
+        }
+
+        document.getElementById('receiptContent').innerHTML = `
+          <div style="margin-bottom: 6px;">
+            <strong>ETicket No:</strong> ${esc(eticket.ticket_no || 'N/A')}<br>
+            <strong>Booking ID:</strong> ${esc(booking.id)}<br>
+            <strong>Passenger:</strong> ${esc(passenger.full_name || session.full_name || 'Passenger')}<br>
+            <strong>Payment Ref:</strong> ${esc(paymentRef)} (${esc(paymentMethod)})<br>
+            <strong>Type:</strong> ${esc(booking.booking_type || 'Passenger')}
+          </div>
+          <div style="border-top: 1px dashed #000; border-bottom: 1px dashed #000; padding: 6px 0; margin: 6px 0;">
+            <strong>Vessel:</strong> ${esc(boat ? boat.name : 'Vessel')}<br>
+            <strong>Route:</strong> ${esc(orig ? orig.name : 'Origin')} &rarr; ${esc(dest ? dest.name : 'Destination')}<br>
+            <strong>Departure:</strong> ${esc(depText)}<br>
+            ${specificsHtml}
+            <strong>Amount Paid:</strong> &#8369;${esc(amountText)} (Paid)
+          </div>
+          <div style="text-align: center; margin: 8px 0;">
+            <div id="receiptQrCode" style="display: inline-block; background: white; padding: 4px;"></div>
+            <div style="font-size: 9px; margin-top: 4px; word-break: break-all;">Scan at Port Boarding</div>
+          </div>
+        `;
+
+        const qrDiv = document.getElementById('receiptQrCode');
+        qrDiv.innerHTML = '';
+        const qrPayload = passenger.qr_code || JSON.stringify({ passenger_id: passenger.id, ticket_no: eticket.ticket_no });
+        if (typeof window.QRCode === 'function') {
+          new window.QRCode(qrDiv, {
+            text: qrPayload,
+            width: 120,
+            height: 120
+          });
+        } else {
+          qrDiv.innerHTML = `<div style="border: 1px dashed #94a3b8; padding: 8px; font-size: 10px;">QR unavailable offline<br><strong>${esc(eticket.ticket_no || booking.id)}</strong></div>`;
+        }
+
+        printBtn.disabled = false;
+        downloadBtn.disabled = false;
+      } catch (err) {
+        showTicketError(err?.message || 'Failed to load e-ticket.');
+      }
+    }
+
+    printBtn.onclick = () => window.print();
+
+    downloadBtn.onclick = async () => {
+      if (downloadBtn.disabled) return;
+      if (typeof window.html2canvas !== 'function') {
+        ui.showToast('PNG download is unavailable offline. Use Print Ticket instead.', 'error');
+        return;
+      }
+      downloadBtn.disabled = true;
+      downloadBtn.classList.add('is-loading');
+      try {
+        const receiptCard = document.getElementById('eticketReceipt');
+        const canvas = await window.html2canvas(receiptCard, { scale: 2 });
         const link = document.createElement('a');
-        link.download = `eticket_${bookingId}.png`;
+        link.download = `eticket_${bookingId || 'ticket'}.png`;
         link.href = canvas.toDataURL('image/png');
         link.click();
-      });
+        ui.showToast('E-ticket PNG downloaded.', 'success');
+      } catch (err) {
+        ui.showToast(err?.message || 'Failed to download e-ticket PNG.', 'error');
+      } finally {
+        downloadBtn.disabled = false;
+        downloadBtn.classList.remove('is-loading');
+      }
     };
 
-
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
-// Sidebar drawer (phones/tablets < 992px)
-(function setupDrawer() {
-  const sidebar = document.querySelector('.admin-sidebar');
-  const toggle = document.getElementById('sidebarToggle');
-  const backdrop = document.getElementById('sidebarBackdrop');
-  if (!sidebar || !toggle || !backdrop) return;
-  const links = document.querySelectorAll('.sidebar-menu a, .sidebar-menu button');
-  function openDrawer() {
-    sidebar.classList.add('open');
-    backdrop.classList.add('open');
-    document.body.classList.add('sidebar-open');
-    toggle.setAttribute('aria-expanded', 'true');
-  }
-  function closeDrawer() {
-    sidebar.classList.remove('open');
-    backdrop.classList.remove('open');
-    document.body.classList.remove('sidebar-open');
-    toggle.setAttribute('aria-expanded', 'false');
-  }
-  toggle.addEventListener('click', () => (sidebar.classList.contains('open') ? closeDrawer() : openDrawer()));
-  backdrop.addEventListener('click', closeDrawer);
-  links.forEach((link) => link.addEventListener('click', closeDrawer));
-  window.addEventListener('resize', () => {
-    if (window.innerWidth > 992) closeDrawer();
-  });
-})();
-
+    await loadETicket();
   </script>
 </body>
 </html>

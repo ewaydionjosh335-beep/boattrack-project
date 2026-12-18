@@ -8,50 +8,28 @@
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
-  <style>
-    .admin-layout { display: flex; min-height: 100dvh; }
-  </style>
 </head>
 <body class="admin-layout passenger-portal">
 
-  <!-- Sidebar -->
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span class="sidebar-brand">
-        <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
-        <span class="sidebar-brand-text">Passenger</span>
-      </span>
-    </div>
-    <nav class="sidebar-menu" aria-label="Passenger">
-      <a href="/passenger/dashboard.html" data-page="dashboard" class="active" aria-current="page"><svg aria-hidden="true"><use href="/assets/icons.svg#i-dashboard"></use></svg> Dashboard</a>
-      <a href="/passenger/schedules.html" data-page="schedules"><svg aria-hidden="true"><use href="/assets/icons.svg#i-routes"></use></svg> Schedules</a>
-      <a href="/passenger/my-bookings.html" data-page="my-bookings"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Bookings</a>
-      <a href="/passenger/my-trips.html" data-page="my-trips"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Trips</a>
-      <a href="/passenger/notifications.html" data-page="notifications"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> Notifications</a>
-      <a href="/passenger/my-qr.html" data-page="my-qr"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> My QR</a>
-      <a href="/passenger/sos.html" data-page="sos"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> SOS Emergency</a>
-      <a href="/passenger/profile.html" data-page="profile"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> Profile</a>
-      <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
-    </nav>
-  </aside>
-  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+  <div id="sidebarContainer"></div>
 
-  <!-- Main Content Area -->
   <div class="admin-main">
     <header class="admin-header">
-      <button class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
-      </button>
-      <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary); flex: 1 1 0; min-width: 0;">Dashboard</h2>
+      <h2 style="flex: 1 1 0; min-width: 0;">Dashboard</h2>
       <div style="display: flex; align-items: center; margin-left: auto;">
         <a href="/passenger/notifications.html" aria-label="Notifications" style="position: relative; color: var(--primary); text-decoration: none; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; border-radius: 50%; background: var(--bg-main);">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
           <span id="notifBadge" class="badge badge-pending" style="position: absolute; top: 4px; right: 4px; font-size: 0.65rem; padding: 0.1rem 0.3rem; display: none;">0</span>
         </a>
       </div>
     </header>
 
     <div class="admin-content">
+      <div id="profileMissingNotice" class="card" style="display: none; margin-bottom: 1.5rem; border-left: 4px solid var(--warning);">
+        <strong>Passenger profile incomplete</strong>
+        <p class="text-muted text-sm" style="margin-top: 0.35rem;">We could not find a linked passenger record for your account. Please update your <a href="/passenger/profile.html">Profile</a> or contact the port administrator.</p>
+      </div>
+
       <!-- Stat Cards -->
       <div class="dash-stats">
         <div class="card">
@@ -84,9 +62,9 @@
         <div style="margin-top: 1rem; display: flex; gap: 1rem; flex-wrap: wrap;">
           <a href="/passenger/my-qr.html" class="btn btn-outline">My QR Code</a>
           <a href="/passenger/book-trip.html" class="btn btn-primary">Book a Trip</a>
-          <button id="sosBtn" class="btn btn-danger" disabled>SOS (Only for Departed Trips)</button>
+          <button type="button" id="sosBtn" class="btn btn-danger" disabled>SOS (Only for Departed Trips)</button>
         </div>
-        <p id="sosExplanation" style="font-size: 0.8rem; color: var(--text-muted); margin-top: 0.5rem;"></p>
+        <p id="sosExplanation" class="text-muted text-xs" style="margin-top: 0.5rem;"></p>
       </div>
     </div>
   </div>
@@ -95,134 +73,196 @@
     import { api } from '/js/api.js';
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
+    import { PassengerSidebar } from '/passenger/_sidebar.js';
 
     const session = await auth.requireAuth(['passenger']);
     if (!session) throw new Error('Unauthorized');
 
-    const passenger = await api.passengers.getByUserId(session.user_id);
+    await PassengerSidebar.mount({ activePage: 'dashboard' });
 
-    async function loadDashboard() {
-      const allTrips = await api.trips.list();
-      const allBookings = await api.bookings.list();
-      const manifests = await api.manifests.list();
-      const boats = await api.boats.list();
-      const routes = await api.routes.list();
-      const terminals = await api.terminals.list();
+    const esc = ui.escapeHtml;
+    const sosBtn = document.getElementById('sosBtn');
+    const sosExp = document.getElementById('sosExplanation');
+    const profileMissingNotice = document.getElementById('profileMissingNotice');
 
-      if (!passenger) return;
+    let isSendingSos = false;
+    let activeDepartedTrip = null;
+    let activeDepartedLabel = '';
+    let lastErrorToastAt = 0;
 
-      // Booking Summary
-      const myBookings = allBookings.filter(b => b.passenger_id === passenger.id);
-      document.getElementById('reviewingCount').textContent = myBookings.filter(b => b.status === 'Reviewing').length;
-      document.getElementById('approvedUnpaidCount').textContent = myBookings.filter(b => b.status === 'Approved' && b.amount_due > 0).length; // Simplified
-      document.getElementById('approvedPaidCount').textContent = myBookings.filter(b => b.status === 'Paid').length;
+    // A Departed trip is eligible for passenger SOS if it departed today (PHT) or within the last 24h
+    // (excludes stale multi-day old Departed trips).
+    function isActiveDepartedTrip(trip) {
+      if (!trip || trip.trip_status !== 'Departed') return false;
+      if (!trip.departure_time) return true;
+      const todayPht = ui.localDateStr();
+      if (ui.localDateStr(trip.departure_time) === todayPht) return true;
+      const depMs = ui.parsePhtMs(trip.departure_time);
+      if (!Number.isFinite(depMs)) return false;
+      const ageMs = Date.now() - depMs;
+      return ageMs >= -24 * 60 * 60 * 1000 && ageMs <= 24 * 60 * 60 * 1000;
+    }
 
-      // Next Trip
-      const myManifests = manifests.filter(m => m.passenger_id === passenger.id);
-      const manifestedTrips = allTrips.filter(t => myManifests.some(m => m.trip_id === t.id));
-      const upcomingManifestTrips = manifestedTrips.filter(t => new Date(t.departure_time) > new Date());
-      const paidBookingsTrips = allTrips.filter(t => myBookings.some(b => b.trip_id === t.id && api.bookings.isApproved(b)) && new Date(t.departure_time) > new Date());
-      
-      // Next Upcoming Trip card shows only boarded (manifested) trips,
-      // not bookings awaiting boarding at the gate.
-      const allUpcoming = upcomingManifestTrips.sort((a,b) => new Date(a.departure_time) - new Date(b.departure_time));
-      document.getElementById('upcomingTripsCount').textContent = allUpcoming.length;
-      
-      if (allUpcoming.length > 0) {
-        const nextTrip = allUpcoming[0];
-        const boat = boats.find(b => b.id === nextTrip.boat_id);
-        const route = routes.find(r => r.id === nextTrip.route_id);
-        const orig = terminals.find(t => t.id === route.origin_terminal_id);
-        const dest = terminals.find(t => t.id === route.destination_terminal_id);
-        
-        document.getElementById('nextTripDetails').innerHTML = `
-          <div style="display: flex; justify-content: space-between; align-items: center;">
-            <div>
-              <div style="font-weight: 600;">${boat ? boat.name : 'Vessel'}</div>
-              <div style="font-size: 0.9rem; color: var(--text-muted);">${orig.name} to ${dest.name}</div>
+    async function loadDashboard(isInitial = false) {
+      try {
+        const [passenger, allTrips, allBookings, manifests, boats, routes, terminals, payments] = await Promise.all([
+          api.passengers.getByUserId(session.user_id),
+          api.trips.list(),
+          api.bookings.list(),
+          api.manifests.list(),
+          api.boats.list(),
+          api.routes.list(),
+          api.terminals.list(),
+          api.payments.list()
+        ]);
+
+        if (!passenger) {
+          profileMissingNotice.style.display = 'block';
+          document.getElementById('upcomingTripsCount').textContent = '0';
+          document.getElementById('reviewingCount').textContent = '0';
+          document.getElementById('approvedPaidCount').textContent = '0';
+          document.getElementById('approvedUnpaidCount').textContent = '0';
+          document.getElementById('nextTripCard').style.display = 'none';
+          activeDepartedTrip = null;
+          sosBtn.disabled = true;
+          sosBtn.textContent = 'SOS (Only for Departed Trips)';
+          sosExp.textContent = 'Complete your passenger profile to access SOS reporting.';
+          return;
+        }
+        profileMissingNotice.style.display = 'none';
+
+        // Booking Summary aligned with my-bookings.html (PX-22)
+        const myBookings = allBookings.filter(b => b.passenger_id === passenger.id);
+        const paidBookingIds = new Set(
+          payments
+            .filter(p => p.booking_id && (p.status === 'Paid' || p.payment_status === 'Paid'))
+            .map(p => p.booking_id)
+        );
+        const isEffectivelyPaid = (b) => b.status === 'Paid' || paidBookingIds.has(b.id);
+
+        document.getElementById('reviewingCount').textContent = myBookings.filter(b => b.status === 'Reviewing').length;
+        document.getElementById('approvedPaidCount').textContent = myBookings.filter(b => b.status !== 'Cancelled' && b.status !== 'Rejected' && isEffectivelyPaid(b)).length;
+        document.getElementById('approvedUnpaidCount').textContent = myBookings.filter(b => b.status === 'Approved' && !isEffectivelyPaid(b)).length;
+
+        // Next Upcoming Trip (boarded / manifested upcoming trips, excluding Cancelled/Arrived)
+        const myManifests = manifests.filter(m => m.passenger_id === passenger.id);
+        const manifestedTrips = allTrips.filter(t => myManifests.some(m => m.trip_id === t.id));
+        const nowMs = Date.now();
+        const upcomingManifestTrips = manifestedTrips
+          .filter(t =>
+            !['Cancelled', 'Arrived'].includes(t.trip_status) &&
+            t.departure_time &&
+            (ui.parsePhtMs(t.departure_time) || 0) > nowMs
+          )
+          .sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
+
+        document.getElementById('upcomingTripsCount').textContent = upcomingManifestTrips.length;
+
+        if (upcomingManifestTrips.length > 0) {
+          const nextTrip = upcomingManifestTrips[0];
+          const boat = boats.find(b => b.id === nextTrip.boat_id);
+          const route = routes.find(r => r.id === nextTrip.route_id);
+          const orig = route ? terminals.find(t => t.id === route.origin_terminal_id) : null;
+          const dest = route ? terminals.find(t => t.id === route.destination_terminal_id) : null;
+          const depText = ui.formatDisplayDateTime(nextTrip.departure_time, { dateStyle: 'medium', timeStyle: 'short' });
+
+          document.getElementById('nextTripDetails').innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+              <div style="min-width: 0;">
+                <div style="font-weight: 600; overflow-wrap: anywhere;">${esc(boat ? boat.name : 'Vessel')}</div>
+                <div class="text-muted text-sm" style="overflow-wrap: anywhere;">${esc(orig ? orig.name : 'Origin')} &rarr; ${esc(dest ? dest.name : 'Destination')}</div>
+              </div>
+              <div style="font-weight: 600; overflow-wrap: anywhere;">${esc(depText)}</div>
             </div>
-            <div style="text-align: right;">
-              <div style="font-weight: 600;">${new Date(nextTrip.departure_time).toLocaleString()}</div>
-            </div>
-          </div>
-        `;
-        document.getElementById('nextTripCard').style.display = 'block';
-      } else {
-        document.getElementById('nextTripCard').style.display = 'none';
-      }
+          `;
+          document.getElementById('nextTripCard').style.display = 'block';
+        } else {
+          document.getElementById('nextTripCard').style.display = 'none';
+        }
 
-      // SOS Button: enabled for any departed trip the passenger has actually boarded (manifested)
-      const sosBtn = document.getElementById('sosBtn');
-      const sosExp = document.getElementById('sosExplanation');
-      const manifestedDepartedTrip = manifestedTrips.find(t => t.trip_status === 'Departed');
-      if (manifestedDepartedTrip) {
-        sosBtn.disabled = false;
-        sosExp.textContent = '';
-        sosBtn.onclick = () => ui.confirm('Trigger SOS Alert?', async () => {
-          await api.alerts.create({
-            trip_id: manifestedDepartedTrip.id,
-            boat_id: manifestedDepartedTrip.boat_id,
-            sent_by_user_id: session.user_id,
-            sender_role: 'Passenger',
-            message: 'SOS from passenger on trip ' + manifestedDepartedTrip.id,
-          });
-          ui.showToast('SOS Alert sent to port authority', 'danger');
-        });
-      } else {
-        sosBtn.disabled = true;
-        sosBtn.onclick = null;
-        sosExp.textContent = 'SOS is only enabled after your boarded trip has departed.';
+        // SOS Button: active boarded Departed trip only (PX-10)
+        const departedTrip = manifestedTrips
+          .filter(isActiveDepartedTrip)
+          .sort((a, b) => (ui.parsePhtMs(b.departure_time) || 0) - (ui.parsePhtMs(a.departure_time) || 0))[0] || null;
+
+        activeDepartedTrip = departedTrip;
+        if (departedTrip) {
+          const boat = boats.find(b => b.id === departedTrip.boat_id);
+          const route = routes.find(r => r.id === departedTrip.route_id);
+          const orig = route ? terminals.find(t => t.id === route.origin_terminal_id)?.name : null;
+          const dest = route ? terminals.find(t => t.id === route.destination_terminal_id)?.name : null;
+          activeDepartedLabel = `${boat ? boat.name : 'Vessel'}${orig && dest ? ` (${orig} → ${dest})` : ''}`;
+
+          if (!isSendingSos) sosBtn.disabled = false;
+          sosBtn.textContent = 'Trigger SOS Alert';
+          sosExp.textContent = `Active boarded trip: ${activeDepartedLabel}. Use only in a real emergency.`;
+        } else {
+          sosBtn.disabled = true;
+          sosBtn.textContent = 'SOS (Only for Departed Trips)';
+          sosExp.textContent = 'SOS is only enabled after your boarded trip has departed.';
+        }
+      } catch (err) {
+        const now = Date.now();
+        if (isInitial || now - lastErrorToastAt > 30000) {
+          lastErrorToastAt = now;
+          ui.showToast(err?.message || 'Failed to load dashboard.', 'error');
+        }
       }
     }
+
+    sosBtn.addEventListener('click', async () => {
+      if (sosBtn.disabled || isSendingSos || !activeDepartedTrip) return;
+      isSendingSos = true;
+      sosBtn.disabled = true;
+      try {
+        const alerts = await api.alerts.list();
+        const existing = alerts.find(a =>
+          a.trip_id === activeDepartedTrip.id &&
+          a.sent_by_user_id === session.user_id &&
+          a.status === 'Open'
+        );
+        if (existing) {
+          ui.showToast('An open SOS alert already exists for this trip.', 'error');
+          return;
+        }
+
+        const confirmed = await ui.confirm(`Trigger an emergency SOS alert for ${activeDepartedLabel || 'your active trip'}?`);
+        if (!confirmed) return;
+
+        await api.alerts.create({
+          trip_id: activeDepartedTrip.id,
+          boat_id: activeDepartedTrip.boat_id,
+          sent_by_user_id: session.user_id,
+          sender_role: 'Passenger',
+          message: `SOS from passenger aboard ${activeDepartedLabel || 'active vessel'}.`,
+        });
+        ui.showToast('SOS Alert sent to port authority.', 'error');
+      } catch (err) {
+        ui.showToast(err?.message || 'Failed to send SOS alert.', 'error');
+      } finally {
+        isSendingSos = false;
+        sosBtn.disabled = !activeDepartedTrip;
+      }
+    });
 
     async function loadNotifications() {
-      const notifs = await api.notifications.listByUser(session.user_id);
-      const unread = notifs.filter(n => !n.is_read).length;
-      const badge = document.getElementById('notifBadge');
-      if (badge && unread > 0) {
-        badge.textContent = unread;
-        badge.style.display = 'inline-block';
-      } else if (badge) {
-        badge.style.display = 'none';
+      try {
+        const notifs = await api.notifications.listByUser(session.user_id);
+        const unread = notifs.filter(n => !n.is_read).length;
+        const badge = document.getElementById('notifBadge');
+        if (badge && unread > 0) {
+          badge.textContent = unread;
+          badge.style.display = 'inline-block';
+        } else if (badge) {
+          badge.style.display = 'none';
+        }
+      } catch {
+        // Non-critical badge update; avoid noisy background toast spam.
       }
     }
 
-    loadDashboard();
-    loadNotifications();
-    ui.setupSync(() => { loadDashboard(); loadNotifications(); }, 5000);
-
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
-// Sidebar drawer (phones/tablets < 992px)
-(function setupDrawer() {
-  const sidebar = document.querySelector('.admin-sidebar');
-  const toggle = document.getElementById('sidebarToggle');
-  const backdrop = document.getElementById('sidebarBackdrop');
-  if (!sidebar || !toggle || !backdrop) return;
-  const links = document.querySelectorAll('.sidebar-menu a, .sidebar-menu button');
-  function openDrawer() {
-    sidebar.classList.add('open');
-    backdrop.classList.add('open');
-    document.body.classList.add('sidebar-open');
-    toggle.setAttribute('aria-expanded', 'true');
-  }
-  function closeDrawer() {
-    sidebar.classList.remove('open');
-    backdrop.classList.remove('open');
-    document.body.classList.remove('sidebar-open');
-    toggle.setAttribute('aria-expanded', 'false');
-  }
-  toggle.addEventListener('click', () => (sidebar.classList.contains('open') ? closeDrawer() : openDrawer()));
-  backdrop.addEventListener('click', closeDrawer);
-  links.forEach((link) => link.addEventListener('click', closeDrawer));
-  window.addEventListener('resize', () => {
-    if (window.innerWidth > 992) closeDrawer();
-  });
-})();
-
+    await Promise.all([loadDashboard(true), loadNotifications()]);
+    ui.setupSync(() => { loadDashboard(false); loadNotifications(); }, 5000);
   </script>
 </body>
 </html>

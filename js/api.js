@@ -2460,6 +2460,10 @@ export const api = {
         if (booking.status !== 'Approved') {
           throw new Error('Booking must be Approved before payment.');
         }
+        const trip = (api._get('trips') || []).find(t => t.id === booking.trip_id);
+        if (trip && ['Cancelled', 'Departed', 'Arrived'].includes(trip.trip_status)) {
+          throw new Error(`Cannot pay for a booking on a ${trip.trip_status} trip.`);
+        }
       }
       const payments = api._get('payments') || [];
       const newPay = {
@@ -2662,6 +2666,7 @@ export const api = {
         discount_type: discountType,
         cargo_area_sqm: parseFloat(data.cargo_area_sqm) || 0,
         cargo_crowding: data.cargo_crowding || 'Low',
+        cargo_description: data.cargo_description ? String(data.cargo_description).trim() : '',
         notes: data.notes || '',
         status: session.role === 'passenger' ? 'Reviewing' : (data.status || 'Reviewing'),
         amount_due: amountDue,
@@ -2701,6 +2706,19 @@ export const api = {
           (status === 'Paid' && prevStatus === 'Approved');
         if (!allowedForPassenger) {
           throw new Error(`Forbidden: passengers cannot change booking status from ${prevStatus} to ${status}.`);
+        }
+        const trip = (api._get('trips') || []).find(t => t.id === booking.trip_id);
+        if (status === 'Cancelled') {
+          if (trip && ['Departed', 'Arrived'].includes(trip.trip_status)) {
+            throw new Error(`Cannot cancel a booking for a trip that has already ${trip.trip_status.toLowerCase()}.`);
+          }
+          const isManifested = (api._get('manifests') || []).some(m => m.booking_id === booking.id);
+          if (isManifested) {
+            throw new Error('Cannot cancel a booking that has already been boarded on the manifest.');
+          }
+        }
+        if (status === 'Paid' && trip && ['Cancelled', 'Departed', 'Arrived'].includes(trip.trip_status)) {
+          throw new Error(`Cannot pay for a booking on a ${trip.trip_status} trip.`);
         }
       } else {
         if ((prevStatus === 'Cancelled' || prevStatus === 'Rejected') && status !== prevStatus) {
@@ -2900,6 +2918,11 @@ export const api = {
         }
       }
       const etickets = api._get('etickets') || [];
+      // Idempotency: return existing e-ticket if one was already issued for this booking.
+      if (data.booking_id) {
+        const existing = etickets.find(e => e.booking_id === data.booking_id);
+        if (existing) return existing;
+      }
       const newEticket = {
         id: 'etk_' + Math.random().toString(36).substring(2, 9),
         booking_id: data.booking_id || null,

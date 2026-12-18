@@ -9,69 +9,45 @@
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .admin-layout { display: flex; min-height: 100dvh; }
+    .password-field .form-control { padding-right: 3.5rem; }
   </style>
 </head>
 <body class="admin-layout passenger-portal">
 
-  <!-- Sidebar -->
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span class="sidebar-brand">
-        <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
-        <span class="sidebar-brand-text">Passenger</span>
-      </span>
-    </div>
-    <nav class="sidebar-menu" aria-label="Passenger">
-      <a href="/passenger/dashboard.html" data-page="dashboard"><svg aria-hidden="true"><use href="/assets/icons.svg#i-dashboard"></use></svg> Dashboard</a>
-      <a href="/passenger/schedules.html" data-page="schedules"><svg aria-hidden="true"><use href="/assets/icons.svg#i-routes"></use></svg> Schedules</a>
-      <a href="/passenger/my-bookings.html" data-page="my-bookings"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Bookings</a>
-      <a href="/passenger/my-trips.html" data-page="my-trips"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Trips</a>
-      <a href="/passenger/notifications.html" data-page="notifications"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> Notifications</a>
-      <a href="/passenger/my-qr.html" data-page="my-qr"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> My QR</a>
-      <a href="/passenger/sos.html" data-page="sos"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> SOS Emergency</a>
-      <a href="/passenger/profile.html" data-page="profile" class="active" aria-current="page"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> Profile</a>
-      <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
-    </nav>
-  </aside>
-  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+  <div id="sidebarContainer"></div>
 
-  <!-- Main Content Area -->
   <div class="admin-main">
     <header class="admin-header">
-      <button class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
-      </button>
-      <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">Passenger Profile</h2>
+      <h2>Passenger Profile</h2>
     </header>
 
     <div class="admin-content">
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: 1.5rem; align-items: start;">
-        
+      <div class="profile-grid">
+
         <!-- Personal Information Card -->
         <div class="card">
           <h3>Personal Information</h3>
           <form id="profileForm" style="margin-top: 1rem;">
             <div class="form-group">
               <label class="form-label" for="fullNameInput">Full Name</label>
-              <input type="text" id="fullNameInput" class="form-control" required>
+              <input type="text" id="fullNameInput" class="form-control" autocomplete="name" required>
             </div>
             <div class="form-group">
               <label class="form-label" for="contactInput">Contact Number</label>
-              <input type="text" id="contactInput" class="form-control" placeholder="+63 912 345 6789">
+              <input type="tel" id="contactInput" class="form-control" autocomplete="tel" placeholder="+63 912 345 6789">
             </div>
             <div class="form-group">
               <label class="form-label" for="weightInput">Weight (kg)</label>
-              <input type="number" id="weightInput" class="form-control" min="10" max="300" required>
-              <small style="color: var(--text-muted); display: block; margin-top: 0.35rem; font-size: 0.8rem;">
+              <input type="number" id="weightInput" class="form-control" min="10" max="300" step="any" required>
+              <small class="text-muted text-xs" style="display: block; margin-top: 0.35rem;">
                 Note: Changing your registered weight updates your passenger profile record for safety manifests but does NOT invalidate your QR code.
               </small>
             </div>
             <div class="form-group">
               <label class="form-label" for="emailInput">Email (Read-only)</label>
-              <input type="email" id="emailInput" class="form-control" disabled style="background: #f1f5f9;">
+              <input type="email" id="emailInput" class="form-control" autocomplete="email" disabled style="background: #f1f5f9;">
             </div>
-            <button type="submit" class="btn btn-primary">Save Profile</button>
+            <button type="submit" id="saveProfileBtn" class="btn btn-primary">Save Profile</button>
           </form>
         </div>
 
@@ -82,63 +58,82 @@
             <div class="form-group">
               <label class="form-label" for="currentPassInput">Current Password</label>
               <div class="password-field">
-                <input type="password" id="currentPassInput" class="form-control" required>
+                <input type="password" id="currentPassInput" class="form-control" autocomplete="current-password" required>
                 <button type="button" class="password-toggle" id="toggleCurrentPassBtn" aria-label="Show current password" aria-pressed="false"></button>
               </div>
             </div>
             <div class="form-group">
-              <label class="form-label" for="newPassInput">New Password (&ge;8 chars, 1 letter & 1 number)</label>
+              <label class="form-label" for="newPassInput">New Password (&ge;8 chars, 1 letter &amp; 1 number)</label>
               <div class="password-field">
-                <input type="password" id="newPassInput" class="form-control" required minlength="8">
+                <input type="password" id="newPassInput" class="form-control" autocomplete="new-password" required minlength="8">
                 <button type="button" class="password-toggle" id="toggleNewPassBtn" aria-label="Show new password" aria-pressed="false"></button>
               </div>
             </div>
             <div class="form-group">
               <label class="form-label" for="confirmPassInput">Confirm New Password</label>
               <div class="password-field">
-                <input type="password" id="confirmPassInput" class="form-control" required minlength="8">
+                <input type="password" id="confirmPassInput" class="form-control" autocomplete="new-password" required minlength="8">
                 <button type="button" class="password-toggle" id="toggleConfirmPassBtn" aria-label="Show confirm password" aria-pressed="false"></button>
               </div>
             </div>
-            <button type="submit" class="btn btn-outline" style="margin-top: 0.5rem;">Update Password</button>
+            <button type="submit" id="updatePasswordBtn" class="btn btn-outline" style="margin-top: 0.5rem;">Update Password</button>
           </form>
         </div>
 
       </div>
     </div>
   </div>
+
   <script type="module">
     import { api } from '/js/api.js';
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
+    import { PassengerSidebar } from '/passenger/_sidebar.js';
 
     const session = await auth.requireAuth(['passenger']);
     if (!session) throw new Error('Unauthorized');
 
-    const users = await api.users.list();
-    const currentUser = users.find(u => u.id === session.user_id);
-    const passenger = await api.passengers.getByUserId(session.user_id);
+    await PassengerSidebar.mount({ activePage: 'profile' });
 
-    if (currentUser) {
-      document.getElementById('fullNameInput').value = currentUser.full_name || '';
-      document.getElementById('contactInput').value = currentUser.contact || '';
-      document.getElementById('emailInput').value = currentUser.email || '';
-    }
-    if (passenger) {
-      document.getElementById('weightInput').value = passenger.weight_kg || 65;
+    let passenger = null;
+
+    try {
+      const [users, psg] = await Promise.all([
+        api.users.list(),
+        api.passengers.getByUserId(session.user_id)
+      ]);
+      const currentUser = users.find(u => u.id === session.user_id);
+      passenger = psg;
+
+      if (currentUser) {
+        document.getElementById('fullNameInput').value = currentUser.full_name || '';
+        document.getElementById('contactInput').value = currentUser.contact || '';
+        document.getElementById('emailInput').value = currentUser.email || '';
+      }
+      if (passenger) {
+        document.getElementById('weightInput').value = passenger.weight_kg || 65;
+      }
+    } catch (err) {
+      ui.showToast(err?.message || 'Failed to load profile details.', 'error');
     }
 
-    [
+    const passwordToggles = [
       ['currentPassInput', 'toggleCurrentPassBtn'],
       ['newPassInput', 'toggleNewPassBtn'],
       ['confirmPassInput', 'toggleConfirmPassBtn']
-    ].forEach(([inputId, btnId]) => ui.setupPasswordToggle(document.getElementById(inputId), document.getElementById(btnId)));
+    ].map(([inputId, btnId]) =>
+      ui.setupPasswordToggle(document.getElementById(inputId), document.getElementById(btnId))
+    );
 
     document.getElementById('profileForm').onsubmit = async (e) => {
       e.preventDefault();
+      const saveBtn = document.getElementById('saveProfileBtn');
+      if (saveBtn.disabled) return;
+
       const full_name = document.getElementById('fullNameInput').value.trim();
       const contact = document.getElementById('contactInput').value.trim();
-      const newWeight = parseFloat(document.getElementById('weightInput').value) || 65;
+      const rawWeight = document.getElementById('weightInput').value.trim();
+      const newWeight = Number(rawWeight);
 
       if (!full_name) {
         ui.showToast('Full name is required.', 'error');
@@ -150,73 +145,68 @@
         document.getElementById('contactInput').focus();
         return;
       }
+      if (!rawWeight || !Number.isFinite(newWeight) || newWeight < 10 || newWeight > 300) {
+        ui.showToast('Weight must be between 10 and 300 kg.', 'error');
+        document.getElementById('weightInput').focus();
+        return;
+      }
 
+      saveBtn.disabled = true;
+      saveBtn.classList.add('is-loading');
       try {
         await api.users.updateSelf({ full_name, contact });
         if (passenger) {
           await api.passengers.update(passenger.id, { full_name, weight_kg: newWeight }, session);
+          await api.auth.getSession();
+          ui.showToast('Profile updated successfully!', 'success');
+        } else {
+          await api.auth.getSession();
+          ui.showToast('Account info saved, but no passenger profile record was found to store your weight. Please contact an administrator.', 'warning');
         }
-        ui.showToast('Profile updated successfully!', 'success');
       } catch (err) {
-        ui.showToast(err.message, 'danger');
+        ui.showToast(err?.message || 'Failed to update profile.', 'error');
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.classList.remove('is-loading');
       }
     };
 
     document.getElementById('passwordForm').onsubmit = async (e) => {
       e.preventDefault();
+      const updateBtn = document.getElementById('updatePasswordBtn');
+      if (updateBtn.disabled) return;
+
       const currentPass = document.getElementById('currentPassInput').value;
       const newPass = document.getElementById('newPassInput').value;
       const confirmPass = document.getElementById('confirmPassInput').value;
 
-      try {
-        if (!currentPass || !newPass) throw new Error('Current and new password are required.');
-        if (newPass !== confirmPass) {
-          throw new Error('New passwords do not match.');
-        }
-        if (newPass.length < 8 || !/[a-zA-Z]/.test(newPass) || !/[0-9]/.test(newPass)) {
-          throw new Error('Password must be at least 8 characters and contain both letters and numbers.');
-        }
+      if (!currentPass || !newPass) {
+        ui.showToast('Current and new password are required.', 'error');
+        return;
+      }
+      if (newPass !== confirmPass) {
+        ui.showToast('New passwords do not match.', 'error');
+        return;
+      }
+      if (newPass.length < 8 || !/[a-zA-Z]/.test(newPass) || !/[0-9]/.test(newPass)) {
+        ui.showToast('Password must be at least 8 characters and contain both letters and numbers.', 'error');
+        return;
+      }
 
+      updateBtn.disabled = true;
+      updateBtn.classList.add('is-loading');
+      try {
         await api.users.changePassword(currentPass, newPass);
         document.getElementById('passwordForm').reset();
+        passwordToggles.forEach(t => t?.reset());
         ui.showToast('Password updated successfully!', 'success');
       } catch (err) {
-        ui.showToast(err.message, 'danger');
+        ui.showToast(err?.message || 'Failed to update password.', 'error');
+      } finally {
+        updateBtn.disabled = false;
+        updateBtn.classList.remove('is-loading');
       }
     };
-
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
-// Sidebar drawer (phones/tablets < 992px)
-(function setupDrawer() {
-  const sidebar = document.querySelector('.admin-sidebar');
-  const toggle = document.getElementById('sidebarToggle');
-  const backdrop = document.getElementById('sidebarBackdrop');
-  if (!sidebar || !toggle || !backdrop) return;
-  const links = document.querySelectorAll('.sidebar-menu a, .sidebar-menu button');
-  function openDrawer() {
-    sidebar.classList.add('open');
-    backdrop.classList.add('open');
-    document.body.classList.add('sidebar-open');
-    toggle.setAttribute('aria-expanded', 'true');
-  }
-  function closeDrawer() {
-    sidebar.classList.remove('open');
-    backdrop.classList.remove('open');
-    document.body.classList.remove('sidebar-open');
-    toggle.setAttribute('aria-expanded', 'false');
-  }
-  toggle.addEventListener('click', () => (sidebar.classList.contains('open') ? closeDrawer() : openDrawer()));
-  backdrop.addEventListener('click', closeDrawer);
-  links.forEach((link) => link.addEventListener('click', closeDrawer));
-  window.addEventListener('resize', () => {
-    if (window.innerWidth > 992) closeDrawer();
-  });
-})();
-
   </script>
 </body>
 </html>

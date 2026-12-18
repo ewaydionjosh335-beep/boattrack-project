@@ -8,50 +8,19 @@
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
-  <style>
-    .admin-layout { display: flex; min-height: 100dvh; }
-  </style>
 </head>
 <body class="admin-layout passenger-portal">
 
-  <!-- Sidebar -->
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span class="sidebar-brand">
-        <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
-        <span class="sidebar-brand-text">Passenger</span>
-      </span>
-    </div>
-    <nav class="sidebar-menu" aria-label="Passenger">
-      <a href="/passenger/dashboard.html" data-page="dashboard"><svg aria-hidden="true"><use href="/assets/icons.svg#i-dashboard"></use></svg> Dashboard</a>
-      <a href="/passenger/schedules.html" data-page="schedules"><svg aria-hidden="true"><use href="/assets/icons.svg#i-routes"></use></svg> Schedules</a>
-      <a href="/passenger/my-bookings.html" data-page="my-bookings"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Bookings</a>
-      <a href="/passenger/my-trips.html" data-page="my-trips"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Trips</a>
-      <a href="/passenger/notifications.html" data-page="notifications"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> Notifications</a>
-      <a href="/passenger/my-qr.html" data-page="my-qr"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> My QR</a>
-      <a href="/passenger/sos.html" data-page="sos"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> SOS Emergency</a>
-      <a href="/passenger/profile.html" data-page="profile"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> Profile</a>
-      <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
-    </nav>
-  </aside>
-  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+  <div id="sidebarContainer"></div>
 
-  <!-- Main Content Area -->
   <div class="admin-main">
     <header class="admin-header">
-      <button class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
-      </button>
-      <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">Book a Trip</h2>
+      <h2>Book a Trip</h2>
     </header>
 
     <div class="admin-content">
       <div class="card" style="max-width: 600px; margin: 0 auto;">
         <form id="bookForm">
-          <div class="form-group">
-            <label class="form-label" for="tripSelect">Select Trip</label>
-            <select id="tripSelect" class="form-control" required></select>
-          </div>
           <div class="form-group">
             <label class="form-label" for="typeSelect">Booking Type</label>
             <select id="typeSelect" class="form-control">
@@ -59,11 +28,15 @@
               <option value="Cargo">Cargo</option>
             </select>
           </div>
-          
+          <div class="form-group">
+            <label class="form-label" for="tripSelect">Select Trip</label>
+            <select id="tripSelect" class="form-control" required></select>
+          </div>
+
           <div id="passengerFields">
             <div class="form-group">
               <label class="form-label" for="passCount">Number of Passengers</label>
-              <input type="number" id="passCount" class="form-control" value="1" min="1">
+              <input type="number" id="passCount" class="form-control" value="1" min="1" step="1">
             </div>
             <div class="form-group">
               <label class="form-label" for="discountType">Passenger Type</label>
@@ -79,11 +52,11 @@
           <div id="cargoFields" style="display: none;">
             <div class="form-group">
               <label class="form-label" for="cargoWeight">Cargo Weight (kg)</label>
-              <input type="number" id="cargoWeight" class="form-control" min="0">
+              <input type="number" id="cargoWeight" class="form-control" min="0.1" step="any" placeholder="e.g. 15">
             </div>
             <div class="form-group">
-              <label class="form-label" for="cargoArea">Area (m²)</label>
-              <input type="number" id="cargoArea" class="form-control" min="0">
+              <label class="form-label" for="cargoArea">Area (m&sup2;)</label>
+              <input type="number" id="cargoArea" class="form-control" min="0" step="any" placeholder="0">
             </div>
             <div class="form-group">
               <label class="form-label" for="cargoCrowding">Crowding</label>
@@ -95,7 +68,7 @@
             </div>
             <div class="form-group">
               <label class="form-label" for="cargoDesc">Description</label>
-              <input type="text" id="cargoDesc" class="form-control">
+              <input type="text" id="cargoDesc" class="form-control" placeholder="e.g. Fresh produce crates">
             </div>
           </div>
 
@@ -105,11 +78,11 @@
           </div>
 
           <div style="background: var(--bg-main); padding: 1rem; border-radius: var(--radius-sm); margin-bottom: 1rem;">
-            <strong>Estimated Amount Due: ₱<span id="amountDue">0.00</span></strong>
-            <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.5rem;">Discounted fares require a valid Senior/PWD/Student ID at boarding.</p>
+            <strong>Estimated Amount Due: &#8369;<span id="amountDue">0.00</span></strong>
+            <p class="text-muted text-xs" style="margin-top: 0.5rem;">Discounted fares require a valid Senior/PWD/Student ID at boarding.</p>
           </div>
-          
-          <button type="submit" class="btn btn-primary" style="width: 100%;">Submit Booking Request</button>
+
+          <button type="submit" id="submitBookBtn" class="btn btn-primary" style="width: 100%;">Submit Booking Request</button>
         </form>
       </div>
     </div>
@@ -120,124 +93,203 @@
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
     import { loadService } from '/js/services/loadService.js';
+    import { PassengerSidebar } from '/passenger/_sidebar.js';
 
     const session = await auth.requireAuth(['passenger']);
-    const passenger = await api.passengers.getByUserId(session.user_id);
-    const trips = await api.trips.list();
-    const routes = await api.routes.list();
-    const boats = await api.boats.list();
-    const terminals = await api.terminals.list();
-    const manifests = await api.manifests.list();
-    const allBookings = await api.bookings.list();
+    if (!session) throw new Error('Unauthorized');
+
+    await PassengerSidebar.mount({ activePage: 'my-bookings' });
 
     const tripSelect = document.getElementById('tripSelect');
+    const typeSelect = document.getElementById('typeSelect');
+    const passCountEl = document.getElementById('passCount');
+    const cargoWeightEl = document.getElementById('cargoWeight');
+    const discountTypeEl = document.getElementById('discountType');
+    const submitBtn = document.getElementById('submitBookBtn');
+
     const urlParams = new URLSearchParams(window.location.search);
     const preselectedTripId = urlParams.get('trip_id');
 
-    trips.filter(t => {
-      if (t.trip_status !== 'Scheduled' || new Date(t.departure_time) <= new Date()) return false;
-      const boat = boats.find(b => b.id === t.boat_id);
-      if (!boat) return false;
-      const booked = loadService.bookedPax(manifests, allBookings, t.id);
-      return booked < (boat.passenger_capacity || 0);
-    }).forEach(t => {
-      const boat = boats.find(b => b.id === t.boat_id);
-      const route = routes.find(r => r.id === t.route_id);
-      const orig = route ? terminals.find(term => term.id === route.origin_terminal_id) : null;
-      const dest = route ? terminals.find(term => term.id === route.destination_terminal_id) : null;
-      if (!boat || !orig || !dest) return;
-      const option = document.createElement('option');
-      option.value = t.id;
-      option.textContent = `${boat.name} - ${orig.name} to ${dest.name} (${new Date(t.departure_time).toLocaleString()})`;
-      if (t.id === preselectedTripId) option.selected = true;
-      tripSelect.appendChild(option);
-    });
+    let passenger = null;
+    let trips = [];
+    let routes = [];
+    let boats = [];
+    let terminals = [];
+    let manifests = [];
+    let allBookings = [];
 
-    const typeSelect = document.getElementById('typeSelect');
-    typeSelect.onchange = () => {
-      if (typeSelect.value === 'Cargo') {
-        document.getElementById('passengerFields').style.display = 'none';
-        document.getElementById('cargoFields').style.display = 'block';
-      } else {
-        document.getElementById('passengerFields').style.display = 'block';
-        document.getElementById('cargoFields').style.display = 'none';
+    function populateTrips(wantedId = null) {
+      const bookingType = typeSelect.value;
+      const nowMs = Date.now();
+      const prevVal = wantedId || tripSelect.value;
+
+      tripSelect.innerHTML = '';
+
+      const eligible = trips
+        .filter(t => {
+          if (t.trip_status !== 'Scheduled') return false;
+          const depMs = ui.parsePhtMs(t.departure_time);
+          if (!Number.isFinite(depMs) || depMs <= nowMs) return false;
+          const boat = boats.find(b => b.id === t.boat_id);
+          if (!boat) return false;
+          if (boat.registration_status && boat.registration_status !== 'Verified') return false;
+          if (boat.boat_status && boat.boat_status !== 'Active') return false;
+          const route = routes.find(r => r.id === t.route_id);
+          if (!route) return false;
+
+          if (bookingType === 'Cargo') {
+            const cargoCap = Number(boat.cargo_capacity ?? boat.max_load_kg ?? 0);
+            return cargoCap > 0;
+          }
+          const booked = loadService.bookedPax(manifests, allBookings, t.id);
+          return booked < (Number(boat.passenger_capacity) || 0);
+        })
+        .sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
+
+      if (eligible.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = bookingType === 'Cargo'
+          ? 'No upcoming cargo-capable trips available'
+          : 'No upcoming scheduled trips with open seats';
+        tripSelect.appendChild(opt);
+        updateAmount();
+        return;
       }
+
+      eligible.forEach(t => {
+        const boat = boats.find(b => b.id === t.boat_id);
+        const route = routes.find(r => r.id === t.route_id);
+        const orig = route ? terminals.find(term => term.id === route.origin_terminal_id) : null;
+        const dest = route ? terminals.find(term => term.id === route.destination_terminal_id) : null;
+        if (!boat || !orig || !dest) return;
+
+        const depText = ui.formatDisplayDateTime(t.departure_time, { dateStyle: 'short', timeStyle: 'short' });
+        const remainingPax = Math.max(0, (Number(boat.passenger_capacity) || 0) - loadService.bookedPax(manifests, allBookings, t.id));
+        const option = document.createElement('option');
+        option.value = t.id;
+        option.textContent = bookingType === 'Cargo'
+          ? `${boat.name} - ${orig.name} to ${dest.name} (${depText})`
+          : `${boat.name} - ${orig.name} to ${dest.name} (${depText} · ${remainingPax} seats left)`;
+        if (t.id === prevVal) option.selected = true;
+        tripSelect.appendChild(option);
+      });
+
       updateAmount();
-    };
+    }
 
     function updateAmount() {
+      if (!tripSelect.value) {
+        document.getElementById('amountDue').textContent = '0.00';
+        return;
+      }
       const amount = api.bookings.calculateAmountDue(
-        tripSelect.value, 
-        typeSelect.value, 
-        document.getElementById('passCount').value, 
-        document.getElementById('cargoWeight').value,
-        document.getElementById('discountType').value
+        tripSelect.value,
+        typeSelect.value,
+        passCountEl.value,
+        cargoWeightEl.value,
+        discountTypeEl.value
       );
-      document.getElementById('amountDue').textContent = amount.toFixed(2);
+      document.getElementById('amountDue').textContent = Number.isFinite(amount) ? amount.toFixed(2) : '0.00';
     }
+
+    typeSelect.onchange = () => {
+      const isCargo = typeSelect.value === 'Cargo';
+      document.getElementById('passengerFields').style.display = isCargo ? 'none' : 'block';
+      document.getElementById('cargoFields').style.display = isCargo ? 'block' : 'none';
+      populateTrips(tripSelect.value);
+    };
+
     tripSelect.onchange = updateAmount;
-    document.getElementById('passCount').oninput = updateAmount;
-    document.getElementById('cargoWeight').oninput = updateAmount;
-    document.getElementById('discountType').onchange = updateAmount;
-    updateAmount();
+    passCountEl.oninput = updateAmount;
+    cargoWeightEl.oninput = updateAmount;
+    discountTypeEl.onchange = updateAmount;
+
+    try {
+      [passenger, trips, routes, boats, terminals, manifests, allBookings] = await Promise.all([
+        api.passengers.getByUserId(session.user_id),
+        api.trips.list(),
+        api.routes.list(),
+        api.boats.list(),
+        api.terminals.list(),
+        api.manifests.list(),
+        api.bookings.list()
+      ]);
+      populateTrips(preselectedTripId);
+    } catch (err) {
+      ui.showToast(err?.message || 'Failed to load available trips.', 'error');
+      populateTrips();
+    }
 
     document.getElementById('bookForm').onsubmit = async (e) => {
       e.preventDefault();
+      if (submitBtn.disabled) return;
+
       if (!passenger) {
-        ui.showToast('Passenger profile not found. Please complete your profile first.', 'danger');
+        ui.showToast('Passenger profile not found. Please complete your profile first.', 'error');
         return;
       }
+      if (!tripSelect.value) {
+        ui.showToast('Please select an available trip.', 'error');
+        return;
+      }
+
+      const bookingType = typeSelect.value;
+      const trip = trips.find(t => t.id === tripSelect.value);
+      const boat = trip ? boats.find(b => b.id === trip.boat_id) : null;
+
+      if (bookingType === 'Passenger') {
+        const count = parseInt(passCountEl.value, 10);
+        if (!Number.isInteger(count) || count < 1) {
+          ui.showToast('Number of passengers must be at least 1.', 'error');
+          passCountEl.focus();
+          return;
+        }
+        if (boat) {
+          const remaining = Math.max(0, (Number(boat.passenger_capacity) || 0) - loadService.bookedPax(manifests, allBookings, trip.id));
+          if (count > remaining) {
+            ui.showToast(`Only ${remaining} seat(s) remaining on this trip.`, 'error');
+            passCountEl.focus();
+            return;
+          }
+        }
+      } else {
+        const weight = parseFloat(cargoWeightEl.value);
+        if (!Number.isFinite(weight) || weight <= 0) {
+          ui.showToast('Cargo weight must be greater than 0 kg.', 'error');
+          cargoWeightEl.focus();
+          return;
+        }
+        if (boat && boat.cargo_capacity != null && weight > Number(boat.cargo_capacity)) {
+          ui.showToast(`Cargo weight exceeds this vessel's ${boat.cargo_capacity} kg cargo capacity.`, 'error');
+          cargoWeightEl.focus();
+          return;
+        }
+      }
+
+      submitBtn.disabled = true;
+      submitBtn.classList.add('is-loading');
       try {
         await api.bookings.create({
           passenger_id: passenger.id,
           trip_id: tripSelect.value,
-          booking_type: typeSelect.value,
-          passenger_count: document.getElementById('passCount').value,
-          cargo_weight_kg: document.getElementById('cargoWeight').value,
-          discount_type: document.getElementById('discountType').value,
-          cargo_area_sqm: document.getElementById('cargoArea').value,
-          cargo_crowding: document.getElementById('cargoCrowding').value,
-          notes: document.getElementById('notes').value
+          booking_type: bookingType,
+          passenger_count: bookingType === 'Cargo' ? 0 : passCountEl.value,
+          cargo_weight_kg: bookingType === 'Cargo' ? cargoWeightEl.value : 0,
+          discount_type: discountTypeEl.value,
+          cargo_area_sqm: bookingType === 'Cargo' ? document.getElementById('cargoArea').value : 0,
+          cargo_crowding: bookingType === 'Cargo' ? document.getElementById('cargoCrowding').value : 'Low',
+          cargo_description: bookingType === 'Cargo' ? document.getElementById('cargoDesc').value.trim() : '',
+          notes: document.getElementById('notes').value.trim()
         });
         ui.showToast('Booking submitted!', 'success');
-        setTimeout(() => window.location.href = '/passenger/my-bookings.html', 1000);
+        setTimeout(() => { window.location.href = '/passenger/my-bookings.html'; }, 800);
       } catch (err) {
-        ui.showToast(err.message, 'danger');
+        ui.showToast(err?.message || 'Failed to submit booking.', 'error');
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('is-loading');
       }
     };
-
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
-// Sidebar drawer (phones/tablets < 992px)
-(function setupDrawer() {
-  const sidebar = document.querySelector('.admin-sidebar');
-  const toggle = document.getElementById('sidebarToggle');
-  const backdrop = document.getElementById('sidebarBackdrop');
-  if (!sidebar || !toggle || !backdrop) return;
-  const links = document.querySelectorAll('.sidebar-menu a, .sidebar-menu button');
-  function openDrawer() {
-    sidebar.classList.add('open');
-    backdrop.classList.add('open');
-    document.body.classList.add('sidebar-open');
-    toggle.setAttribute('aria-expanded', 'true');
-  }
-  function closeDrawer() {
-    sidebar.classList.remove('open');
-    backdrop.classList.remove('open');
-    document.body.classList.remove('sidebar-open');
-    toggle.setAttribute('aria-expanded', 'false');
-  }
-  toggle.addEventListener('click', () => (sidebar.classList.contains('open') ? closeDrawer() : openDrawer()));
-  backdrop.addEventListener('click', closeDrawer);
-  links.forEach((link) => link.addEventListener('click', closeDrawer));
-  window.addEventListener('resize', () => {
-    if (window.innerWidth > 992) closeDrawer();
-  });
-})();
-
   </script>
 </body>
 </html>

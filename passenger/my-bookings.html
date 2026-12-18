@@ -8,42 +8,15 @@
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
-  <style>
-    .admin-layout { display: flex; min-height: 100dvh; }
-  </style>
 </head>
 <body class="admin-layout passenger-portal">
 
-  <!-- Sidebar -->
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span class="sidebar-brand">
-        <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
-        <span class="sidebar-brand-text">Passenger</span>
-      </span>
-    </div>
-    <nav class="sidebar-menu" aria-label="Passenger">
-      <a href="/passenger/dashboard.html" data-page="dashboard"><svg aria-hidden="true"><use href="/assets/icons.svg#i-dashboard"></use></svg> Dashboard</a>
-      <a href="/passenger/schedules.html" data-page="schedules"><svg aria-hidden="true"><use href="/assets/icons.svg#i-routes"></use></svg> Schedules</a>
-      <a href="/passenger/my-bookings.html" data-page="my-bookings" class="active" aria-current="page"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Bookings</a>
-      <a href="/passenger/my-trips.html" data-page="my-trips"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Trips</a>
-      <a href="/passenger/notifications.html" data-page="notifications"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> Notifications</a>
-      <a href="/passenger/my-qr.html" data-page="my-qr"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> My QR</a>
-      <a href="/passenger/sos.html" data-page="sos"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> SOS Emergency</a>
-      <a href="/passenger/profile.html" data-page="profile"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> Profile</a>
-      <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
-    </nav>
-  </aside>
-  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+  <div id="sidebarContainer"></div>
 
-  <!-- Main Content Area -->
   <div class="admin-main">
     <header class="admin-header">
-      <button class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
-      </button>
-      <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">My Bookings</h2>
-      <button type="button" id="addBookBtn" class="btn btn-primary">Add Book</button>
+      <h2>My Bookings</h2>
+      <button type="button" id="addBookBtn" class="btn btn-primary">New Booking</button>
     </header>
 
     <div class="admin-content">
@@ -66,19 +39,15 @@
       </div>
     </div>
 
-    <!-- ADD BOOKING MODAL -->
+    <!-- NEW BOOKING MODAL -->
     <div id="addBookModal" class="modal-backdrop">
       <div class="modal">
         <div class="modal-header">
-          <h3>Add Booking</h3>
+          <h3>New Booking</h3>
           <button type="button" class="modal-close" id="closeAddBookBtn" aria-label="Close">&times;</button>
         </div>
         <form id="addBookForm">
           <div class="modal-body">
-            <div class="form-group">
-              <label class="form-label" for="bookTripSelect">Trip</label>
-              <select id="bookTripSelect" class="form-control" required></select>
-            </div>
             <div class="form-group">
               <label class="form-label" for="bookType">Booking Type</label>
               <select id="bookType" class="form-control">
@@ -86,11 +55,15 @@
                 <option value="Cargo">Cargo</option>
               </select>
             </div>
+            <div class="form-group">
+              <label class="form-label" for="bookTripSelect">Trip</label>
+              <select id="bookTripSelect" class="form-control" required></select>
+            </div>
 
             <div id="bookPassengerFields">
               <div class="form-group">
                 <label class="form-label" for="bookPassCount">Number of Passengers</label>
-                <input type="number" id="bookPassCount" class="form-control" value="1" min="1">
+                <input type="number" id="bookPassCount" class="form-control" value="1" min="1" step="1">
               </div>
               <div class="form-group">
                 <label class="form-label" for="bookDiscount">Passenger Type</label>
@@ -106,11 +79,11 @@
             <div id="bookCargoFields" style="display: none;">
               <div class="form-group">
                 <label class="form-label" for="bookCargoWeight">Cargo Weight (kg)</label>
-                <input type="number" id="bookCargoWeight" class="form-control" min="0" value="0">
+                <input type="number" id="bookCargoWeight" class="form-control" min="0.1" step="any" placeholder="e.g. 15">
               </div>
               <div class="form-group">
                 <label class="form-label" for="bookCargoArea">Area (m&sup2;)</label>
-                <input type="number" id="bookCargoArea" class="form-control" min="0" value="0">
+                <input type="number" id="bookCargoArea" class="form-control" min="0" step="any" value="0">
               </div>
               <div class="form-group">
                 <label class="form-label" for="bookCargoCrowding">Crowding</label>
@@ -128,15 +101,15 @@
             </div>
 
             <div style="background: var(--bg-main); padding: 1rem; border-radius: var(--radius-sm); margin-bottom: 1rem;">
-              <strong>Estimated Amount Due: ₱<span id="bookAmountDue">0.00</span></strong>
-              <p style="font-size: 0.75rem; color: var(--text-muted); margin-top: 0.5rem;">Your booking is sent to the receptionist for approval. Discounted fares require a valid Senior/PWD/Student ID at boarding.</p>
+              <strong>Estimated Amount Due: &#8369;<span id="bookAmountDue">0.00</span></strong>
+              <p class="text-muted text-xs" style="margin-top: 0.5rem;">Your booking is sent to the receptionist for approval. Discounted fares require a valid Senior/PWD/Student ID at boarding.</p>
             </div>
 
             <div id="bookFormError" class="error-text" role="alert"></div>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-outline" id="cancelAddBookBtn">Cancel</button>
-            <button type="submit" class="btn btn-primary">Submit Booking</button>
+            <button type="submit" id="submitModalBookBtn" class="btn btn-primary">Submit Booking</button>
           </div>
         </form>
       </div>
@@ -147,75 +120,191 @@
     import { api } from '/js/api.js';
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
+    import { loadService } from '/js/services/loadService.js';
+    import { PassengerSidebar } from '/passenger/_sidebar.js';
 
     const session = await auth.requireAuth(['passenger']);
-    const passenger = await api.passengers.getByUserId(session.user_id);
+    if (!session) throw new Error('Unauthorized');
 
-    window.cancelBooking = async (id) => {
+    await PassengerSidebar.mount({ activePage: 'my-bookings' });
+
+    const esc = ui.escapeHtml;
+    const tbody = document.getElementById('bookingsTableBody');
+
+    let passenger = null;
+    let modalTrips = [];
+    let modalBoats = [];
+    let modalRoutes = [];
+    let modalTerminals = [];
+    let modalManifests = [];
+    let modalBookings = [];
+    let lastTableSig = null;
+    let lastErrorToastAt = 0;
+
+    async function loadBookings(isManual = false) {
       try {
-        await api.bookings.updateStatus(id, 'Cancelled');
-        ui.showToast('Booking cancelled successfully.', 'success');
-        await loadBookings();
-      } catch (err) {
-        ui.showToast(err.message, 'danger');
-      }
-    };
+        const [psg, bookings, payments, manifests, trips, boats, routes, terminals] = await Promise.all([
+          api.passengers.getByUserId(session.user_id),
+          api.bookings.list(),
+          api.payments.list(),
+          api.manifests.list(),
+          api.trips.list(),
+          api.boats.list(),
+          api.routes.list(),
+          api.terminals.list()
+        ]);
+        passenger = psg;
 
-    async function loadBookings() {
-      if (!passenger) {
-        document.getElementById('bookingsTableBody').innerHTML = '<tr><td colspan="6" class="table-message">Passenger profile not found.</td></tr>';
-        return;
-      }
-      const bookings = await api.bookings.list();
-      const payments = await api.payments.list();
-      const manifests = await api.manifests.list();
-      const myBookings = bookings.filter(b => b.passenger_id === passenger.id);
-      const trips = await api.trips.list();
-      const boats = await api.boats.list();
-      
-      const tbody = document.getElementById('bookingsTableBody');
-      if (myBookings.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="6" class="table-message">No bookings found.</td></tr>';
-        return;
-      }
-      tbody.innerHTML = myBookings.map(b => {
-        const trip = trips.find(t => t.id === b.trip_id);
-        const boat = trip ? boats.find(boat => boat.id === trip.boat_id) : null;
-        
-        let actionHtml = '';
-        const paidPayment = payments.some(p => p.booking_id === b.id && p.status === 'Paid');
-        const isEffectivelyPaid = b.status === 'Paid' || paidPayment;
-        const tripNotDeparted = trip && new Date(trip.departure_time) > new Date();
-        const isManifested = manifests.some(m => m.booking_id === b.id);
-
-        if (b.status === 'Reviewing') {
-          actionHtml = `<button class="btn btn-outline btn-sm" onclick="window.cancelBooking('${ui.escapeHtml(b.id)}')">Cancel</button>`;
-        } else if (b.status === 'Approved' && !isEffectivelyPaid) {
-          actionHtml = `<a href="/passenger/payment.html?booking_id=${ui.escapeHtml(b.id)}" class="btn btn-primary btn-sm">Pay</a>`;
-        } else if (b.status === 'Rejected') {
-          actionHtml = `<span>${ui.escapeHtml(b.review_remarks || '')}</span>`;
-        } else if (isEffectivelyPaid && b.status !== 'Cancelled') {
-          const actions = [`<a href="/passenger/eticket.html?booking_id=${ui.escapeHtml(b.id)}" class="btn btn-primary btn-sm">E-Ticket</a>`];
-          if (tripNotDeparted && !isManifested) {
-            actions.push(`<button class="btn btn-outline btn-sm" onclick="window.cancelBooking('${ui.escapeHtml(b.id)}')">Cancel</button>`);
-          }
-          actionHtml = `<div style="display: flex; gap: 0.4rem; flex-wrap: wrap;">${actions.join('')}</div>`;
+        if (!passenger) {
+          lastTableSig = 'NO_PSG';
+          tbody.innerHTML = '<tr><td colspan="6" class="table-message">Passenger profile not found.</td></tr>';
+          return;
         }
 
-        return `
-          <tr>
-            <td data-label="Booking ID"><code>${ui.escapeHtml(b.id)}</code></td>
-            <td data-label="Type">${ui.escapeHtml(b.booking_type)}</td>
-            <td data-label="Trip">${boat ? ui.escapeHtml(boat.name) : 'Vessel'}</td>
-            <td data-label="Amount">₱${b.amount_due.toFixed(2)}</td>
-            <td data-label="Status"><span class="badge badge-${ui.escapeHtml(b.status.toLowerCase())}">${ui.escapeHtml(b.status)}</span></td>
-            <td class="cell-action">${actionHtml}</td>
-          </tr>
-        `;
-      }).join('');
+        const myBookings = bookings
+          .filter(b => b.passenger_id === passenger.id)
+          .slice()
+          .sort((a, b) => (ui.parsePhtMs(b.created_at || b.updated_at) || 0) - (ui.parsePhtMs(a.created_at || a.updated_at) || 0));
+
+        const tripMap = new Map(trips.map(t => [t.id, t]));
+        const boatMap = new Map(boats.map(bt => [bt.id, bt]));
+        const routeMap = new Map(routes.map(r => [r.id, r]));
+        const termMap = new Map(terminals.map(t => [t.id, t]));
+
+        const nowMs = Date.now();
+        const rowsModel = myBookings.map(b => {
+          const trip = tripMap.get(b.trip_id) || null;
+          const boat = trip ? boatMap.get(trip.boat_id) : null;
+          const route = trip ? routeMap.get(trip.route_id) : null;
+          const orig = route ? termMap.get(route.origin_terminal_id)?.name : null;
+          const dest = route ? termMap.get(route.destination_terminal_id)?.name : null;
+          const depText = trip?.departure_time
+            ? ui.formatDisplayDateTime(trip.departure_time, { dateStyle: 'short', timeStyle: 'short' })
+            : '';
+
+          const paidPayment = payments.some(p => p.booking_id === b.id && (p.status === 'Paid' || p.payment_status === 'Paid'));
+          const isEffectivelyPaid = b.status === 'Paid' || paidPayment;
+          const tripStatus = trip?.trip_status || 'Scheduled';
+          const tripOpenForCancel = !['Departed', 'Arrived'].includes(tripStatus);
+          const tripInFuture = trip?.departure_time ? (ui.parsePhtMs(trip.departure_time) || 0) > nowMs : false;
+          const isManifested = manifests.some(m => m.booking_id === b.id);
+          const canCancelUnpaid = tripOpenForCancel && !isManifested;
+          const canCancelPaid = tripOpenForCancel && tripInFuture && !isManifested;
+
+          return {
+            id: b.id,
+            booking_type: b.booking_type || 'Passenger',
+            boatName: boat ? boat.name : 'Vessel',
+            routeText: orig && dest ? `${orig} → ${dest}` : '',
+            depText,
+            amountText: Number(b.amount_due || 0).toFixed(2),
+            status: b.status || 'Reviewing',
+            review_remarks: b.review_remarks || '',
+            isEffectivelyPaid,
+            canCancelUnpaid,
+            canCancelPaid,
+            tripCanPay: !['Cancelled', 'Departed', 'Arrived'].includes(tripStatus)
+          };
+        });
+
+        const sig = JSON.stringify(rowsModel);
+        if (!isManual && sig === lastTableSig) return;
+        lastTableSig = sig;
+
+        if (rowsModel.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="table-message">No bookings found.</td></tr>';
+          return;
+        }
+
+        tbody.innerHTML = rowsModel.map(row => {
+          let actionHtml = '';
+          const encodedId = encodeURIComponent(row.id);
+
+          if (row.status === 'Reviewing') {
+            if (row.canCancelUnpaid) {
+              actionHtml = `<button type="button" class="btn btn-outline btn-sm" data-cancel-id="${esc(row.id)}" data-paid="0">Cancel</button>`;
+            }
+          } else if (row.status === 'Approved' && !row.isEffectivelyPaid) {
+            const actions = [];
+            if (row.tripCanPay) {
+              actions.push(`<a href="/passenger/payment.html?booking_id=${encodedId}" class="btn btn-primary btn-sm">Pay</a>`);
+            }
+            if (row.canCancelUnpaid) {
+              actions.push(`<button type="button" class="btn btn-outline btn-sm" data-cancel-id="${esc(row.id)}" data-paid="0">Cancel</button>`);
+            }
+            if (actions.length > 0) {
+              actionHtml = `<div class="table-actions">${actions.join('')}</div>`;
+            }
+          } else if (row.status === 'Rejected') {
+            actionHtml = row.review_remarks ? `<span class="text-sm text-muted">${esc(row.review_remarks)}</span>` : '';
+          } else if (row.isEffectivelyPaid && row.status !== 'Cancelled') {
+            const actions = [`<a href="/passenger/eticket.html?booking_id=${encodedId}" class="btn btn-primary btn-sm">E-Ticket</a>`];
+            if (row.canCancelPaid) {
+              actions.push(`<button type="button" class="btn btn-outline btn-sm" data-cancel-id="${esc(row.id)}" data-paid="1">Cancel</button>`);
+            }
+            actionHtml = `<div class="table-actions">${actions.join('')}</div>`;
+          }
+
+          const statusSlug = row.status.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pending';
+
+          return `
+            <tr>
+              <td data-label="Booking ID"><code>${esc(row.id)}</code></td>
+              <td data-label="Type">${esc(row.booking_type)}</td>
+              <td data-label="Trip">
+                <div class="cell-stack">
+                  <strong>${esc(row.boatName)}</strong>
+                  ${row.routeText ? `<span class="text-xs text-muted">${esc(row.routeText)}</span>` : ''}
+                  ${row.depText ? `<span class="text-xs text-muted">${esc(row.depText)}</span>` : ''}
+                </div>
+              </td>
+              <td data-label="Amount">&#8369;${esc(row.amountText)}</td>
+              <td data-label="Status"><span class="badge badge-${esc(statusSlug)}">${esc(row.status)}</span></td>
+              <td class="cell-action">${actionHtml}</td>
+            </tr>
+          `;
+        }).join('');
+      } catch (err) {
+        const now = Date.now();
+        if (isManual || now - lastErrorToastAt > 30000) {
+          lastErrorToastAt = now;
+          ui.showToast(err?.message || 'Failed to load bookings.', 'error');
+        }
+        if (lastTableSig === null) {
+          tbody.innerHTML = `<tr><td colspan="6" class="table-message text-danger">Failed to load bookings: ${esc(err?.message || 'Unknown error')}</td></tr>`;
+        }
+      }
     }
 
-    // --- Add Book modal: passenger submits, receptionist reviews ---
+    // Delegated cancel with mandatory confirmation prompt (PX-02)
+    tbody.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-cancel-id]');
+      if (!btn || btn.disabled) return;
+      const bookingId = btn.getAttribute('data-cancel-id');
+      const isPaid = btn.getAttribute('data-paid') === '1';
+
+      const confirmMsg = isPaid
+        ? `Cancel paid booking ${bookingId}? Your payment will be marked as Refunded.`
+        : `Are you sure you want to cancel booking ${bookingId}?`;
+
+      const confirmed = await ui.confirm(confirmMsg);
+      if (!confirmed) return;
+
+      btn.disabled = true;
+      btn.classList.add('is-loading');
+      try {
+        await api.bookings.updateStatus(bookingId, 'Cancelled');
+        ui.showToast(isPaid ? 'Booking cancelled and payment marked Refunded.' : 'Booking cancelled successfully.', 'success');
+        lastTableSig = null;
+        await loadBookings(true);
+      } catch (err) {
+        ui.showToast(err?.message || 'Could not cancel booking.', 'error');
+        btn.disabled = false;
+        btn.classList.remove('is-loading');
+      }
+    });
+
+    // --- New Booking modal (aligned with book-trip.html rules) ---
     const addBookDialog = ui.modal(document.getElementById('addBookModal'));
     const addBookForm = document.getElementById('addBookForm');
     const bookTripSelect = document.getElementById('bookTripSelect');
@@ -227,69 +316,91 @@
     const bookCargoCrowding = document.getElementById('bookCargoCrowding');
     const bookNotes = document.getElementById('bookNotes');
     const bookFormError = document.getElementById('bookFormError');
+    const submitModalBookBtn = document.getElementById('submitModalBookBtn');
+
+    function populateModalTrips() {
+      const bookingType = bookType.value;
+      const prevVal = bookTripSelect.value;
+      const nowMs = Date.now();
+      bookTripSelect.innerHTML = '<option value="">Select a trip</option>';
+
+      const bookableTrips = modalTrips
+        .filter(t => {
+          if (t.trip_status !== 'Scheduled') return false;
+          const depMs = ui.parsePhtMs(t.departure_time);
+          if (!Number.isFinite(depMs) || depMs <= nowMs) return false;
+          const boat = modalBoats.find(b => b.id === t.boat_id);
+          if (!boat) return false;
+          if (boat.registration_status && boat.registration_status !== 'Verified') return false;
+          if (boat.boat_status && boat.boat_status !== 'Active') return false;
+          if (!modalRoutes.some(r => r.id === t.route_id)) return false;
+
+          if (bookingType === 'Cargo') {
+            return Number(boat.cargo_capacity ?? boat.max_load_kg ?? 0) > 0;
+          }
+          const booked = loadService.bookedPax(modalManifests, modalBookings, t.id);
+          return booked < (Number(boat.passenger_capacity) || 0);
+        })
+        .sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
+
+      bookableTrips.forEach(t => {
+        const boat = modalBoats.find(b => b.id === t.boat_id);
+        const route = modalRoutes.find(r => r.id === t.route_id);
+        const orig = route ? modalTerminals.find(term => term.id === route.origin_terminal_id) : null;
+        const dest = route ? modalTerminals.find(term => term.id === route.destination_terminal_id) : null;
+        if (!boat || !orig || !dest) return;
+        const depText = ui.formatDisplayDateTime(t.departure_time, { dateStyle: 'short', timeStyle: 'short' });
+        const remaining = Math.max(0, (Number(boat.passenger_capacity) || 0) - loadService.bookedPax(modalManifests, modalBookings, t.id));
+        const option = document.createElement('option');
+        option.value = t.id;
+        option.textContent = bookingType === 'Cargo'
+          ? `${boat.name} - ${orig.name} to ${dest.name} (${depText})`
+          : `${boat.name} - ${orig.name} to ${dest.name} (${depText} · ${remaining} seats left)`;
+        if (t.id === prevVal) option.selected = true;
+        bookTripSelect.appendChild(option);
+      });
+
+      if (bookableTrips.length === 0) {
+        const opt = document.createElement('option');
+        opt.disabled = true;
+        opt.textContent = 'No upcoming bookable trips available';
+        bookTripSelect.appendChild(opt);
+      }
+
+      updateBookAmount();
+    }
 
     function syncBookingFields() {
       const isCargo = bookType.value === 'Cargo';
       document.getElementById('bookPassengerFields').style.display = isCargo ? 'none' : 'block';
       document.getElementById('bookCargoFields').style.display = isCargo ? 'block' : 'none';
-      updateBookAmount();
+      populateModalTrips();
     }
 
     function updateBookAmount() {
-      document.getElementById('bookAmountDue').textContent = api.bookings.calculateAmountDue(
+      if (!bookTripSelect.value) {
+        document.getElementById('bookAmountDue').textContent = '0.00';
+        return;
+      }
+      const amt = api.bookings.calculateAmountDue(
         bookTripSelect.value, bookType.value, bookPassCount.value,
         bookCargoWeight.value, bookDiscount.value
-      ).toFixed(2);
+      );
+      document.getElementById('bookAmountDue').textContent = Number.isFinite(amt) ? amt.toFixed(2) : '0.00';
     }
 
     async function openAddBook() {
-      const [trips, boats, routes, terminals] = await Promise.all([
-        api.trips.list(), api.boats.list(), api.routes.list(), api.terminals.list()
+      [modalTrips, modalBoats, modalRoutes, modalTerminals, modalManifests, modalBookings] = await Promise.all([
+        api.trips.list(), api.boats.list(), api.routes.list(), api.terminals.list(), api.manifests.list(), api.bookings.list()
       ]);
 
-      bookTripSelect.innerHTML = '<option value="">Select a trip</option>';
-      // Every upcoming trip of every boat is offered, whatever its status or
-      // remaining seats — the receptionist approves or rejects it on review.
-      const bookableTrips = trips.filter(t =>
-        t.trip_status !== 'Departed' &&
-        t.trip_status !== 'Arrived' &&
-        new Date(t.departure_time) > new Date()
-      );
-
-      // Every registered boat is listed; boats with nothing upcoming stay visible
-      // but disabled so the list reads as the full fleet.
-      boats.forEach(boat => {
-        const boatTrips = bookableTrips
-          .filter(t => t.boat_id === boat.id)
-          .sort((a, b) => new Date(a.departure_time) - new Date(b.departure_time));
-
-        if (boatTrips.length === 0) {
-          const option = document.createElement('option');
-          option.disabled = true;
-          option.textContent = `${boat.name} — No available schedule`;
-          bookTripSelect.appendChild(option);
-          return;
-        }
-
-        boatTrips.forEach(t => {
-          const route = routes.find(r => r.id === t.route_id);
-          const orig = route ? terminals.find(term => term.id === route.origin_terminal_id) : null;
-          const dest = route ? terminals.find(term => term.id === route.destination_terminal_id) : null;
-          const option = document.createElement('option');
-          option.value = t.id;
-          option.textContent = `${boat.name} - ${orig ? orig.name : 'Origin'} to ${dest ? dest.name : 'Dest'} (${new Date(t.departure_time).toLocaleString()})`;
-          bookTripSelect.appendChild(option);
-        });
-      });
-
       addBookForm.reset();
-      // reset() restores default values but not the inline field visibility.
       syncBookingFields();
       bookFormError.textContent = '';
       addBookDialog.open();
     }
 
-    document.getElementById('addBookBtn').onclick = () => openAddBook().catch(err => ui.showToast(err.message, 'danger'));
+    document.getElementById('addBookBtn').onclick = () => openAddBook().catch(err => ui.showToast(err?.message || 'Failed to load trips.', 'error'));
     document.getElementById('closeAddBookBtn').onclick = () => addBookDialog.close();
     document.getElementById('cancelAddBookBtn').onclick = () => addBookDialog.close();
     bookType.onchange = syncBookingFields;
@@ -300,7 +411,9 @@
 
     addBookForm.onsubmit = async (e) => {
       e.preventDefault();
+      if (submitModalBookBtn.disabled) return;
       bookFormError.textContent = '';
+
       if (!passenger) {
         bookFormError.textContent = 'Passenger profile not found.';
         return;
@@ -309,65 +422,64 @@
         bookFormError.textContent = 'Please select a trip.';
         return;
       }
-      const submitBtn = addBookForm.querySelector('button[type="submit"]');
-      submitBtn.disabled = true;
+
+      const type = bookType.value;
+      const trip = modalTrips.find(t => t.id === bookTripSelect.value);
+      const boat = trip ? modalBoats.find(b => b.id === trip.boat_id) : null;
+
+      if (type === 'Passenger') {
+        const count = parseInt(bookPassCount.value, 10);
+        if (!Number.isInteger(count) || count < 1) {
+          bookFormError.textContent = 'Number of passengers must be at least 1.';
+          return;
+        }
+        if (boat) {
+          const remaining = Math.max(0, (Number(boat.passenger_capacity) || 0) - loadService.bookedPax(modalManifests, modalBookings, trip.id));
+          if (count > remaining) {
+            bookFormError.textContent = `Only ${remaining} seat(s) remaining on this trip.`;
+            return;
+          }
+        }
+      } else {
+        const weight = parseFloat(bookCargoWeight.value);
+        if (!Number.isFinite(weight) || weight <= 0) {
+          bookFormError.textContent = 'Cargo weight must be greater than 0 kg.';
+          return;
+        }
+        if (boat && boat.cargo_capacity != null && weight > Number(boat.cargo_capacity)) {
+          bookFormError.textContent = `Cargo weight exceeds this vessel's ${boat.cargo_capacity} kg cargo capacity.`;
+          return;
+        }
+      }
+
+      submitModalBookBtn.disabled = true;
+      submitModalBookBtn.classList.add('is-loading');
       try {
         await api.bookings.create({
           passenger_id: passenger.id,
           trip_id: bookTripSelect.value,
-          booking_type: bookType.value,
-          passenger_count: bookPassCount.value,
-          cargo_weight_kg: bookCargoWeight.value,
+          booking_type: type,
+          passenger_count: type === 'Cargo' ? 0 : bookPassCount.value,
+          cargo_weight_kg: type === 'Cargo' ? bookCargoWeight.value : 0,
           discount_type: bookDiscount.value,
-          cargo_area_sqm: bookCargoArea.value,
-          cargo_crowding: bookCargoCrowding.value,
-          notes: bookNotes.value
+          cargo_area_sqm: type === 'Cargo' ? bookCargoArea.value : 0,
+          cargo_crowding: type === 'Cargo' ? bookCargoCrowding.value : 'Low',
+          notes: bookNotes.value.trim()
         });
         addBookDialog.close();
         ui.showToast('Booking submitted. The receptionist will review it.', 'success');
-        await loadBookings();
+        lastTableSig = null;
+        await loadBookings(true);
       } catch (err) {
-        bookFormError.textContent = err.message;
+        bookFormError.textContent = err?.message || 'Failed to submit booking.';
       } finally {
-        submitBtn.disabled = false;
+        submitModalBookBtn.disabled = false;
+        submitModalBookBtn.classList.remove('is-loading');
       }
     };
 
-    loadBookings();
-    ui.setupSync(loadBookings, 5000);
-
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
-// Sidebar drawer (phones/tablets < 992px)
-(function setupDrawer() {
-  const sidebar = document.querySelector('.admin-sidebar');
-  const toggle = document.getElementById('sidebarToggle');
-  const backdrop = document.getElementById('sidebarBackdrop');
-  if (!sidebar || !toggle || !backdrop) return;
-  const links = document.querySelectorAll('.sidebar-menu a, .sidebar-menu button');
-  function openDrawer() {
-    sidebar.classList.add('open');
-    backdrop.classList.add('open');
-    document.body.classList.add('sidebar-open');
-    toggle.setAttribute('aria-expanded', 'true');
-  }
-  function closeDrawer() {
-    sidebar.classList.remove('open');
-    backdrop.classList.remove('open');
-    document.body.classList.remove('sidebar-open');
-    toggle.setAttribute('aria-expanded', 'false');
-  }
-  toggle.addEventListener('click', () => (sidebar.classList.contains('open') ? closeDrawer() : openDrawer()));
-  backdrop.addEventListener('click', closeDrawer);
-  links.forEach((link) => link.addEventListener('click', closeDrawer));
-  window.addEventListener('resize', () => {
-    if (window.innerWidth > 992) closeDrawer();
-  });
-})();
-
+    await loadBookings(true);
+    ui.setupSync(() => loadBookings(false), 5000);
   </script>
 </body>
 </html>

@@ -10,61 +10,43 @@
   <link rel="stylesheet" href="/css/layout.css">
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
   <style>
-    .admin-layout { display: flex; min-height: 100dvh; }
+    @media print {
+      .no-print, .admin-sidebar, .admin-header { display: none !important; }
+      .admin-main { margin-left: 0 !important; padding: 0 !important; }
+      .card { box-shadow: none !important; border: 1px solid #ccc !important; }
+    }
   </style>
 </head>
 <body class="admin-layout passenger-portal">
 
-  <!-- Sidebar -->
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span class="sidebar-brand">
-        <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
-        <span class="sidebar-brand-text">Passenger</span>
-      </span>
-    </div>
-    <nav class="sidebar-menu" aria-label="Passenger">
-      <a href="/passenger/dashboard.html" data-page="dashboard"><svg aria-hidden="true"><use href="/assets/icons.svg#i-dashboard"></use></svg> Dashboard</a>
-      <a href="/passenger/schedules.html" data-page="schedules"><svg aria-hidden="true"><use href="/assets/icons.svg#i-routes"></use></svg> Schedules</a>
-      <a href="/passenger/my-bookings.html" data-page="my-bookings"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Bookings</a>
-      <a href="/passenger/my-trips.html" data-page="my-trips"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Trips</a>
-      <a href="/passenger/notifications.html" data-page="notifications"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> Notifications</a>
-      <a href="/passenger/my-qr.html" data-page="my-qr" class="active" aria-current="page"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> My QR</a>
-      <a href="/passenger/sos.html" data-page="sos"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> SOS Emergency</a>
-      <a href="/passenger/profile.html" data-page="profile"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> Profile</a>
-      <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
-    </nav>
-  </aside>
-  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
+  <div id="sidebarContainer"></div>
 
-  <!-- Main Content Area -->
   <div class="admin-main">
-    <header class="admin-header">
-      <button class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M3 12h18"/><path d="M3 18h18"/></svg>
-      </button>
-      <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">My Boarding QR</h2>
+    <header class="admin-header no-print">
+      <h2>My Boarding QR</h2>
     </header>
 
     <div class="admin-content">
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr)); gap: 1.5rem; align-items: start;">
-        
-        <!-- QR Code Card -->
-        <div class="card" style="text-align: center; padding: 2rem;">
-          <h3 style="color: var(--primary); margin-bottom: 0.25rem;">My Boarding QR</h3>
-          <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1.5rem;">Show this QR code to the Receptionist at the port for boarding verification.</p>
-          
-          <div id="qrcodeDisplay" style="background: white; padding: 1rem; border-radius: var(--radius-md); border: 1px solid var(--border); display: inline-block; margin-bottom: 1.5rem;"></div>
+      <div class="profile-grid">
 
-          <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; justify-content: center;">
-            <button id="downloadBtn" class="btn btn-primary btn-sm">Download PNG</button>
-            <button onclick="window.print()" class="btn btn-outline btn-sm">Print QR Pass</button>
+        <!-- QR Code Card -->
+        <div class="card" style="text-align: center; padding: 1.5rem;">
+          <h3 style="color: var(--primary); margin-bottom: 0.25rem;">My Boarding QR</h3>
+          <p class="text-muted text-sm" style="margin-bottom: 1.5rem;">Show this QR code to the Receptionist at the port for boarding verification.</p>
+
+          <div id="qrcodeDisplay" style="background: white; padding: 1rem; border-radius: var(--radius-md); border: 1px solid var(--border); display: inline-block; margin-bottom: 1.5rem; max-width: 100%;">
+            <span class="text-muted text-sm">Loading QR code...</span>
+          </div>
+
+          <div class="no-print" style="display: flex; gap: 0.75rem; flex-wrap: wrap; justify-content: center;">
+            <button type="button" id="downloadBtn" class="btn btn-primary btn-sm" disabled>Download PNG</button>
+            <button type="button" id="printQrBtn" class="btn btn-outline btn-sm" disabled>Print QR Pass</button>
           </div>
         </div>
 
         <!-- Passenger Details & Instructions Card -->
-        <div class="card" style="padding: 2rem;">
-          <h3 style="margin-bottom: 1rem;">Passenger Details & Guidelines</h3>
+        <div class="card" style="padding: 1.5rem;">
+          <h3 style="margin-bottom: 1rem;">Passenger Details &amp; Guidelines</h3>
           <div style="display: flex; flex-direction: column; gap: 0.875rem; font-size: 0.9rem; margin-bottom: 1.5rem;">
             <div>Full Name: <strong id="detName">-</strong></div>
             <div>Email: <strong id="detEmail">-</strong></div>
@@ -72,7 +54,7 @@
             <div>Registered Weight: <strong id="detWeight">-</strong></div>
           </div>
 
-          <div style="background: var(--bg-main); padding: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border); font-size: 0.85rem; color: var(--text-muted); line-height: 1.5;">
+          <div class="text-muted text-sm" style="background: var(--bg-main); padding: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border); line-height: 1.5;">
             <strong>Important Note:</strong><br>
             Updating your weight in your profile keeps your QR valid for safety manifests. The Receptionist scans your QR code at the port to look up your latest passenger record and manifest status.
           </div>
@@ -86,75 +68,98 @@
     import { api } from '/js/api.js';
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
+    import { PassengerSidebar } from '/passenger/_sidebar.js';
 
     const session = await auth.requireAuth(['passenger']);
     if (!session) throw new Error('Unauthorized');
 
-    const users = await api.users.list();
-    const user = users.find(u => u.id === session.user_id);
-    const passenger = await api.passengers.getByUserId(session.user_id);
+    await PassengerSidebar.mount({ activePage: 'my-qr' });
 
-    async function loadQR() {
-      if (!passenger) return;
+    const esc = ui.escapeHtml;
+    const qrContainer = document.getElementById('qrcodeDisplay');
+    const downloadBtn = document.getElementById('downloadBtn');
+    const printQrBtn = document.getElementById('printQrBtn');
 
-      document.getElementById('detName').textContent = passenger.full_name || user?.full_name || '-';
-      document.getElementById('detEmail').textContent = user?.email || '-';
-      document.getElementById('detContact').textContent = user?.contact || 'Not provided';
-      document.getElementById('detWeight').textContent = `${passenger.weight_kg || 65} kg`;
-      
-      const qrContainer = document.getElementById('qrcodeDisplay');
-      qrContainer.innerHTML = '';
-      new QRCode(qrContainer, {
-        text: passenger.qr_code,
-        width: 180,
-        height: 180
-      });
+    let lastQrSig = null;
+    let lastErrorToastAt = 0;
+
+    async function loadQR(isInitial = false) {
+      try {
+        const [users, passenger] = await Promise.all([
+          api.users.list(),
+          api.passengers.getByUserId(session.user_id)
+        ]);
+        const user = users.find(u => u.id === session.user_id) || null;
+
+        document.getElementById('detName').textContent = passenger?.full_name || user?.full_name || '-';
+        document.getElementById('detEmail').textContent = user?.email || '-';
+        document.getElementById('detContact').textContent = user?.contact || 'Not provided';
+
+        if (!passenger) {
+          document.getElementById('detWeight').textContent = '-';
+          qrContainer.innerHTML = '<div class="text-danger text-sm" style="padding: 1rem;">Passenger profile not found. Please complete your <a href="/passenger/profile.html">Profile</a> first.</div>';
+          downloadBtn.disabled = true;
+          printQrBtn.disabled = true;
+          lastQrSig = 'NO_PSG';
+          return;
+        }
+
+        document.getElementById('detWeight').textContent = `${passenger.weight_kg || 65} kg`;
+
+        const qrPayload = passenger.qr_code || JSON.stringify({ passenger_id: passenger.id, full_name: passenger.full_name });
+        if (qrPayload === lastQrSig) return;
+        lastQrSig = qrPayload;
+
+        qrContainer.innerHTML = '';
+        if (typeof window.QRCode === 'function') {
+          new window.QRCode(qrContainer, {
+            text: qrPayload,
+            width: 180,
+            height: 180
+          });
+          downloadBtn.disabled = false;
+          printQrBtn.disabled = false;
+        } else {
+          qrContainer.innerHTML = `<div class="text-muted text-sm" style="padding: 1rem;">QR renderer unavailable offline.<br>Passenger ID: <strong>${esc(passenger.id)}</strong></div>`;
+          downloadBtn.disabled = true;
+          printQrBtn.disabled = false;
+        }
+      } catch (err) {
+        const now = Date.now();
+        if (isInitial || now - lastErrorToastAt > 30000) {
+          lastErrorToastAt = now;
+          ui.showToast(err?.message || 'Failed to load boarding QR.', 'error');
+        }
+        if (lastQrSig === null) {
+          qrContainer.innerHTML = `<div class="text-danger text-sm" style="padding: 1rem;">Failed to load QR: ${esc(err?.message || 'Unknown error')}</div>`;
+        }
+      }
     }
 
-    loadQR();
-
-    document.getElementById('downloadBtn').onclick = () => {
-      const canvas = document.querySelector('#qrcodeDisplay canvas');
+    downloadBtn.onclick = () => {
+      const canvas = qrContainer.querySelector('canvas');
+      const img = qrContainer.querySelector('img');
+      let href = null;
       if (canvas) {
-        const link = document.createElement('a');
-        link.download = `boattrack_qr_${session.user_id}.png`;
-        link.href = canvas.toDataURL("image/png");
-        link.click();
+        try { href = canvas.toDataURL('image/png'); } catch { href = null; }
+      } else if (img && img.src) {
+        href = img.src;
       }
+      if (!href) {
+        ui.showToast('QR image is not ready to download.', 'error');
+        return;
+      }
+      const link = document.createElement('a');
+      link.download = `boattrack_qr_${session.user_id}.png`;
+      link.href = href;
+      link.click();
+      ui.showToast('Boarding QR downloaded.', 'success');
     };
 
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
-// Sidebar drawer (phones/tablets < 992px)
-(function setupDrawer() {
-  const sidebar = document.querySelector('.admin-sidebar');
-  const toggle = document.getElementById('sidebarToggle');
-  const backdrop = document.getElementById('sidebarBackdrop');
-  if (!sidebar || !toggle || !backdrop) return;
-  const links = document.querySelectorAll('.sidebar-menu a, .sidebar-menu button');
-  function openDrawer() {
-    sidebar.classList.add('open');
-    backdrop.classList.add('open');
-    document.body.classList.add('sidebar-open');
-    toggle.setAttribute('aria-expanded', 'true');
-  }
-  function closeDrawer() {
-    sidebar.classList.remove('open');
-    backdrop.classList.remove('open');
-    document.body.classList.remove('sidebar-open');
-    toggle.setAttribute('aria-expanded', 'false');
-  }
-  toggle.addEventListener('click', () => (sidebar.classList.contains('open') ? closeDrawer() : openDrawer()));
-  backdrop.addEventListener('click', closeDrawer);
-  links.forEach((link) => link.addEventListener('click', closeDrawer));
-  window.addEventListener('resize', () => {
-    if (window.innerWidth > 992) closeDrawer();
-  });
-})();
+    printQrBtn.onclick = () => window.print();
 
+    await loadQR(true);
+    ui.setupSync(() => loadQR(false), 5000);
   </script>
 </body>
 </html>
