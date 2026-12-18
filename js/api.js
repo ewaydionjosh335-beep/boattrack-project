@@ -3339,10 +3339,21 @@ export const api = {
         if (!boat || boat.operator_id !== session.user_id) {
           throw new Error('Forbidden: you can only decide applications for boats you operate.');
         }
-        // Whitelist: operators move an application forward, they never finalize it.
-        const OPERATOR_STAGES = ['Form Pending', 'Operator Review', 'Pending Admin Verification'];
-        if (!OPERATOR_STAGES.includes(decision)) {
+        if (boat.registration_status !== 'Verified' || boat.boat_status !== 'Active') {
+          throw new Error('Cannot advance application: assigned boat must be Verified and Active.');
+        }
+        // Whitelist & forward-only progression: operators move an application forward, never backward or finalizing it.
+        const STAGE_FLOW = ['Requested', 'Form Pending', 'Operator Review', 'Pending Admin Verification'];
+        const currentIdx = STAGE_FLOW.indexOf(oldStage);
+        const targetIdx = STAGE_FLOW.indexOf(decision);
+        if (targetIdx <= 0) {
           throw new Error('Operators may only advance an application to Form Pending, Operator Review or Pending Admin Verification.');
+        }
+        if (currentIdx === -1 || currentIdx >= STAGE_FLOW.length - 1) {
+          throw new Error(`Application in stage "${oldStage}" can no longer be advanced by an operator.`);
+        }
+        if (targetIdx <= currentIdx) {
+          throw new Error(`Cannot move application backward from "${oldStage}" to "${decision}".`);
         }
       }
 

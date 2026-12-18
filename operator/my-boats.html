@@ -11,7 +11,7 @@
 </head>
 <body class="admin-layout operator-portal">
 
-  <aside id="sidebarContainer"></aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
@@ -36,52 +36,85 @@
 
     await OperatorSidebar.mount({ activePage: 'my-boats' });
 
-    async function loadData() {
+    const esc = ui.escapeHtml;
+    const container = document.getElementById('boatsContainer');
+    let lastSignature = null;
+    let lastErrorToastAt = 0;
+
+    async function loadData(isInitial = false) {
       try {
-        const allBoats = await api.boats.list();
+        const [allBoats, allCrew] = await Promise.all([
+          api.boats.list(),
+          api.crewMembers.list()
+        ]);
+
         const myBoats = allBoats.filter(b => b.operator_id === session.user_id);
-        const allCrew = await api.crewMembers.list();
-        
-        const container = document.getElementById('boatsContainer');
-        if (myBoats.length === 0) {
+
+        const viewModel = myBoats.map(boat => ({
+          id: boat.id,
+          name: boat.name || 'Unnamed Boat',
+          boat_type: boat.boat_type || 'Normal',
+          registration_status: boat.registration_status || 'Pending',
+          boat_status: boat.boat_status || 'Active',
+          passenger_capacity: boat.passenger_capacity ?? 0,
+          cargo_capacity: boat.cargo_capacity ?? 0,
+          max_load_kg: boat.max_load_kg ?? 0,
+          crew: allCrew
+            .filter(c => c.boat_id === boat.id && c.status === 'Active')
+            .map(c => ({ id: c.id, full_name: c.full_name || 'Unnamed Crew', role: c.role || 'Crew' }))
+        }));
+
+        const signature = JSON.stringify(viewModel);
+        if (signature === lastSignature) return;
+        lastSignature = signature;
+
+        if (viewModel.length === 0) {
           container.innerHTML = '<div class="card" style="text-align: center; color: var(--text-muted);">No boats currently assigned to you.</div>';
           return;
         }
 
-        container.innerHTML = myBoats.map(boat => {
-          const boatCrew = allCrew.filter(c => c.boat_id === boat.id && c.status === 'Active');
-          const regStatusClass = boat.registration_status === 'Verified' ? 'badge-verified' : 
+        container.innerHTML = viewModel.map(boat => {
+          const regStatusClass = boat.registration_status === 'Verified' ? 'badge-verified' :
                                  boat.registration_status === 'Rejected' ? 'badge-rejected' : 'badge-pending';
-          const regBadge = `<span class="badge ${regStatusClass}" style="margin-left: 0.5rem;">${ui.escapeHtml(boat.registration_status || 'Pending')}</span>`;
+          const regBadge = `<span class="badge ${regStatusClass}">${esc(boat.registration_status)}</span>`;
           const suspendedBadge = boat.boat_status === 'Suspended'
-            ? ' <span class="badge badge-suspended" style="margin-left: 0.5rem;">Suspended</span>'
+            ? '<span class="badge badge-suspended">Suspended</span>'
             : '';
+
+          const crewHtml = boat.crew.length > 0
+            ? `<ul style="padding-left: 1.25rem; margin: 0;">${boat.crew.map(c => `<li>${esc(c.full_name)} (${esc(c.role)})</li>`).join('')}</ul>`
+            : '<p class="text-muted text-sm" style="margin: 0;">No active crew assigned.</p>';
 
           return `
             <div class="card">
-              <h3 style="margin-bottom: 0.75rem; color: var(--primary);">
-                ${ui.escapeHtml(boat.name)}
+              <h3 style="margin-bottom: 0.75rem; color: var(--primary); display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem;">
+                <span style="overflow-wrap: anywhere;">${esc(boat.name)}</span>
                 ${regBadge}
                 ${suspendedBadge}
               </h3>
-              <p><strong>Type:</strong> <span class="badge badge-neutral">${ui.escapeHtml(boat.boat_type)}</span></p>
-              <p><strong>Capacity:</strong> ${boat.passenger_capacity} Passengers, ${boat.cargo_capacity ?? 0}kg Cargo (Max Load: ${boat.max_load_kg}kg)</p>
-              ${boat.registration_status !== 'Verified' ? `<p style="color: var(--text-muted); font-size: 0.9rem; margin-top: 0.5rem;">Registration is <strong>${ui.escapeHtml(boat.registration_status || 'Pending')}</strong> — this boat cannot operate trips until verified by an administrator.</p>` : ''}
-              ${boat.boat_status === 'Suspended' ? '<p style="color: var(--danger); font-size: 0.9rem; margin-top: 0.5rem;">This boat is suspended — it cannot clear trips for departure until an administrator or port manager reactivates it.</p>' : ''}
+              <p><strong>Type:</strong> <span class="badge badge-neutral">${esc(boat.boat_type)}</span></p>
+              <p><strong>Capacity:</strong> ${boat.passenger_capacity} Passengers, ${boat.cargo_capacity}kg Cargo (Max Load: ${boat.max_load_kg}kg)</p>
+              ${boat.registration_status !== 'Verified' ? `<p class="text-muted text-sm" style="margin-top: 0.5rem;">Registration is <strong>${esc(boat.registration_status)}</strong> &mdash; this boat cannot operate trips until verified by an administrator.</p>` : ''}
+              ${boat.boat_status === 'Suspended' ? '<p class="text-danger text-sm" style="margin-top: 0.5rem;">This boat is suspended &mdash; it cannot clear trips for departure until an administrator or port manager reactivates it.</p>' : ''}
               <h4 style="margin-top: 1rem; margin-bottom: 0.5rem; font-size: 1rem;">Current Active Crew</h4>
-              <ul style="padding-left: 1.25rem;">
-                ${boatCrew.length > 0 ? boatCrew.map(c => `<li>${ui.escapeHtml(c.full_name)} (${ui.escapeHtml(c.role)})</li>`).join('') : '<li style="color: var(--text-muted);">No active crew assigned</li>'}
-              </ul>
+              ${crewHtml}
             </div>
           `;
         }).join('');
       } catch (err) {
-        ui.showToast(err.message || 'Failed to load assigned boats.', 'error');
+        const now = Date.now();
+        if (isInitial || now - lastErrorToastAt > 30000) {
+          lastErrorToastAt = now;
+          ui.showToast(err?.message || 'Failed to load assigned boats.', 'error');
+        }
+        if (lastSignature === null) {
+          container.innerHTML = '<div class="card text-danger" style="text-align: center;">Failed to load assigned boats. Please refresh the page.</div>';
+        }
       }
     }
 
-    await loadData();
-    ui.setupSync(loadData);
+    await loadData(true);
+    ui.setupSync(() => loadData(false));
   </script>
 </body>
 </html>

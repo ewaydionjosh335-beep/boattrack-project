@@ -11,7 +11,7 @@
 </head>
 <body class="admin-layout operator-portal">
 
-  <aside id="sidebarContainer"></aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
@@ -20,16 +20,16 @@
 
     <div class="admin-content">
       <div class="page-header-actions" style="justify-content: flex-end; margin-bottom: 1rem;">
-        <button class="btn btn-primary" id="newAppBtn">Add Application</button>
+        <button type="button" class="btn btn-primary" id="newAppBtn">Add Application</button>
       </div>
 
       <div class="card" style="margin-bottom: 1.5rem;">
         <div style="display: flex; flex-direction: column; gap: 1rem;">
-          <input type="text" id="searchInput" class="form-control" placeholder="Search applicant...">
-          <select id="boatFilter" class="form-control"><option value="">All Boats</option></select>
+          <input type="text" id="searchInput" class="form-control" placeholder="Search applicant..." aria-label="Search applicant">
+          <select id="boatFilter" class="form-control" aria-label="Filter by boat"><option value="">All Boats</option></select>
         </div>
       </div>
-      
+
       <div class="table-container table-scroll table-cards">
         <table>
           <thead>
@@ -51,35 +51,35 @@
 
   <div id="newAppModal" class="modal-backdrop">
     <div class="modal">
-        <div class="modal-header">
-          <h3>New Application</h3>
-          <button type="button" class="modal-close" id="closeNewAppModalBtn" aria-label="Close">&times;</button>
+      <div class="modal-header">
+        <h3>New Application</h3>
+        <button type="button" class="modal-close" id="closeNewAppModalBtn" aria-label="Close">&times;</button>
+      </div>
+      <form id="newAppForm">
+        <div class="modal-body">
+          <div class="form-group">
+            <label class="form-label" for="appBoat">Boat</label>
+            <select id="appBoat" class="form-control" required></select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="appName">Name</label>
+            <input type="text" id="appName" class="form-control" autocomplete="name" required placeholder="Full Name">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="appMobile">Mobile (e.g., 09XXXXXXXXX)</label>
+            <input type="tel" id="appMobile" class="form-control" autocomplete="tel" required placeholder="09123456789">
+          </div>
         </div>
-        <form id="newAppForm">
-          <div class="modal-body">
-              <div class="form-group">
-                <label class="form-label" for="appBoat">Boat</label>
-                <select id="appBoat" class="form-control" required></select>
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="appName">Name</label>
-                <input type="text" id="appName" class="form-control" required placeholder="Full Name">
-              </div>
-              <div class="form-group">
-                <label class="form-label" for="appMobile">Mobile (e.g., 09XXXXXXXXX)</label>
-                <input type="text" id="appMobile" class="form-control" required placeholder="09123456789">
-              </div>
-          </div>
-          <div class="modal-footer">
-              <button type="button" class="btn btn-outline" id="cancelNewAppBtn">Cancel</button>
-              <button type="submit" class="btn btn-primary">Create</button>
-          </div>
-        </form>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="cancelNewAppBtn">Cancel</button>
+          <button type="submit" class="btn btn-primary" id="submitNewAppBtn">Create</button>
+        </div>
+      </form>
     </div>
   </div>
 
   <script type="module">
-    import { api } from '/js/api.js';
+    import { api, ensureCSRFToken } from '/js/api.js';
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
     import { OperatorSidebar } from '/operator/_sidebar.js';
@@ -89,65 +89,114 @@
 
     await OperatorSidebar.mount({ activePage: 'crew-applications' });
 
+    const esc = ui.escapeHtml;
+    const csrfToken = ensureCSRFToken();
+    const tbody = document.getElementById('appTableBody');
+    const boatFilter = document.getElementById('boatFilter');
+    const appBoatSelect = document.getElementById('appBoat');
+
     let apps = [];
     let myBoats = [];
+    let lastSignature = null;
+    let lastErrorToastAt = 0;
 
-    async function loadData() {
+    const STAGE_BADGE = {
+      Requested: 'badge-pending',
+      'Form Pending': 'badge-pending',
+      'Operator Review': 'badge-pending',
+      'Pending Admin Verification': 'badge-info',
+      Accepted: 'badge-verified',
+      Rejected: 'badge-rejected',
+    };
+
+    async function loadData(forceRender = false) {
       try {
-        const allBoats = await api.boats.list();
+        const [allBoats, allApps] = await Promise.all([
+          api.boats.list(),
+          api.crewApplications.list(),
+        ]);
         myBoats = allBoats.filter(b => b.operator_id === session.user_id && b.registration_status === 'Verified');
-        const myBoatIds = myBoats.map(b => b.id);
-        
-        const allApps = await api.crewApplications.list();
-        apps = allApps.filter(a => myBoatIds.includes(a.boat_id));
-        
-        const boatFilter = document.getElementById('boatFilter');
-        boatFilter.innerHTML = '<option value="">All Boats</option>' + myBoats.map(b => `<option value="${b.id}">${ui.escapeHtml(b.name)}</option>`).join('');
-        
-        const appBoat = document.getElementById('appBoat');
-        appBoat.innerHTML = '<option value="">-- Select Boat --</option>' + myBoats.map(b => {
+        const myBoatIds = new Set(myBoats.map(b => b.id));
+        apps = allApps.filter(a => myBoatIds.has(a.boat_id));
+
+        // OP-04: Preserve selected boat filter across 5s sync refreshes
+        const prevFilterVal = boatFilter.value;
+        const filterHtml = '<option value="">All Boats</option>' + myBoats.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+        if (boatFilter.innerHTML !== filterHtml) {
+          boatFilter.innerHTML = filterHtml;
+          boatFilter.value = myBoats.some(b => b.id === prevFilterVal) ? prevFilterVal : '';
+        }
+
+        const prevModalBoatVal = appBoatSelect.value;
+        const modalBoatHtml = '<option value="">-- Select Boat --</option>' + myBoats.map(b => {
           const isSuspended = b.boat_status === 'Suspended';
-          return `<option value="${b.id}" ${isSuspended ? 'disabled' : ''}>${ui.escapeHtml(b.name)}${isSuspended ? ' (Suspended - Cannot Accept Crew)' : ''}</option>`;
+          return `<option value="${esc(b.id)}" ${isSuspended ? 'disabled' : ''}>${esc(b.name)}${isSuspended ? ' (Suspended - Cannot Accept Crew)' : ''}</option>`;
         }).join('');
+        if (appBoatSelect.innerHTML !== modalBoatHtml) {
+          appBoatSelect.innerHTML = modalBoatHtml;
+          if (prevModalBoatVal) appBoatSelect.value = prevModalBoatVal;
+        }
+
+        const sig = JSON.stringify({
+          boats: myBoats.map(b => [b.id, b.name, b.boat_status]),
+          apps: apps.map(a => [a.id, a.full_name, a.contact, a.boat_id, a.stage]),
+        });
+        if (!forceRender && sig === lastSignature) return;
+        lastSignature = sig;
 
         render();
       } catch (err) {
-        ui.showToast(err.message || 'Failed to load applications.', 'error');
+        if (lastSignature === null) {
+          tbody.innerHTML = '<tr><td colspan="5" class="table-message text-danger">Failed to load applications. Please refresh.</td></tr>';
+        }
+        if (Date.now() - lastErrorToastAt > 15000) {
+          lastErrorToastAt = Date.now();
+          ui.showToast(err?.message || 'Failed to load applications.', 'error');
+        }
       }
     }
-    
+
     function render() {
-      const tbody = document.getElementById('appTableBody');
       const searchTerm = document.getElementById('searchInput').value.toLowerCase().trim();
-      const boatId = document.getElementById('boatFilter').value;
-      
-      let filteredApps = apps.filter(a => 
-        (a.full_name.toLowerCase().includes(searchTerm) || (a.contact && a.contact.includes(searchTerm))) &&
-        (boatId === "" || a.boat_id === boatId)
-      );
+      const boatId = boatFilter.value;
+
+      const filteredApps = apps.filter(a => {
+        if (boatId && a.boat_id !== boatId) return false;
+        if (!searchTerm) return true;
+        return (a.full_name || '').toLowerCase().includes(searchTerm) ||
+          (a.contact && String(a.contact).toLowerCase().includes(searchTerm));
+      });
 
       if (filteredApps.length === 0) {
         tbody.innerHTML = '<tr><td colspan="5" class="table-message">No crew applications found.</td></tr>';
         return;
       }
 
-      const stages = ['Requested', 'Form Pending', 'Operator Review', 'Pending Admin Verification', 'Accepted'];
+      const stages = ['Requested', 'Form Pending', 'Operator Review', 'Pending Admin Verification'];
 
       tbody.innerHTML = filteredApps.map(a => {
-        const boat = myBoats.find(b => b.id === a.boat_id) || { name: 'N/A' };
-        const canAdvance = a.stage !== 'Accepted' && a.stage !== 'Rejected' && a.stage !== 'Pending Admin Verification';
-        // Rows with nothing to do render an empty actions cell (hidden on mobile).
-        const action = a.stage === 'Operator Review'
-          ? `<button class="btn btn-sm btn-primary" data-advance-id="${a.id}" data-decision="Pending Admin Verification">Submit to Admin</button>`
-          : canAdvance
-            ? `<button class="btn btn-sm btn-primary" data-advance-id="${a.id}" data-decision="${stages[stages.indexOf(a.stage) + 1]}">Advance Stage</button>`
-            : '';
+        const boat = myBoats.find(b => b.id === a.boat_id) || { name: 'N/A', boat_status: 'Active' };
+        const boatSuspended = boat.boat_status === 'Suspended';
+        const stageIdx = stages.indexOf(a.stage);
+        const canAdvance = stageIdx >= 0 && stageIdx < stages.length - 1 && !boatSuspended;
+        const nextStage = canAdvance ? stages[stageIdx + 1] : '';
+
+        let action = '';
+        if (boatSuspended && stageIdx >= 0 && stageIdx < stages.length - 1) {
+          action = '<span class="text-xs text-danger">Boat suspended</span>';
+        } else if (a.stage === 'Operator Review' && !boatSuspended) {
+          action = `<button type="button" class="btn btn-sm btn-primary" data-advance-id="${esc(a.id)}" data-decision="Pending Admin Verification">Submit to Admin</button>`;
+        } else if (canAdvance) {
+          action = `<button type="button" class="btn btn-sm btn-primary" data-advance-id="${esc(a.id)}" data-decision="${esc(nextStage)}">Advance Stage</button>`;
+        }
+
+        const badgeClass = STAGE_BADGE[a.stage] || 'badge-neutral';
         return `
           <tr>
-            <td data-label="Applicant Name"><strong>${ui.escapeHtml(a.full_name)}</strong></td>
-            <td data-label="Contact">${ui.escapeHtml(a.contact || 'N/A')}</td>
-            <td data-label="Boat">${ui.escapeHtml(boat.name)}</td>
-            <td data-label="Stage"><span class="badge badge-pending">${ui.escapeHtml(a.stage)}</span></td>
+            <td data-label="Applicant Name"><strong>${esc(a.full_name || 'Unnamed')}</strong></td>
+            <td data-label="Contact">${esc(a.contact || 'N/A')}</td>
+            <td data-label="Boat">${esc(boat.name)}</td>
+            <td data-label="Stage"><span class="badge ${badgeClass}">${esc(a.stage)}</span></td>
             <td class="cell-action">${action ? `<div class="table-actions">${action}</div>` : ''}</td>
           </tr>
         `;
@@ -173,13 +222,16 @@
 
     newAppForm.onsubmit = async (e) => {
       e.preventDefault();
-      const boatId = document.getElementById('appBoat').value;
+      const submitBtn = document.getElementById('submitNewAppBtn');
+      if (submitBtn.disabled) return;
+
+      const boatId = appBoatSelect.value;
       const fullName = document.getElementById('appName').value.trim();
       const contact = document.getElementById('appMobile').value.trim();
 
       if (!boatId) {
         ui.showToast('Please select an active boat.', 'error');
-        document.getElementById('appBoat').focus();
+        appBoatSelect.focus();
         return;
       }
       if (!fullName) {
@@ -187,55 +239,65 @@
         document.getElementById('appName').focus();
         return;
       }
-      if (!ui.isValidContact(contact)) {
+      // OP-05: Reject blank/whitespace-only mobile numbers
+      if (!contact || !ui.isValidContact(contact)) {
         ui.showToast('Enter a valid mobile/contact number (7-20 digits).', 'error');
         document.getElementById('appMobile').focus();
         return;
       }
 
+      submitBtn.disabled = true;
+      submitBtn.classList.add('is-loading');
       try {
         await api.crewApplications.create({
           boat_id: boatId,
           full_name: fullName,
-          contact: contact,
+          contact,
           stage: 'Requested'
-        });
+        }, csrfToken);
         closeNewApp();
         ui.showToast('Crew application created successfully.', 'success');
-        await loadData();
+        lastSignature = null;
+        await loadData(true);
       } catch (err) {
-        ui.showToast(err.message || 'Could not create application.', 'error');
+        ui.showToast(err?.message || 'Could not create application.', 'error');
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('is-loading');
       }
     };
 
-    // Delegated handler for stage advancement / submit-to-admin — confirmed first.
-    document.getElementById('appTableBody').addEventListener('click', async (e) => {
+    // Delegated handler for stage advancement / submit-to-admin with in-flight lock
+    tbody.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-advance-id]');
-      if (!btn) return;
+      if (!btn || btn.disabled) return;
       const app = apps.find(a => a.id === btn.getAttribute('data-advance-id'));
       if (!app) return;
       const decision = btn.getAttribute('data-decision');
-      const confirmed = await ui.confirm(
-        `Advance "${app.full_name}" to "${decision}"?`
-      );
+      const confirmed = await ui.confirm(`Advance "${app.full_name}" to "${decision}"?`);
       if (!confirmed) return;
+
+      btn.disabled = true;
+      btn.classList.add('is-loading');
       try {
-        await api.crewApplications.decide(app.id, decision);
+        await api.crewApplications.decide(app.id, decision, csrfToken);
         ui.showToast(`Application advanced to ${decision}.`, 'success');
-        await loadData();
+        lastSignature = null;
+        await loadData(true);
       } catch (err) {
-        ui.showToast(err.message || 'Could not advance application.', 'error');
+        btn.disabled = false;
+        btn.classList.remove('is-loading');
+        ui.showToast(err?.message || 'Could not advance application.', 'error');
       }
     });
 
     document.getElementById('searchInput').oninput = render;
-    document.getElementById('boatFilter').onchange = render;
+    boatFilter.onchange = render;
 
-    await loadData();
-    // Don't refresh while the new-application modal is open.
+    await loadData(true);
     ui.setupSync(() => {
       if (newAppModal.style.display === 'flex') return;
-      loadData();
+      loadData(false);
     });
   </script>
 </body>

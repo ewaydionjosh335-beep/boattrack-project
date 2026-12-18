@@ -11,7 +11,7 @@
 </head>
 <body class="admin-layout operator-portal crew-compact">
 
-  <aside id="sidebarContainer"></aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
@@ -24,8 +24,8 @@
           <div>
             <input type="date" id="datePicker" class="form-control" aria-label="Attendance date">
           </div>
-          <input type="text" id="searchInput" class="form-control" placeholder="Search crew...">
-          <select id="boatFilter" class="form-control"><option value="">All Boats</option></select>
+          <input type="text" id="searchInput" class="form-control" placeholder="Search crew by name or contact..." aria-label="Search crew">
+          <select id="boatFilter" class="form-control" aria-label="Filter by boat"><option value="">All Boats</option></select>
         </div>
       </div>
       <div class="table-container table-scroll table-cards">
@@ -59,6 +59,7 @@
 
     await OperatorSidebar.mount({ activePage: 'crew-attendance' });
 
+    const esc = ui.escapeHtml;
     const csrfToken = ensureCSRFToken();
     const datePicker = document.getElementById('datePicker');
     const searchInput = document.getElementById('searchInput');
@@ -68,41 +69,121 @@
     let myBoats = [];
     let myCrew = [];
     let allAttendance = [];
+    let allUsers = [];
+    let lastSignature = null;
+    let lastErrorToastAt = 0;
 
     datePicker.value = ui.localDateStr();
-    
-    async function loadData() {
+    datePicker.max = ui.localDateStr();
+
+    // OP-01: Extract HH:mm defensively whether stored as "HH:mm", "HH:mm:ss", or ISO timestamp.
+    function toTimeValue(raw) {
+      if (!raw) return '';
+      const str = String(raw).trim();
+      const hhmm = /^(\d{2}:\d{2})(:\d{2})?$/.exec(str);
+      if (hhmm) return hhmm[1];
+      const ms = ui.parsePhtMs(str);
+      if (!Number.isFinite(ms)) return '';
+      const pht = new Date(ms + 8 * 60 * 60 * 1000);
+      return `${String(pht.getUTCHours()).padStart(2, '0')}:${String(pht.getUTCMinutes()).padStart(2, '0')}`;
+    }
+
+    // OP-03: Consistent status vocabulary across stamps and manual edits
+    function deriveStatus(timeIn, timeOut) {
+      if (timeIn && timeOut) return 'Completed';
+      if (timeIn) return 'Timed in';
+      return 'Not yet in';
+    }
+
+    function statusBadgeClass(status) {
+      if (status === 'Completed') return 'badge-active';
+      if (status === 'Timed in') return 'badge-info';
+      return 'badge-neutral';
+    }
+
+    function currentPhtTimeHHMM() {
+      return new Date().toLocaleTimeString('en-GB', {
+        timeZone: 'Asia/Manila',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      });
+    }
+
+    function setRowBusy(tr, busy) {
+      if (!tr) return;
+      tr.querySelectorAll('input, button').forEach(el => {
+        el.disabled = busy;
+      });
+    }
+
+    async function loadData(forceRender = false) {
       try {
-        const allBoats = await api.boats.list();
+        const [allBoats, allCrew, attendance, users] = await Promise.all([
+          api.boats.list(),
+          api.crewMembers.list(),
+          api.crewAttendance.list(),
+          api.users.list(),
+        ]);
+
         myBoats = allBoats.filter(b => b.operator_id === session.user_id);
-        const myBoatIds = myBoats.map(b => b.id);
+        const myBoatIds = new Set(myBoats.map(b => b.id));
+        myCrew = allCrew.filter(c => myBoatIds.has(c.boat_id) && c.status === 'Active');
+        allAttendance = attendance;
+        allUsers = users;
 
-        const allCrew = await api.crewMembers.list();
-        myCrew = allCrew.filter(c => myBoatIds.includes(c.boat_id) && c.status === 'Active');
-
-        allAttendance = await api.crewAttendance.list();
-
-        // Auto-sync re-runs this; keep the boat choice instead of resetting it.
         const selectedBoat = boatFilter.value;
-        boatFilter.innerHTML = '<option value="">All Boats</option>' + myBoats.map(b => `<option value="${b.id}">${ui.escapeHtml(b.name)}</option>`).join('');
-        boatFilter.value = selectedBoat;
+        const boatOptsHtml = '<option value="">All Boats</option>' + myBoats.map(b => `<option value="${esc(b.id)}">${esc(b.name)}</option>`).join('');
+        if (boatFilter.innerHTML !== boatOptsHtml) {
+          boatFilter.innerHTML = boatOptsHtml;
+          boatFilter.value = myBoats.some(b => b.id === selectedBoat) ? selectedBoat : '';
+        }
+
+        const date = datePicker.value;
+        const sig = JSON.stringify({
+          date,
+          boats: myBoats.map(b => [b.id, b.name]),
+          crew: myCrew.map(c => [c.id, c.full_name, c.boat_id, c.contact || '']),
+          att: allAttendance.filter(a => a.date === date).map(a => [a.id, a.crew_member_id, a.time_in, a.time_out, a.status]),
+        });
+        if (!forceRender && sig === lastSignature) return;
+        lastSignature = sig;
 
         render();
       } catch (err) {
-        ui.showToast(err.message || 'Failed to load attendance.', 'error');
-        tbody.innerHTML = '<tr><td colspan="6" class="table-message">Failed to load attendance.</td></tr>';
+        if (lastSignature === null) {
+          tbody.innerHTML = '<tr><td colspan="6" class="table-message text-danger">Failed to load attendance.</td></tr>';
+        }
+        if (Date.now() - lastErrorToastAt > 15000) {
+          lastErrorToastAt = Date.now();
+          ui.showToast(err?.message || 'Failed to load attendance.', 'error');
+        }
       }
     }
 
     function render() {
       const date = datePicker.value;
+      const today = ui.localDateStr();
       const term = searchInput.value.toLowerCase().trim();
       const boatId = boatFilter.value;
 
-      const filteredCrew = myCrew.filter(c =>
-        (c.full_name.toLowerCase().includes(term) || (c.contact && c.contact.includes(term))) &&
-        (boatId === '' || c.boat_id === boatId)
-      );
+      if (!date) {
+        tbody.innerHTML = '<tr><td colspan="6" class="table-message">Select a valid attendance date above.</td></tr>';
+        return;
+      }
+      if (date > today) {
+        tbody.innerHTML = '<tr><td colspan="6" class="table-message text-danger">Future attendance dates cannot be recorded. Select today or an earlier date.</td></tr>';
+        return;
+      }
+
+      const filteredCrew = myCrew.filter(c => {
+        if (boatId && c.boat_id !== boatId) return false;
+        if (!term) return true;
+        const nameMatch = (c.full_name || '').toLowerCase().includes(term);
+        const linkedUser = allUsers.find(u => u.id === c.user_id);
+        const contactStr = `${c.contact || ''} ${linkedUser?.contact || ''}`.toLowerCase();
+        return nameMatch || contactStr.includes(term);
+      });
 
       if (filteredCrew.length === 0) {
         const message = myCrew.length === 0 ? 'No active crew members found.' : 'No crew matching your filters.';
@@ -113,31 +194,34 @@
       tbody.innerHTML = filteredCrew.map(c => {
         const att = allAttendance.find(a => a.crew_member_id === c.id && a.date === date) || null;
         const attId = att ? att.id : '';
-        const timeIn = att && att.time_in ? att.time_in : '';
-        const timeOut = att && att.time_out ? att.time_out : '';
-        const status = att && att.status ? att.status : 'Not yet in';
+        const timeIn = toTimeValue(att?.time_in);
+        const timeOut = toTimeValue(att?.time_out);
+        const status = deriveStatus(timeIn, timeOut);
+        const badgeCls = statusBadgeClass(status);
         const boatName = myBoats.find(b => b.id === c.boat_id)?.name || 'N/A';
 
         return `
-          <tr>
-            <td data-label="Name"><strong>${ui.escapeHtml(c.full_name)}</strong></td>
-            <td data-label="Boat">${ui.escapeHtml(boatName)}</td>
+          <tr data-crew-row="${esc(c.id)}">
+            <td data-label="Name"><strong>${esc(c.full_name)}</strong></td>
+            <td data-label="Boat">${esc(boatName)}</td>
             <td data-label="Time In" class="cell-field">
-              <input type="time" value="${ui.escapeHtml(timeIn)}" class="form-control" style="max-width: 100%; width: 100%;"
-                data-field="time_in" data-crew-id="${c.id}" data-att-id="${attId}" data-date="${date}"
-                aria-label="Time in for ${ui.escapeHtml(c.full_name)}">
+              <input type="time" value="${esc(timeIn)}" class="form-control" style="max-width: 100%; width: 100%;"
+                data-field="time_in" data-crew-id="${esc(c.id)}" data-att-id="${esc(attId)}" data-date="${esc(date)}"
+                aria-label="Time in for ${esc(c.full_name)}">
             </td>
             <td data-label="Time Out" class="cell-field">
-              <input type="time" value="${ui.escapeHtml(timeOut)}" class="form-control" style="max-width: 100%; width: 100%;"
-                data-field="time_out" data-crew-id="${c.id}" data-att-id="${attId}" data-date="${date}"
-                aria-label="Time out for ${ui.escapeHtml(c.full_name)}">
+              <input type="time" value="${esc(timeOut)}" class="form-control" style="max-width: 100%; width: 100%;"
+                data-field="time_out" data-crew-id="${esc(c.id)}" data-att-id="${esc(attId)}" data-date="${esc(date)}"
+                aria-label="Time out for ${esc(c.full_name)}">
             </td>
-            <td data-label="Status"><span class="badge ${att && att.status ? 'badge-active' : ''}">${ui.escapeHtml(status)}</span></td>
+            <td data-label="Status"><span class="badge ${badgeCls}">${esc(status)}</span></td>
             <td class="cell-action">
               <div class="table-actions">
-                ${!timeIn ? `<button type="button" class="btn btn-sm btn-primary" data-action="stamp" data-field="time_in" data-crew-id="${c.id}" data-att-id="${attId}" data-date="${date}">Time In</button>` : 
-                  !timeOut ? `<button type="button" class="btn btn-sm btn-accent" data-action="stamp" data-field="time_out" data-crew-id="${c.id}" data-att-id="${attId}" data-date="${date}">Time Out</button>` : 
-                  '<span style="font-size:0.85rem; color:var(--text-muted);">Completed</span>'}
+                ${!timeIn
+                  ? `<button type="button" class="btn btn-sm btn-primary" data-action="stamp" data-field="time_in" data-crew-id="${esc(c.id)}" data-att-id="${esc(attId)}" data-date="${esc(date)}">Time In</button>`
+                  : !timeOut
+                    ? `<button type="button" class="btn btn-sm btn-accent" data-action="stamp" data-field="time_out" data-crew-id="${esc(c.id)}" data-att-id="${esc(attId)}" data-date="${esc(date)}">Time Out</button>`
+                    : '<span class="text-sm text-muted">Completed</span>'}
               </div>
             </td>
           </tr>
@@ -145,67 +229,111 @@
       }).join('');
     }
 
+    async function saveRowAttendance({ tr, crewId, attId, date, nextTimeIn, nextTimeOut, successMessage }) {
+      const today = ui.localDateStr();
+      if (!date || date > today) {
+        ui.showToast('Attendance can only be recorded for today or earlier dates.', 'error');
+        render();
+        return;
+      }
+      if (nextTimeOut && !nextTimeIn) {
+        ui.showToast('Record Time In before setting Time Out.', 'error');
+        render();
+        return;
+      }
+      if (nextTimeIn && nextTimeOut && nextTimeOut < nextTimeIn) {
+        ui.showToast('Time Out cannot be earlier than Time In.', 'error');
+        render();
+        return;
+      }
+
+      const nextStatus = deriveStatus(nextTimeIn, nextTimeOut);
+      setRowBusy(tr, true);
+      try {
+        // Re-check existing record to prevent duplicate creation under rapid clicks (OP-02)
+        const latestList = await api.crewAttendance.list();
+        const existing = latestList.find(a => a.id === attId)
+          || latestList.find(a => a.crew_member_id === crewId && a.date === date);
+
+        if (existing) {
+          await api.crewAttendance.update(existing.id, {
+            time_in: nextTimeIn || null,
+            time_out: nextTimeOut || null,
+            status: nextStatus
+          }, csrfToken);
+        } else {
+          await api.crewAttendance.create({
+            crew_member_id: crewId,
+            date,
+            time_in: nextTimeIn || null,
+            time_out: nextTimeOut || null,
+            status: nextStatus
+          }, csrfToken);
+        }
+        ui.showToast(successMessage, 'success');
+        lastSignature = null;
+        await loadData(true);
+      } catch (err) {
+        ui.showToast(err?.message || 'Failed to update attendance.', 'error');
+        lastSignature = null;
+        await loadData(true);
+      }
+    }
+
     // Delegated manual time entry handler
     tbody.addEventListener('change', async (e) => {
       const input = e.target.closest('input[type="time"]');
-      if (!input) return;
+      if (!input || input.disabled) return;
 
+      const tr = input.closest('tr');
       const attId = input.getAttribute('data-att-id');
       const crewId = input.getAttribute('data-crew-id');
       const date = input.getAttribute('data-date');
-      const field = input.getAttribute('data-field');
-      const value = input.value || null;
+      const timeInInput = tr?.querySelector('input[data-field="time_in"]');
+      const timeOutInput = tr?.querySelector('input[data-field="time_out"]');
+      const nextTimeIn = timeInInput?.value || '';
+      const nextTimeOut = timeOutInput?.value || '';
 
-      try {
-        if (attId) {
-          await api.crewAttendance.update(attId, { [field]: value }, csrfToken);
-        } else {
-          await api.crewAttendance.create({ crew_member_id: crewId, date, [field]: value }, csrfToken);
-        }
-        ui.showToast('Attendance updated.', 'success');
-        await loadData();
-      } catch (err) {
-        ui.showToast(err.message || 'Failed to update attendance.', 'error');
-        await loadData();
-      }
+      await saveRowAttendance({
+        tr, crewId, attId, date, nextTimeIn, nextTimeOut,
+        successMessage: 'Attendance updated.'
+      });
     });
 
-    // Delegated stamp button handler
+    // Delegated stamp button handler (PHT clock)
     tbody.addEventListener('click', async (e) => {
       const btn = e.target.closest('[data-action="stamp"]');
-      if (!btn) return;
+      if (!btn || btn.disabled) return;
 
+      const tr = btn.closest('tr');
       const field = btn.getAttribute('data-field');
       const crewId = btn.getAttribute('data-crew-id');
       const attId = btn.getAttribute('data-att-id');
       const date = btn.getAttribute('data-date');
-      const time = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-      const status = field === 'time_in' ? 'Timed in' : 'Completed';
+      const currentAtt = allAttendance.find(a => a.id === attId)
+        || allAttendance.find(a => a.crew_member_id === crewId && a.date === date);
+      const time = currentPhtTimeHHMM();
 
-      try {
-        if (attId) {
-          // Time Out updates the existing attendance row instead of duplicating it
-          await api.crewAttendance.update(attId, { [field]: time, status }, csrfToken);
-        } else {
-          // Time In creates the day's record
-          await api.crewAttendance.create({ crew_member_id: crewId, date, [field]: time, status }, csrfToken);
-        }
-        ui.showToast(`Crew member ${field === 'time_in' ? 'timed in' : 'timed out'}.`, 'success');
-        await loadData();
-      } catch (err) {
-        ui.showToast(err.message || `Failed to stamp ${field.replace('_', ' ')}.`, 'error');
-      }
+      const nextTimeIn = field === 'time_in' ? time : toTimeValue(currentAtt?.time_in);
+      const nextTimeOut = field === 'time_out' ? time : toTimeValue(currentAtt?.time_out);
+
+      await saveRowAttendance({
+        tr, crewId, attId, date, nextTimeIn, nextTimeOut,
+        successMessage: `Crew member ${field === 'time_in' ? 'timed in' : 'timed out'}.`
+      });
     });
 
     searchInput.oninput = render;
     boatFilter.onchange = render;
-    datePicker.onchange = loadData;
-    await loadData();
+    datePicker.onchange = () => {
+      lastSignature = null;
+      loadData(true);
+    };
 
-    // Auto-sync unless an input is currently focused by the user
+    await loadData(true);
     ui.setupSync(() => {
       if (tbody.contains(document.activeElement)) return;
-      loadData();
+      loadData(false);
     });
   </script>
 </body>

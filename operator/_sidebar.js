@@ -1,6 +1,7 @@
 // OperatorSidebar component - shared sidebar for all Boat Operator pages.
 // Mirrors the Owner/Manager/Receptionist sidebar: same icon sprite, drawer and logout.
 import { api } from '/js/api.js';
+import { ui } from '/js/ui.js';
 
 const icon = (name, cls = '') =>
   `<svg${cls ? ` class="${cls}"` : ''} aria-hidden="true"><use href="/assets/icons.svg#i-${name}"></use></svg>`;
@@ -20,8 +21,8 @@ const SIDEBAR_HTML = `
     <a href="/operator/crew-list.html" data-page="crew-list">${icon('manifests')} Crew List</a>
     <a href="/operator/crew-attendance.html" data-page="crew-attendance">${icon('boat-check')} Attendance</a>
     <a href="/operator/trips.html" data-page="trips">${icon('routes')} Trips</a>
-    <a href="/operator/notifications.html" data-page="notifications">${icon('sos')} Notifications</a>
-    <a href="/operator/profile.html" data-page="profile">${icon('users')} Profile</a>
+    <a href="/operator/notifications.html" data-page="notifications">${icon('bell')} Notifications</a>
+    <a href="/operator/profile.html" data-page="profile">${icon('user')} Profile</a>
     <button type="button" class="sidebar-logout" id="logoutBtn">${icon('logout')} Logout</button>
   </nav>
 </aside>`;
@@ -29,10 +30,7 @@ const SIDEBAR_HTML = `
 export const OperatorSidebar = {
   async mount({ activePage } = {}) {
     const container = document.getElementById('sidebarContainer');
-    if (!container) {
-      console.warn('[OperatorSidebar] sidebarContainer not found in DOM');
-      return;
-    }
+    if (!container) return;
     if (!container.querySelector('.admin-sidebar')) {
       container.innerHTML = SIDEBAR_HTML;
     }
@@ -56,8 +54,15 @@ export const OperatorSidebar = {
     const logoutBtn = document.getElementById('logoutBtn');
     if (logoutBtn) {
       logoutBtn.onclick = async () => {
-        await api.auth.logout();
-        window.location.href = '/login.html';
+        if (logoutBtn.disabled) return;
+        logoutBtn.disabled = true;
+        try {
+          await api.auth.logout();
+          window.location.href = '/login.html';
+        } catch (err) {
+          logoutBtn.disabled = false;
+          ui.showToast(err?.message || 'Logout failed. Please try again.', 'error');
+        }
       };
     }
   },

@@ -11,7 +11,7 @@
 </head>
 <body class="admin-layout operator-portal">
 
-  <aside id="sidebarContainer"></aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
@@ -20,6 +20,7 @@
 
     <div class="admin-content">
       <div class="card" style="margin-bottom: 1.5rem;">
+        <label class="form-label" for="filterDate">Trips Date</label>
         <input type="date" id="filterDate" class="form-control" aria-label="Trips date">
       </div>
       <div class="table-container table-scroll table-cards">
@@ -51,74 +52,116 @@
     if (!session) throw new Error('Unauthorized');
 
     await OperatorSidebar.mount({ activePage: 'trips' });
+    const esc = ui.escapeHtml;
     const tbody = document.getElementById('tripsTableBody');
     const dateFilter = document.getElementById('filterDate');
     dateFilter.value = ui.localDateStr();
 
-    async function loadData() {
+    let lastSignature = null;
+    let lastErrorToastAt = 0;
+
+    async function loadData(isManual = false) {
       try {
-        const allBoats = await api.boats.list();
+        const [allBoats, allTrips, allRoutes, allTerminals, allCrew] = await Promise.all([
+          api.boats.list(),
+          api.trips.list(),
+          api.routes.list(),
+          api.terminals.list(),
+          api.crewMembers.list()
+        ]);
+
         const myBoats = allBoats.filter(b => b.operator_id === session.user_id);
-        const myBoatIds = myBoats.map(b => b.id);
-        
-        const allTrips = await api.trips.list();
-        const myTrips = allTrips.filter(t => myBoatIds.includes(t.boat_id));
-        
-        const allRoutes = await api.routes.list();
-        const allTerminals = await api.terminals.list();
-        const allCrew = await api.crewMembers.list();
-        
+        const myBoatIds = new Set(myBoats.map(b => b.id));
+        const boatMap = new Map(myBoats.map(b => [b.id, b]));
+        const routeMap = new Map(allRoutes.map(r => [r.id, r]));
+        const terminalMap = new Map(allTerminals.map(term => [term.id, term]));
+
+        const myTrips = allTrips.filter(t => myBoatIds.has(t.boat_id));
+
+        const date = dateFilter.value;
+        const dayTrips = (date
+          ? myTrips.filter(t => t.departure_time && ui.localDateStr(t.departure_time) === date)
+          : myTrips
+        ).slice().sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
+
+        const rowsData = dayTrips.map(t => {
+          const route = routeMap.get(t.route_id);
+          const origin = terminalMap.get(route?.origin_terminal_id)?.name || 'Origin';
+          const dest = terminalMap.get(route?.destination_terminal_id)?.name || 'Destination';
+          const crewNames = allCrew
+            .filter(c => c.boat_id === t.boat_id && c.status === 'Active')
+            .map(c => c.full_name || 'Unnamed Crew');
+          const boatName = boatMap.get(t.boat_id)?.name || 'Boat';
+          const rawStatus = t.trip_status || 'Scheduled';
+          const depText = t.departure_time
+            ? ui.formatDisplayDateTime(t.departure_time, { dateStyle: 'short', timeStyle: 'short' })
+            : 'N/A';
+
+          return {
+            id: t.id,
+            boatName,
+            origin,
+            dest,
+            depText,
+            rawStatus,
+            heldReason: t.trip_status === 'Held' && t.held_reason ? t.held_reason : '',
+            crewNames
+          };
+        });
+
+        const signature = JSON.stringify({
+          total: myTrips.length,
+          date,
+          rows: rowsData
+        });
+        if (!isManual && signature === lastSignature) return;
+        lastSignature = signature;
+
         if (myTrips.length === 0) {
           tbody.innerHTML = '<tr><td colspan="5" class="table-message">No trips found for your assigned boats.</td></tr>';
           return;
         }
 
-        const date = dateFilter.value;
-        const dayTrips = date
-          ? myTrips.filter(t => t.departure_time && ui.localDateStr(t.departure_time) === date)
-          : myTrips;
-        if (dayTrips.length === 0) {
+        if (rowsData.length === 0) {
           const label = ui.formatDisplayDate(date, { year: 'numeric', month: 'short', day: 'numeric' });
-          tbody.innerHTML = `<tr><td colspan="5" class="table-message">No trips scheduled on ${ui.escapeHtml(label)}.</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="5" class="table-message">No trips scheduled on ${esc(label)}.</td></tr>`;
           return;
         }
 
-        tbody.innerHTML = dayTrips.map(t => {
-          const route = allRoutes.find(r => r.id === t.route_id);
-          const origin = allTerminals.find(term => term.id === route?.origin_terminal_id)?.name || 'Origin';
-          const dest = allTerminals.find(term => term.id === route?.destination_terminal_id)?.name || 'Destination';
-          const crew = allCrew.filter(c => c.boat_id === t.boat_id && c.status === 'Active');
-          const boat = myBoats.find(b => b.id === t.boat_id) || { name: 'Boat' };
-          
-          const rawStatus = t.trip_status || 'Scheduled';
-          const statusClass = 'badge-' + rawStatus.toLowerCase().replace(/\s+/g, '-');
-          const depDate = t.departure_time ? new Date(t.departure_time) : null;
-          const depText = depDate && !isNaN(depDate) ? depDate.toLocaleString() : 'N/A';
+        tbody.innerHTML = rowsData.map(row => {
+          const statusSlug = row.rawStatus.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+          const statusClass = 'badge-' + (statusSlug || 'scheduled');
 
           return `
             <tr>
-              <td data-label="Boat"><strong>${ui.escapeHtml(boat.name)}</strong></td>
-              <td data-label="Route">${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)}</td>
-              <td data-label="Departure">${ui.escapeHtml(depText)}</td>
+              <td data-label="Boat"><strong>${esc(row.boatName)}</strong></td>
+              <td data-label="Route">${esc(row.origin)} &rarr; ${esc(row.dest)}</td>
+              <td data-label="Departure">${esc(row.depText)}</td>
               <td data-label="Status">
-                <div>
-                  <span class="badge ${statusClass}">${ui.escapeHtml(rawStatus)}</span>
-                  ${t.trip_status === 'Held' && t.held_reason ? `<div style="font-size: 0.75rem; color: var(--danger); margin-top: 0.25rem;">Reason: ${ui.escapeHtml(t.held_reason)}</div>` : ''}
+                <div class="cell-stack" style="max-width: 100%; overflow-wrap: anywhere;">
+                  <span class="badge ${esc(statusClass)}">${esc(row.rawStatus)}</span>
+                  ${row.heldReason ? `<div class="text-xs text-danger" style="margin-top: 0.25rem; overflow-wrap: anywhere;">Reason: ${esc(row.heldReason)}</div>` : ''}
                 </div>
               </td>
-              <td data-label="Crew">${crew.length > 0 ? crew.map(c => ui.escapeHtml(c.full_name)).join(', ') : '<span style="color:var(--text-muted);">No crew assigned</span>'}</td>
+              <td data-label="Crew">${row.crewNames.length > 0 ? row.crewNames.map(n => esc(n)).join(', ') : '<span class="text-muted">No crew assigned</span>'}</td>
             </tr>
           `;
         }).join('');
       } catch (err) {
-        ui.showToast(err.message || 'Failed to load trips.', 'error');
-        tbody.innerHTML = '<tr><td colspan="5" class="table-message">Failed to load trips.</td></tr>';
+        const now = Date.now();
+        if (isManual || now - lastErrorToastAt > 30000) {
+          lastErrorToastAt = now;
+          ui.showToast(err?.message || 'Failed to load trips.', 'error');
+        }
+        if (lastSignature === null) {
+          tbody.innerHTML = '<tr><td colspan="5" class="table-message text-danger">Failed to load trips.</td></tr>';
+        }
       }
     }
 
-    dateFilter.onchange = loadData;
-    await loadData();
-    ui.setupSync(loadData);
+    dateFilter.onchange = () => loadData(true);
+    await loadData(true);
+    ui.setupSync(() => loadData(false));
   </script>
 </body>
 </html>

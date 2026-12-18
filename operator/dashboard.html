@@ -11,7 +11,7 @@
 </head>
 <body class="admin-layout operator-portal">
 
-  <aside id="sidebarContainer"></aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
@@ -43,33 +43,46 @@
 
     await OperatorSidebar.mount({ activePage: 'dashboard' });
 
-    async function loadDashboard() {
+    let lastErrorToastAt = 0;
+
+    async function loadDashboard(isInitial = false) {
       try {
-        const users = await api.users.list();
+        const [users, allBoats, allCrew, allApps, allAttendance, allTrips] = await Promise.all([
+          api.users.list(),
+          api.boats.list(),
+          api.crewMembers.list(),
+          api.crewApplications.list(),
+          api.crewAttendance.list(),
+          api.trips.list()
+        ]);
+
         const user = users.find(u => u.id === session.user_id);
+        const clusterBadge = document.getElementById('clusterLabel');
         if (user && user.cluster) {
-          const clusterBadge = document.getElementById('clusterLabel');
           clusterBadge.textContent = user.cluster;
           clusterBadge.classList.add('badge-verified');
           clusterBadge.style.display = 'inline-block';
+        } else {
+          clusterBadge.textContent = '';
+          clusterBadge.classList.remove('badge-verified');
+          clusterBadge.style.display = 'none';
         }
 
-        const allBoats = await api.boats.list();
         const myBoats = allBoats.filter(b => b.operator_id === session.user_id);
-        const myBoatIds = myBoats.map(b => b.id);
-        
+        const myBoatIds = new Set(myBoats.map(b => b.id));
+        const verifiedBoatIds = new Set(
+          myBoats.filter(b => b.registration_status === 'Verified').map(b => b.id)
+        );
+
         document.getElementById('statBoats').textContent = myBoats.length;
-        
-        const allCrew = await api.crewMembers.list();
-        const myCrew = allCrew.filter(c => myBoatIds.includes(c.boat_id) && c.status === 'Active');
+
+        const myCrew = allCrew.filter(c => myBoatIds.has(c.boat_id) && c.status === 'Active');
         document.getElementById('statCrew').textContent = myCrew.length;
-        
-        const allApps = await api.crewApplications.list();
-        const myApps = allApps.filter(a => myBoatIds.includes(a.boat_id) && !['Accepted', 'Rejected'].includes(a.stage));
+
+        const myApps = allApps.filter(a => verifiedBoatIds.has(a.boat_id) && !['Accepted', 'Rejected'].includes(a.stage));
         document.getElementById('statApps').textContent = myApps.length;
-        
+
         const today = ui.localDateStr();
-        const allAttendance = await api.crewAttendance.list();
         const myCrewIds = new Set(myCrew.map(c => c.id));
         const timedInCrewIds = new Set(
           allAttendance
@@ -77,22 +90,25 @@
             .map(a => a.crew_member_id)
         );
         document.getElementById('statAttendance').textContent = `${timedInCrewIds.size} / ${myCrew.length}`;
-        
-        const allTrips = await api.trips.list();
+
         const todaysTrips = allTrips.filter(t =>
-          myBoatIds.includes(t.boat_id) &&
+          myBoatIds.has(t.boat_id) &&
           t.trip_status === 'Scheduled' &&
           t.departure_time &&
           ui.localDateStr(t.departure_time) === today
         );
         document.getElementById('statTrips').textContent = todaysTrips.length;
       } catch (err) {
-        ui.showToast(err.message || 'Failed to load dashboard statistics.', 'error');
+        const now = Date.now();
+        if (isInitial || now - lastErrorToastAt > 30000) {
+          lastErrorToastAt = now;
+          ui.showToast(err?.message || 'Failed to load dashboard statistics.', 'error');
+        }
       }
     }
 
-    await loadDashboard();
-    ui.setupSync(loadDashboard);
+    await loadDashboard(true);
+    ui.setupSync(() => loadDashboard(false));
   </script>
 </body>
 </html>
