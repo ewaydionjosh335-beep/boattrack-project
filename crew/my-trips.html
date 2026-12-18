@@ -9,39 +9,17 @@
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .admin-layout { display: flex; min-height: 100vh; min-height: 100dvh; }
-    /* Filters sit side by side and stay short; they only wrap on very narrow phones. */
-    .filter-row { display: flex; flex-wrap: wrap; gap: 0.75rem; }
-    .filter-row .form-group { flex: 1 1 110px; max-width: 220px; min-width: 0; margin-bottom: 0; }
+    .filter-row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: flex-end; }
+    .filter-row .form-group { flex: 1 1 130px; max-width: 220px; min-width: 0; margin-bottom: 0; }
   </style>
 </head>
 <body class="admin-layout crew-portal">
 
-  <!-- Desktop Sidebar -->
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span class="sidebar-brand">
-        <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
-        <span class="sidebar-brand-text">Crew</span>
-      </span>
-    </div>
-    <nav class="sidebar-menu" aria-label="Crew">
-      <a href="/crew/dashboard.html" data-page="dashboard"><svg aria-hidden="true"><use href="/assets/icons.svg#i-dashboard"></use></svg> Dashboard</a>
-      <a href="/crew/my-trips.html" data-page="my-trips" class="active" aria-current="page"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Trips</a>
-      <a href="/crew/inspections.html" data-page="inspections"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> Inspections</a>
-      <a href="/crew/sos.html" data-page="sos"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> SOS Emergency</a>
-      <a href="/crew/profile.html" data-page="profile"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Profile</a>
-      <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
-    </nav>
-  </aside>
+  <div id="sidebarContainer"></div>
 
-  <!-- Main Content Area -->
   <div class="admin-main">
     <header class="admin-header">
-      <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="sidebar">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/></svg>
-      </button>
-      <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">My Vessel Trips</h2>
+      <h2>My Vessel Trips</h2>
     </header>
 
     <div class="admin-content">
@@ -54,6 +32,7 @@
               <option value="">All Statuses</option>
               <option value="Scheduled">Scheduled</option>
               <option value="Held">Held</option>
+              <option value="Delayed">Delayed</option>
               <option value="Departed">Departed</option>
               <option value="Arrived">Arrived</option>
               <option value="Cancelled">Cancelled</option>
@@ -63,19 +42,22 @@
             <label class="form-label" for="dateFilter">Date</label>
             <input type="date" id="dateFilter" class="form-control">
           </div>
+          <div>
+            <button type="button" id="clearDateBtn" class="btn btn-outline">All Dates</button>
+          </div>
         </div>
       </div>
 
       <!-- TRIPS TABLE -->
       <div class="card">
         <h3 style="margin-bottom: 0.25rem;">Assigned Vessel Trips</h3>
-        <p style="margin-bottom: 1rem; font-size: 0.9rem; color: var(--text-muted);">Vessel: <strong id="boatNameHeader"></strong></p>
+        <p class="text-muted" style="margin-bottom: 1rem; font-size: 0.9rem;">Vessel: <strong id="boatNameHeader">Loading...</strong></p>
         <div class="table-container table-scroll table-cards">
           <table>
             <thead>
               <tr>
                 <th scope="col">Route</th>
-                <th scope="col">Departure Date & Time</th>
+                <th scope="col">Departure Date &amp; Time</th>
                 <th scope="col">Required Passengers</th>
                 <th scope="col">Status</th>
                 <th scope="col">Actions</th>
@@ -90,82 +72,133 @@
     </div>
   </div>
 
-  <!-- Sidebar backdrop for mobile drawer -->
-  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
-
-
   <script type="module">
     import { api } from '/js/api.js';
     import { seedDatabase } from '/js/seed.js';
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
+    import { CrewSidebar } from '/crew/_sidebar.js';
 
     await seedDatabase();
     const session = await auth.requireAuth(['crew']);
     if (!session) throw new Error('Unauthorized');
     auth.watchCrewStatus();
 
-    let crewMember = null;
-    let boats = [];
+    await CrewSidebar.mount({ activePage: 'my-trips' });
+
+    const esc = ui.escapeHtml;
+    const statusFilterEl = document.getElementById('statusFilter');
+    const dateFilterEl = document.getElementById('dateFilter');
+    const clearDateBtn = document.getElementById('clearDateBtn');
+    const boatNameHeader = document.getElementById('boatNameHeader');
+    const tbody = document.getElementById('tripsTableBody');
+
+    dateFilterEl.value = ui.localDateStr();
+
     let assignedBoat = null;
     let allTrips = [];
     let allRoutes = [];
     let allTerminals = [];
+    let lastSignature = null;
+    let lastErrorToastAt = 0;
 
-    async function loadTrips() {
+    async function loadTrips(isManual = false) {
       try {
-        crewMember = await api.crewMembers.getByUser(session.user_id);
-        boats = await api.boats.list();
+        const [crewMember, boats, trips, routes, terminals] = await Promise.all([
+          api.crewMembers.getByUser(session.user_id),
+          api.boats.list(),
+          api.trips.list(),
+          api.routes.list(),
+          api.terminals.list()
+        ]);
+
         assignedBoat = crewMember ? boats.find(b => b.id === crewMember.boat_id) || null : null;
+        boatNameHeader.textContent = assignedBoat ? assignedBoat.name : 'Not assigned';
 
-        if (assignedBoat) {
-          document.getElementById('boatNameHeader').textContent = assignedBoat.name;
-        }
-
-        allTrips = await api.trips.list();
-        allRoutes = await api.routes.list();
-        allTerminals = await api.terminals.list();
-        renderTable();
+        allTrips = trips;
+        allRoutes = routes;
+        allTerminals = terminals;
+        renderTable(isManual);
       } catch (err) {
-        console.error('My Trips load error:', err);
-        document.getElementById('tripsTableBody').innerHTML = `<tr><td colspan="5" class="table-message" style="color: var(--danger);">Failed to load trips: ${ui.escapeHtml(err.message)}</td></tr>`;
+        const now = Date.now();
+        if (isManual || now - lastErrorToastAt > 30000) {
+          lastErrorToastAt = now;
+          ui.showToast(err?.message || 'Failed to load trips.', 'error');
+        }
+        if (lastSignature === null) {
+          tbody.innerHTML = `<tr><td colspan="5" class="table-message text-danger">Failed to load trips: ${esc(err?.message || 'Unknown error')}</td></tr>`;
+        }
       }
     }
 
-    function renderTable() {
-      const statusFilter = document.getElementById('statusFilter').value;
-      const dateFilter = document.getElementById('dateFilter').value;
+    function renderTable(force = false) {
+      const statusFilter = statusFilterEl.value;
+      const dateFilter = dateFilterEl.value;
 
       const boatTrips = assignedBoat ? allTrips.filter(t => t.boat_id === assignedBoat.id) : [];
 
-      const filtered = boatTrips.filter(t => {
-        if (statusFilter && t.trip_status !== statusFilter) return false;
-        if (dateFilter && ui.localDateStr(t.departure_time) !== dateFilter) return false;
-        return true;
+      const filtered = boatTrips
+        .filter(t => {
+          if (statusFilter && t.trip_status !== statusFilter) return false;
+          if (dateFilter && (!t.departure_time || ui.localDateStr(t.departure_time) !== dateFilter)) return false;
+          return true;
+        })
+        .slice()
+        .sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
+
+      const routeMap = new Map(allRoutes.map(r => [r.id, r]));
+      const termMap = new Map(allTerminals.map(term => [term.id, term]));
+
+      const rowsModel = filtered.map(t => {
+        const route = routeMap.get(t.route_id) || {};
+        const origin = termMap.get(route.origin_terminal_id)?.name || 'Origin';
+        const dest = termMap.get(route.destination_terminal_id)?.name || 'Destination';
+        const timeStr = t.departure_time
+          ? ui.formatDisplayDateTime(t.departure_time, { dateStyle: 'medium', timeStyle: 'short' })
+          : 'N/A';
+        const displayStatus = t.departing_announced && !['Cancelled', 'Delayed', 'Held', 'Arrived'].includes(t.trip_status)
+          ? 'Departing'
+          : (t.trip_status || 'Scheduled');
+
+        return {
+          id: t.id,
+          origin,
+          dest,
+          timeStr,
+          required_passengers: t.required_passengers || 0,
+          displayStatus,
+          heldReason: t.trip_status === 'Held' && t.held_reason ? t.held_reason : ''
+        };
       });
 
-      const tbody = document.getElementById('tripsTableBody');
-      if (filtered.length === 0) {
+      const sig = JSON.stringify({ boatId: assignedBoat?.id || '', statusFilter, dateFilter, rowsModel });
+      if (!force && sig === lastSignature) return;
+      lastSignature = sig;
+
+      if (rowsModel.length === 0) {
         tbody.innerHTML = '<tr><td colspan="5" class="table-message">No trips found for your vessel.</td></tr>';
         return;
       }
 
-      tbody.innerHTML = filtered.map(t => {
-        const route = allRoutes.find(r => r.id === t.route_id) || {};
-        const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
-        const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
-        const timeStr = new Date(t.departure_time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+      tbody.innerHTML = rowsModel.map(row => {
+        const statusSlug = row.displayStatus.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'scheduled';
+        const encodedId = encodeURIComponent(row.id);
 
         return `
           <tr>
-            <td data-label="Route"><div>${ui.escapeHtml(origin)} → <strong>${ui.escapeHtml(dest)}</strong></div></td>
-            <td data-label="Departure">${timeStr}</td>
-            <td data-label="Required Pax">${t.required_passengers || 0} passengers</td>
-            <td data-label="Status"><div><span class="badge badge-${t.trip_status.toLowerCase()}">${ui.escapeHtml(t.trip_status)}</span>${t.trip_status === 'Held' && t.held_reason ? `<div style="font-size: 0.75rem; color: var(--danger); margin-top: 0.25rem;">Reason: ${ui.escapeHtml(t.held_reason)}</div>` : ''}</div></td>
+            <td data-label="Route"><div>${esc(row.origin)} &rarr; <strong>${esc(row.dest)}</strong></div></td>
+            <td data-label="Departure">${esc(row.timeStr)}</td>
+            <td data-label="Required Pax">${row.required_passengers} passengers</td>
+            <td data-label="Status">
+              <div class="cell-stack" style="overflow-wrap: anywhere;">
+                <span class="badge badge-${esc(statusSlug)}">${esc(row.displayStatus)}</span>
+                ${row.heldReason ? `<div class="text-xs text-danger" style="margin-top: 0.25rem; overflow-wrap: anywhere;">Reason: ${esc(row.heldReason)}</div>` : ''}
+              </div>
+            </td>
             <td class="cell-action">
               <div class="table-actions">
-                <a href="/crew/passenger-list.html?trip_id=${t.id}" class="btn btn-outline btn-sm">Manifest</a>
-                <a href="/crew/inspections.html?trip_id=${t.id}" class="btn btn-outline btn-sm">Inspect</a>
+                <a href="/crew/passenger-list.html?trip_id=${encodedId}" class="btn btn-outline btn-sm">Manifest</a>
+                <a href="/crew/inspections.html?trip_id=${encodedId}" class="btn btn-outline btn-sm">Inspect</a>
               </div>
             </td>
           </tr>
@@ -173,52 +206,15 @@
       }).join('');
     }
 
-    document.getElementById('statusFilter').onchange = renderTable;
-    const dateFilter = document.getElementById('dateFilter');
-    dateFilter.value = ui.localDateStr();
-    dateFilter.onchange = renderTable;
-
-    loadTrips();
-    ui.setupSync(loadTrips);
-
-    // Sidebar drawer toggle (mobile)
-    const sidebar = document.querySelector('.admin-sidebar');
-    const sidebarToggle = document.getElementById('sidebarToggle');
-    const sidebarBackdrop = document.getElementById('sidebarBackdrop');
-    
-    function openSidebar() {
-      sidebar.classList.add('open');
-      sidebarBackdrop.classList.add('open');
-      sidebarToggle.setAttribute('aria-expanded', 'true');
-      document.body.classList.add('sidebar-open');
-    }
-    
-    function closeSidebar() {
-      sidebar.classList.remove('open');
-      sidebarBackdrop.classList.remove('open');
-      sidebarToggle.setAttribute('aria-expanded', 'false');
-      document.body.classList.remove('sidebar-open');
-    }
-    
-    sidebarToggle?.addEventListener('click', () => {
-      if (sidebar.classList.contains('open')) closeSidebar();
-      else openSidebar();
-    });
-    
-    sidebarBackdrop?.addEventListener('click', closeSidebar);
-    
-    // Close sidebar on navigation link click (mobile)
-    sidebar?.querySelectorAll('.sidebar-menu a').forEach(link => {
-      link.addEventListener('click', () => {
-        if (window.innerWidth <= 992) closeSidebar();
-      });
-    });
-
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
+    statusFilterEl.onchange = () => renderTable(true);
+    dateFilterEl.onchange = () => renderTable(true);
+    clearDateBtn.onclick = () => {
+      dateFilterEl.value = '';
+      renderTable(true);
     };
+
+    await loadTrips(true);
+    ui.setupSync(() => loadTrips(false));
   </script>
 </body>
 </html>

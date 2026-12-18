@@ -3001,11 +3001,23 @@ export const api = {
         }
       }
       const inspections = api._get('inspections') || [];
+      const inspectionType = data.inspection_type || 'Pre-departure';
+      // CR-08: Post-arrival inspection is locked read-only once submitted; prevent duplicate rows.
+      if (inspectionType === 'Post-arrival' && data.trip_id) {
+        const duplicatePost = inspections.some(i =>
+          i.trip_id === data.trip_id &&
+          (!data.boat_id || !i.boat_id || i.boat_id === data.boat_id) &&
+          i.inspection_type === 'Post-arrival'
+        );
+        if (duplicatePost) {
+          throw new Error('A Post-arrival inspection has already been submitted and locked for this trip.');
+        }
+      }
       const newInsp = {
         id: 'insp_' + Math.random().toString(36).substring(2, 9),
         trip_id: data.trip_id || null,
         boat_id: data.boat_id || null,
-        inspection_type: data.inspection_type || 'Pre-departure', // Pre-departure | Post-arrival
+        inspection_type: inspectionType, // Pre-departure | Post-arrival
         items: data.items || [], // Array of {item: Life jackets|Engine|Fuel|Hull|Passenger count, result: Pass|Fail, note}
         counted_passengers: parseInt(data.counted_passengers) || 0,
         manifest_count: parseInt(data.manifest_count) || 0,
@@ -3045,6 +3057,11 @@ export const api = {
       if (!Number.isFinite(latNum) || !Number.isFinite(lngNum)) throw new Error('Invalid GPS coordinates.');
       const member = (api._get('crew_members') || []).find(m => m.user_id === session.user_id);
       if (!member || !member.boat_id) throw new Error('No vessel is assigned to your crew account.');
+      const boats = api._get('boats') || [];
+      const boat = boats.find(b => b.id === member.boat_id);
+      if (boat && boat.boat_status && boat.boat_status !== 'Active') {
+        throw new Error(`Cannot broadcast GPS while vessel is ${boat.boat_status}.`);
+      }
       const logs = api._get('gps_logs') || [];
       const entry = {
         id: 'gps_' + Math.random().toString(36).substring(2, 9),
@@ -3096,6 +3113,12 @@ export const api = {
           return (parsePhtMs(a.departure_time) || 0) - (parsePhtMs(b.departure_time) || 0);
         });
       const boats = api._get('boats') || [];
+      if (session.role === 'crew' && targetBoatId) {
+        const assignedBoat = boats.find(b => b.id === targetBoatId);
+        if (assignedBoat && assignedBoat.boat_status && assignedBoat.boat_status !== 'Active') {
+          throw new Error(`Cannot simulate GPS while vessel is ${assignedBoat.boat_status}.`);
+        }
+      }
       const routes = api._get('routes') || [];
       const terminals = api._get('terminals') || [];
       const logs = api._get('gps_logs') || [];
@@ -3103,7 +3126,7 @@ export const api = {
       activeTrips.forEach(trip => {
         if (movedBoats.has(trip.boat_id)) return;
         const boat = boats.find(b => b.id === trip.boat_id);
-        if (!boat) return;
+        if (!boat || (boat.boat_status && boat.boat_status !== 'Active')) return;
         movedBoats.add(trip.boat_id);
         const route = routes.find(r => r.id === trip.route_id);
         const dest = route ? terminals.find(t => t.id === route.destination_terminal_id) : null;
@@ -3169,6 +3192,19 @@ export const api = {
         }
       }
 
+      const senderId = session.role === 'administrator' ? (data.sent_by_user_id || session.user_id) : session.user_id;
+      // CR-09: Atomic duplicate guard for non-admin senders on the same trip
+      if (session.role !== 'administrator' && tripId) {
+        const hasOpen = alerts.some(a =>
+          a.trip_id === tripId &&
+          a.sent_by_user_id === senderId &&
+          a.status === 'Open'
+        );
+        if (hasOpen) {
+          throw new Error('An open SOS alert already exists for this trip and sender.');
+        }
+      }
+
       const derivedRole = session.role === 'crew'
         ? 'Crew'
         : (session.role === 'passenger' ? 'Passenger' : (data.sender_role || 'Crew'));
@@ -3176,7 +3212,7 @@ export const api = {
         id: 'alt_' + Math.random().toString(36).substring(2, 9),
         trip_id: tripId || null,
         boat_id: boatId || null,
-        sent_by_user_id: session.role === 'administrator' ? (data.sent_by_user_id || session.user_id) : session.user_id,
+        sent_by_user_id: senderId,
         sender_role: derivedRole,
         message: data.message || 'SOS Emergency Alert triggered!',
         status: session.role === 'administrator' ? (data.status || 'Open') : 'Open',
@@ -3571,13 +3607,22 @@ export const api = {
         members[i] = { ...members[i], ...allowed };
       }
       api._set('crew_members', members);
-      // Also sync contact to users table
-      if (allowed.contact !== undefined) {
+      // Also sync name/contact to users table only when a field actually changed (CR-14: avoid redundant write)
+      if (allowed.full_name !== undefined || allowed.contact !== undefined) {
         const users = api._get('users') || [];
         const uIdx = users.findIndex(u => u.id === userId);
         if (uIdx !== -1) {
-          users[uIdx] = { ...users[uIdx], contact: allowed.contact };
-          api._set('users', users);
+          const userPatch = {};
+          if (allowed.full_name !== undefined && users[uIdx].full_name !== allowed.full_name) {
+            userPatch.full_name = allowed.full_name;
+          }
+          if (allowed.contact !== undefined && users[uIdx].contact !== allowed.contact) {
+            userPatch.contact = allowed.contact;
+          }
+          if (Object.keys(userPatch).length > 0) {
+            users[uIdx] = { ...users[uIdx], ...userPatch };
+            api._set('users', users);
+          }
         }
       }
       return members[preferredIdx];

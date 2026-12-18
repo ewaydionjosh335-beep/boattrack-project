@@ -9,19 +9,19 @@
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .admin-layout { display: flex; min-height: 100vh; min-height: 100dvh; }
     .sos-btn {
       width: 200px; height: 200px; border-radius: 50%; background: var(--danger); color: white;
       font-size: 1.5rem; font-weight: 700; border: none; cursor: pointer;
       box-shadow: 0 10px 25px rgba(231, 111, 81, 0.4); display: flex; flex-direction: column;
       align-items: center; justify-content: center; gap: 0.5rem; margin: 2rem auto;
-      transition: transform 0.2s, background 0.2s; position: relative; user-select: none;
-      min-height: 44px; min-width: 44px; /* Ensure minimum tap target */
+      transition: transform 0.2s, background-color 0.2s; position: relative; user-select: none;
+      -webkit-user-select: none; touch-action: manipulation;
+      min-height: 44px; min-width: 44px;
     }
     .sos-btn:hover { transform: scale(1.05); }
-    .sos-btn:active { transform: scale(0.95); }
+    .sos-btn:active, .sos-btn.is-holding { transform: scale(0.95); background: #991b1b; }
     .sos-btn:disabled { background: #9ca3af; cursor: not-allowed; box-shadow: none; }
-    .sos-btn:disabled:hover, .sos-btn:disabled:active { transform: none; }
+    .sos-btn:disabled:hover, .sos-btn:disabled:active, .sos-btn:disabled.is-holding { transform: none; background: #9ca3af; }
     @media (max-width: 480px) {
       .sos-btn {
         width: min(180px, 85vw);
@@ -40,41 +40,21 @@
 </head>
 <body class="admin-layout crew-portal">
 
-  <!-- Desktop Sidebar -->
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span class="sidebar-brand">
-        <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
-        <span class="sidebar-brand-text">Crew</span>
-      </span>
-    </div>
-    <nav class="sidebar-menu" aria-label="Crew">
-      <a href="/crew/dashboard.html" data-page="dashboard"><svg aria-hidden="true"><use href="/assets/icons.svg#i-dashboard"></use></svg> Dashboard</a>
-      <a href="/crew/my-trips.html" data-page="my-trips"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Trips</a>
-      <a href="/crew/inspections.html" data-page="inspections"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> Inspections</a>
-      <a href="/crew/sos.html" data-page="sos" class="active" aria-current="page"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> SOS Emergency</a>
-      <a href="/crew/profile.html" data-page="profile"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Profile</a>
-      <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
-    </nav>
-  </aside>
+  <div id="sidebarContainer"></div>
 
-  <!-- Main Content Area -->
   <div class="admin-main">
     <header class="admin-header">
-      <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="sidebar">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/></svg>
-      </button>
-      <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--danger);">Emergency SOS</h2>
+      <h2 style="color: var(--danger);">Emergency SOS</h2>
     </header>
 
     <div class="admin-content">
       <div style="display: flex; flex-direction: column; gap: 1.5rem;">
-        
+
         <!-- Vessel Distress Reporting Card -->
         <div class="card" style="text-align: center;">
           <div id="sosGuardCard">
             <h3 style="margin-bottom: 0.5rem;">Vessel Distress Reporting</h3>
-            <p id="sosStatusDesc" style="color: var(--text-muted); font-size: 0.95rem; margin-bottom: 1.5rem;">Checking vessel trip status...</p>
+            <p id="sosStatusDesc" class="text-muted" style="font-size: 0.95rem; margin-bottom: 1.5rem;">Checking vessel trip status...</p>
 
             <div id="sosTriggerArea" style="padding-bottom: calc(1rem + env(safe-area-inset-bottom));">
               <div id="activeTripInfo" style="background: #f8fafc; padding: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border); margin-bottom: 1.5rem; text-align: left; font-size: 0.9rem;">
@@ -85,9 +65,9 @@
                 <textarea id="sosMessageInput" class="form-control" rows="3" placeholder="Describe emergency (e.g. engine failure, heavy flooding, medical emergency)..."></textarea>
               </div>
 
-              <p style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.5rem;">Press and hold for 1.5 seconds OR click confirm to trigger distress alert.</p>
-              <button id="sosButton" class="sos-btn" style="min-height: 44px; min-width: 44px;">
-                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+              <p class="text-muted" style="font-size: 0.85rem; margin-bottom: 0.5rem;">Press and hold for 1.5 seconds OR tap and confirm to trigger a distress alert.</p>
+              <button type="button" id="sosButton" class="sos-btn" disabled>
+                <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
                 HOLD SOS
               </button>
             </div>
@@ -96,7 +76,7 @@
 
         <!-- Active & Recent SOS Alerts Card -->
         <div class="card">
-          <h3 style="margin-bottom: 1rem; font-size: 1.1rem;">Active & Recent SOS Alerts</h3>
+          <h3 style="margin-bottom: 1rem; font-size: 1.1rem;">Active &amp; Recent SOS Alerts</h3>
           <div class="table-container table-scroll table-cards">
             <table>
               <thead>
@@ -104,7 +84,7 @@
                   <th scope="col">Trip / Route</th>
                   <th scope="col">Message</th>
                   <th scope="col">Status</th>
-                  <th scope="col">Time</th>
+                  <th scope="col">Date &amp; Time</th>
                 </tr>
               </thead>
               <tbody id="alertsTableBody">
@@ -118,125 +98,161 @@
     </div>
   </div>
 
-  <!-- Sidebar backdrop for mobile drawer -->
-  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
-
-
   <script type="module">
     import { api } from '/js/api.js';
     import { seedDatabase } from '/js/seed.js';
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
+    import { CrewSidebar } from '/crew/_sidebar.js';
 
     await seedDatabase();
     const session = await auth.requireAuth(['crew']);
     if (!session) throw new Error('Unauthorized');
     auth.watchCrewStatus();
 
-    let crewMember = null;
-    let boats = [];
+    await CrewSidebar.mount({ activePage: 'sos' });
+
+    const esc = ui.escapeHtml;
+    const sosBtn = document.getElementById('sosButton');
+    const desc = document.getElementById('sosStatusDesc');
+    const tripInfo = document.getElementById('activeTripInfo');
+    const alertsTbody = document.getElementById('alertsTableBody');
+
     let assignedBoat = null;
     let allTrips = [];
     let allAlerts = [];
     let allRoutes = [];
     let allTerminals = [];
     let activeTripId = null;
+    let isSubmittingSos = false;
+    let holdTimer = null;
+    let holdFired = false;
+    let lastAlertsSignature = null;
+    let lastErrorToastAt = 0;
 
-    async function init() {
-      crewMember = await api.crewMembers.getByUser(session.user_id);
-      boats = await api.boats.list();
-      assignedBoat = crewMember ? boats.find(b => b.id === crewMember.boat_id) || null : null;
+    async function init(isManual = false) {
+      try {
+        const [crewMember, boats, trips, alerts, routes, terminals] = await Promise.all([
+          api.crewMembers.getByUser(session.user_id),
+          api.boats.list(),
+          api.trips.list(),
+          api.alerts.list(),
+          api.routes.list(),
+          api.terminals.list()
+        ]);
 
-      allTrips = await api.trips.list();
-      allAlerts = await api.alerts.list();
-      allRoutes = await api.routes.list();
-      allTerminals = await api.terminals.list();
+        assignedBoat = crewMember ? boats.find(b => b.id === crewMember.boat_id) || null : null;
+        allTrips = trips;
+        allAlerts = alerts;
+        allRoutes = routes;
+        allTerminals = terminals;
 
-      // Same gate as the dashboard card (ui.todaysDepartedTrip): SOS is available
-      // only while the vessel has a trip that departed today. A Departed trip from
-      // a previous day does not count, so the two modules always agree.
-      const activeTrip = ui.todaysDepartedTrip(allTrips, assignedBoat ? assignedBoat.id : null);
+        const activeTrip = ui.todaysDepartedTrip(allTrips, assignedBoat ? assignedBoat.id : null);
 
-      const desc = document.getElementById('sosStatusDesc');
-      const tripInfo = document.getElementById('activeTripInfo');
+        if (!activeTrip) {
+          activeTripId = null;
+          endHold();
+          sosBtn.disabled = true;
+          desc.textContent = 'No Departed trip scheduled for today. SOS distress reporting is unavailable.';
+          tripInfo.innerHTML = `
+            <div>Vessel: <strong>${esc(assignedBoat ? assignedBoat.name : 'Not assigned')}</strong></div>
+            <div>Status: <span class="badge badge-pending">No active trip today</span></div>
+          `;
+        } else {
+          activeTripId = activeTrip.id;
+          if (!isSubmittingSos) sosBtn.disabled = false;
+          desc.textContent = 'Your vessel is currently on a Departed trip. You can trigger an emergency SOS alert below.';
 
-      if (!activeTrip) {
-        activeTripId = null;
-        sosBtn.disabled = true;
-        sosBtn.style.background = '';
-        desc.textContent = 'No Departed trip scheduled for today. SOS distress reporting is unavailable.';
-        tripInfo.innerHTML = `
-          <div>Vessel: <strong>${ui.escapeHtml(assignedBoat ? assignedBoat.name : 'Not assigned')}</strong></div>
-          <div>Status: <span class="badge badge-pending">No active trip today</span></div>
-        `;
-      } else {
-        sosBtn.disabled = false;
-        desc.textContent = 'Your vessel is currently on a Departed trip. You can trigger an emergency SOS alert below.';
+          const route = allRoutes.find(r => r.id === activeTrip.route_id) || {};
+          const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
+          const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
+          const timeStr = activeTrip.departure_time
+            ? ui.formatDisplayDateTime(activeTrip.departure_time, { dateStyle: 'medium', timeStyle: 'short' })
+            : 'N/A';
 
-        const route = allRoutes.find(r => r.id === activeTrip.route_id) || {};
-        const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
-        const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
-        const timeStr = new Date(activeTrip.departure_time).toLocaleString();
-        activeTripId = activeTrip.id;
+          tripInfo.innerHTML = `
+            <div>Active Trip Route: <strong>${esc(origin)} &rarr; ${esc(dest)}</strong></div>
+            <div>Departure Time: <strong>${esc(timeStr)}</strong></div>
+            <div>Status: <span class="badge badge-departed">Departed</span></div>
+          `;
+        }
 
-        tripInfo.innerHTML = `
-          <div>Active Trip Route: <strong>${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)}</strong></div>
-          <div>Departure Time: <strong>${ui.escapeHtml(timeStr)}</strong></div>
-          <div>Status: <span class="badge badge-departed">Departed</span></div>
-        `;
+        renderAlerts();
+      } catch (err) {
+        const now = Date.now();
+        if (isManual || now - lastErrorToastAt > 30000) {
+          lastErrorToastAt = now;
+          ui.showToast(err?.message || 'Failed to load SOS status.', 'error');
+        }
+        if (lastAlertsSignature === null) {
+          alertsTbody.innerHTML = `<tr><td colspan="4" class="table-message text-danger">Failed to load alerts: ${esc(err?.message || 'Unknown error')}</td></tr>`;
+        }
       }
-
-      renderAlerts();
     }
 
     function renderAlerts() {
-      const myAlerts = allAlerts.filter(a => a.sent_by_user_id === session.user_id || (assignedBoat && a.boat_id === assignedBoat.id));
-      const tbody = document.getElementById('alertsTableBody');
+      const myAlerts = allAlerts
+        .filter(a => a.sent_by_user_id === session.user_id || (assignedBoat && a.boat_id === assignedBoat.id))
+        .slice()
+        .sort((a, b) => (ui.parsePhtMs(b.created_at) || 0) - (ui.parsePhtMs(a.created_at) || 0));
+
+      const sig = JSON.stringify(myAlerts.map(a => [a.id, a.status, a.message, a.created_at]));
+      if (sig === lastAlertsSignature) return;
+      lastAlertsSignature = sig;
 
       if (myAlerts.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="table-message">No SOS alerts recorded for your vessel.</td></tr>';
+        alertsTbody.innerHTML = '<tr><td colspan="4" class="table-message">No SOS alerts recorded for your vessel.</td></tr>';
         return;
       }
 
-      tbody.innerHTML = myAlerts.map(a => {
-        const trip = allTrips.find(t => t.id === a.trip_id);
-        const route = trip ? allRoutes.find(r => r.id === trip.route_id) : null;
-        const origin = route ? allTerminals.find(t => t.id === route.origin_terminal_id)?.name : '';
-        const dest = route ? allTerminals.find(t => t.id === route.destination_terminal_id)?.name : '';
+      const tripMap = new Map(allTrips.map(t => [t.id, t]));
+      const routeMap = new Map(allRoutes.map(r => [r.id, r]));
+      const termMap = new Map(allTerminals.map(t => [t.id, t]));
+
+      alertsTbody.innerHTML = myAlerts.map(a => {
+        const trip = a.trip_id ? tripMap.get(a.trip_id) : null;
+        const route = trip ? routeMap.get(trip.route_id) : null;
+        const origin = route ? termMap.get(route.origin_terminal_id)?.name : '';
+        const dest = route ? termMap.get(route.destination_terminal_id)?.name : '';
         const tripName = route && origin && dest
-          ? `${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)}`
-          : ui.escapeHtml(a.trip_id || 'Vessel-wide');
+          ? `${esc(origin)} &rarr; ${esc(dest)}`
+          : esc(a.trip_id || 'Vessel-wide');
+        const statusText = a.status || 'Open';
+        const statusSlug = statusText.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'open';
+        const createdText = a.created_at
+          ? ui.formatDisplayDateTime(a.created_at, { dateStyle: 'short', timeStyle: 'short' })
+          : 'N/A';
 
         return `
           <tr>
             <td data-label="Trip / Route"><strong>${tripName}</strong></td>
-            <td data-label="Message">${ui.escapeHtml(a.message)}</td>
-            <td data-label="Status"><span class="badge badge-${a.status.toLowerCase()}">${ui.escapeHtml(a.status)}</span></td>
-            <td data-label="Time">${ui.escapeHtml(new Date(a.created_at).toLocaleTimeString())}</td>
+            <td data-label="Message">${esc(a.message || '')}</td>
+            <td data-label="Status"><span class="badge badge-${esc(statusSlug)}">${esc(statusText)}</span></td>
+            <td data-label="Date & Time">${esc(createdText)}</td>
           </tr>
         `;
       }).join('');
     }
 
-    // Press and hold logic
-    const sosBtn = document.getElementById('sosButton');
-    let holdTimer = null;
-    let holdFired = false;
-
     async function triggerSos() {
-      if (sosBtn.disabled) return;
-      const tripId = activeTripId;
-      const message = document.getElementById('sosMessageInput').value.trim() || 'Crew emergency SOS distress alert triggered!';
+      if (sosBtn.disabled || isSubmittingSos || !activeTripId) return;
+      isSubmittingSos = true;
+      sosBtn.disabled = true;
 
-      // Re-fetch alerts to avoid stale closure allowing duplicates
-      allAlerts = await api.alerts.list();
-      const existing = allAlerts.find(a => a.trip_id === tripId && a.sent_by_user_id === session.user_id && a.status === 'Open');
-      if (existing) {
-        alert('An open SOS alert already exists for this trip and sender.');
-        return;
-      }
+      try {
+        const tripId = activeTripId;
+        const message = document.getElementById('sosMessageInput').value.trim() || 'Crew emergency SOS distress alert triggered!';
 
-      ui.confirm('Are you absolutely sure you want to trigger an emergency SOS distress alert for this trip?', async () => {
+        allAlerts = await api.alerts.list();
+        const existing = allAlerts.find(a => a.trip_id === tripId && a.sent_by_user_id === session.user_id && a.status === 'Open');
+        if (existing) {
+          ui.showToast('An open SOS alert already exists for this trip.', 'error');
+          return;
+        }
+
+        const confirmed = await ui.confirm('Are you absolutely sure you want to trigger an emergency SOS distress alert for this trip?');
+        if (!confirmed) return;
+
         await api.alerts.create({
           trip_id: tripId,
           boat_id: assignedBoat ? assignedBoat.id : null,
@@ -246,111 +262,75 @@
           status: 'Open'
         });
 
-        ui.showToast('SOS Distress Alert sent successfully!', 'danger');
-        allAlerts = await api.alerts.list();
-        renderAlerts();
+        ui.showToast('SOS Distress Alert sent successfully!', 'error');
         document.getElementById('sosMessageInput').value = '';
-      });
+        allAlerts = await api.alerts.list();
+        lastAlertsSignature = null;
+        renderAlerts();
+      } catch (err) {
+        ui.showToast(err?.message || 'Failed to send SOS distress alert.', 'error');
+      } finally {
+        isSubmittingSos = false;
+        sosBtn.disabled = !activeTripId;
+      }
     }
 
     function startHold() {
-      if (sosBtn.disabled || holdTimer) return;
-      sosBtn.style.background = '#991b1b';
+      if (sosBtn.disabled || isSubmittingSos || holdTimer) return;
+      sosBtn.classList.add('is-holding');
       holdFired = false;
       holdTimer = setTimeout(() => {
         holdFired = true;
         holdTimer = null;
-        sosBtn.style.background = 'var(--danger)';
+        sosBtn.classList.remove('is-holding');
         triggerSos();
       }, 1500);
     }
 
     function endHold() {
-      sosBtn.style.background = 'var(--danger)';
+      sosBtn.classList.remove('is-holding');
       if (holdTimer) {
         clearTimeout(holdTimer);
         holdTimer = null;
       }
     }
 
-    sosBtn.onmousedown = startHold;
-    sosBtn.onmouseup = endHold;
-    sosBtn.onmouseleave = endHold;
+    sosBtn.addEventListener('mousedown', startHold);
+    sosBtn.addEventListener('mouseup', endHold);
+    sosBtn.addEventListener('mouseleave', endHold);
 
-    // Touch support
-    sosBtn.ontouchstart = (e) => {
-      e.preventDefault();
-      startHold();
-    };
-    sosBtn.ontouchend = endHold;
+    // Passive touchstart preserves mobile tap-to-confirm click while supporting 1.5s hold;
+    // touchcancel clears the timer if the gesture is interrupted (CR-09).
+    sosBtn.addEventListener('touchstart', startHold, { passive: true });
+    sosBtn.addEventListener('touchend', endHold);
+    sosBtn.addEventListener('touchcancel', endHold);
 
-    // Keyboard support: Enter or Space holds for 1.5s, quick tap confirms via click
-    sosBtn.onkeydown = (e) => {
+    // Keyboard support: Space/Enter held 1.5s fires once; quick press triggers confirmation.
+    sosBtn.addEventListener('keydown', (e) => {
       if ((e.key === 'Enter' || e.key === ' ') && !holdTimer && !e.repeat) {
         e.preventDefault();
         startHold();
       }
-    };
-    sosBtn.onkeyup = (e) => {
+    });
+    sosBtn.addEventListener('keyup', (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
         if (holdTimer) {
           endHold();
           triggerSos();
         }
       }
-    };
+    });
 
-    // A completed hold also produces a click on release; ignore that one so a single
-    // gesture opens exactly one confirmation instead of a second "already exists" alert.
-    sosBtn.onclick = () => {
+    sosBtn.addEventListener('click', () => {
       if (holdFired) {
         holdFired = false;
         return;
       }
       triggerSos();
-    };
-
-    init();
-    ui.setupSync(init);
-
-    // Sidebar drawer toggle (mobile)
-    const sidebar = document.querySelector('.admin-sidebar');
-    const sidebarToggle = document.getElementById('sidebarToggle');
-    const sidebarBackdrop = document.getElementById('sidebarBackdrop');
-    
-    function openSidebar() {
-      sidebar.classList.add('open');
-      sidebarBackdrop.classList.add('open');
-      sidebarToggle.setAttribute('aria-expanded', 'true');
-      document.body.classList.add('sidebar-open');
-    }
-    
-    function closeSidebar() {
-      sidebar.classList.remove('open');
-      sidebarBackdrop.classList.remove('open');
-      sidebarToggle.setAttribute('aria-expanded', 'false');
-      document.body.classList.remove('sidebar-open');
-    }
-    
-    sidebarToggle?.addEventListener('click', () => {
-      if (sidebar.classList.contains('open')) closeSidebar();
-      else openSidebar();
-    });
-    
-    sidebarBackdrop?.addEventListener('click', closeSidebar);
-    
-    // Close sidebar on navigation link click (mobile)
-    sidebar?.querySelectorAll('.sidebar-menu a').forEach(link => {
-      link.addEventListener('click', () => {
-        if (window.innerWidth <= 992) closeSidebar();
-      });
     });
 
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
+    await init(true);
+    ui.setupSync(() => init(false));
   </script>
 </body>
 </html>

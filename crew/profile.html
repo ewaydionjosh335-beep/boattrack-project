@@ -9,58 +9,38 @@
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .admin-layout { display: flex; min-height: 100vh; min-height: 100dvh; }
+    .password-field .form-control { padding-right: 3.5rem; }
   </style>
 </head>
 <body class="admin-layout crew-portal">
 
-  <!-- Desktop Sidebar -->
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span class="sidebar-brand">
-        <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
-        <span class="sidebar-brand-text">Crew</span>
-      </span>
-    </div>
-    <nav class="sidebar-menu" aria-label="Crew">
-      <a href="/crew/dashboard.html" data-page="dashboard"><svg aria-hidden="true"><use href="/assets/icons.svg#i-dashboard"></use></svg> Dashboard</a>
-      <a href="/crew/my-trips.html" data-page="my-trips"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Trips</a>
-      <a href="/crew/inspections.html" data-page="inspections"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> Inspections</a>
-      <a href="/crew/sos.html" data-page="sos"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> SOS Emergency</a>
-      <a href="/crew/profile.html" data-page="profile" class="active" aria-current="page"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Profile</a>
-      <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
-    </nav>
-  </aside>
+  <div id="sidebarContainer"></div>
 
-  <!-- Main Content Area -->
   <div class="admin-main">
     <header class="admin-header">
-      <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="sidebar">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/></svg>
-      </button>
-      <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">Crew Profile</h2>
+      <h2>Crew Profile</h2>
     </header>
 
     <div class="admin-content">
-      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(400px, 100%), 1fr)); gap: 1.5rem; align-items: start;">
-        
+      <div class="profile-grid">
+
         <!-- Personal Information Card -->
         <div class="card">
           <h3>Personal Information</h3>
           <form id="profileForm" style="margin-top: 1rem;">
             <div class="form-group">
               <label class="form-label" for="fullNameInput">Full Name</label>
-              <input type="text" id="fullNameInput" class="form-control" required>
+              <input type="text" id="fullNameInput" class="form-control" autocomplete="name" required>
             </div>
             <div class="form-group">
               <label class="form-label" for="contactInput">Contact Number</label>
-              <input type="text" id="contactInput" class="form-control" placeholder="+63 912 345 6789">
+              <input type="tel" id="contactInput" class="form-control" autocomplete="tel" placeholder="+63 912 345 6789">
             </div>
             <div class="form-group">
               <label class="form-label" for="emailInput">Email (Read-only)</label>
-              <input type="email" id="emailInput" class="form-control" disabled style="background: #f1f5f9;">
+              <input type="email" id="emailInput" class="form-control" autocomplete="email" disabled style="background: #f1f5f9;">
             </div>
-            <button type="submit" class="btn btn-primary">Save Profile</button>
+            <button type="submit" id="saveProfileBtn" class="btn btn-primary">Save Profile</button>
           </form>
         </div>
 
@@ -71,25 +51,25 @@
             <div class="form-group">
               <label class="form-label" for="currentPassInput">Current Password</label>
               <div class="password-field">
-                <input type="password" id="currentPassInput" class="form-control" required>
+                <input type="password" id="currentPassInput" class="form-control" autocomplete="current-password" required>
                 <button type="button" class="password-toggle" id="toggleCurrentPassBtn" aria-label="Show current password" aria-pressed="false"></button>
               </div>
             </div>
             <div class="form-group">
-              <label class="form-label" for="newPassInput">New Password (&ge;8 chars, 1 letter & 1 number)</label>
+              <label class="form-label" for="newPassInput">New Password (&ge;8 chars, 1 letter &amp; 1 number)</label>
               <div class="password-field">
-                <input type="password" id="newPassInput" class="form-control" required minlength="8">
+                <input type="password" id="newPassInput" class="form-control" autocomplete="new-password" required minlength="8">
                 <button type="button" class="password-toggle" id="toggleNewPassBtn" aria-label="Show new password" aria-pressed="false"></button>
               </div>
             </div>
             <div class="form-group">
               <label class="form-label" for="confirmPassInput">Confirm New Password</label>
               <div class="password-field">
-                <input type="password" id="confirmPassInput" class="form-control" required minlength="8">
+                <input type="password" id="confirmPassInput" class="form-control" autocomplete="new-password" required minlength="8">
                 <button type="button" class="password-toggle" id="toggleConfirmPassBtn" aria-label="Show confirm password" aria-pressed="false"></button>
               </div>
             </div>
-            <button type="submit" class="btn btn-outline" style="margin-top: 0.5rem;">Update Password</button>
+            <button type="submit" id="updatePasswordBtn" class="btn btn-outline" style="margin-top: 0.5rem;">Update Password</button>
           </form>
         </div>
 
@@ -97,42 +77,48 @@
     </div>
   </div>
 
-  <!-- Sidebar backdrop for mobile drawer -->
-  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
-
-
   <script type="module">
     import { api } from '/js/api.js';
     import { seedDatabase } from '/js/seed.js';
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
+    import { CrewSidebar } from '/crew/_sidebar.js';
 
     await seedDatabase();
     const session = await auth.requireAuth(['crew']);
     if (!session) throw new Error('Unauthorized');
     auth.watchCrewStatus();
 
-    const users = await api.users.list();
-    let currentUser = users.find(u => u.id === session.user_id);
+    await CrewSidebar.mount({ activePage: 'profile' });
 
-    if (currentUser) {
-      document.getElementById('fullNameInput').value = currentUser.full_name || '';
-      document.getElementById('contactInput').value = currentUser.contact || '';
-      document.getElementById('emailInput').value = currentUser.email || '';
+    try {
+      const users = await api.users.list();
+      const currentUser = users.find(u => u.id === session.user_id);
+      if (currentUser) {
+        document.getElementById('fullNameInput').value = currentUser.full_name || '';
+        document.getElementById('contactInput').value = currentUser.contact || '';
+        document.getElementById('emailInput').value = currentUser.email || '';
+      }
+    } catch (err) {
+      ui.showToast(err?.message || 'Failed to load profile details.', 'error');
     }
 
-    [
+    const passwordToggles = [
       ['currentPassInput', 'toggleCurrentPassBtn'],
       ['newPassInput', 'toggleNewPassBtn'],
       ['confirmPassInput', 'toggleConfirmPassBtn']
-    ].forEach(([inputId, btnId]) => ui.setupPasswordToggle(document.getElementById(inputId), document.getElementById(btnId)));
+    ].map(([inputId, btnId]) =>
+      ui.setupPasswordToggle(document.getElementById(inputId), document.getElementById(btnId))
+    );
 
     document.getElementById('profileForm').onsubmit = async (e) => {
       e.preventDefault();
+      const saveBtn = document.getElementById('saveProfileBtn');
+      if (saveBtn.disabled) return;
+
       const full_name = document.getElementById('fullNameInput').value.trim();
       const contact = document.getElementById('contactInput').value.trim();
 
-      // Validation consistent with Owner/Operator profiles
       if (!full_name) {
         ui.showToast('Full name is required.', 'error');
         document.getElementById('fullNameInput').focus();
@@ -144,92 +130,57 @@
         return;
       }
 
+      saveBtn.disabled = true;
+      saveBtn.classList.add('is-loading');
       try {
         await api.users.updateSelf({ full_name, contact });
-        
-        // Also sync the name/contact to the crew_members record so dashboard/sidebar
-        // show the same updated name everywhere.
         await api.crewMembers.updateSelf(session.user_id, { full_name, contact });
-        
+        await api.auth.getSession();
         ui.showToast('Profile updated successfully!', 'success');
       } catch (err) {
-        ui.showToast(err.message, 'danger');
+        ui.showToast(err?.message || 'Failed to update profile.', 'error');
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.classList.remove('is-loading');
       }
     };
 
     document.getElementById('passwordForm').onsubmit = async (e) => {
       e.preventDefault();
+      const updateBtn = document.getElementById('updatePasswordBtn');
+      if (updateBtn.disabled) return;
+
       const currentPass = document.getElementById('currentPassInput').value;
       const newPass = document.getElementById('newPassInput').value;
       const confirmPass = document.getElementById('confirmPassInput').value;
 
-      try {
-        // Client-side validation consistent with Owner/Operator
-        if (!currentPass || !newPass) throw new Error('Current and new password are required.');
-        if (newPass !== confirmPass) {
-          throw new Error('New passwords do not match.');
-        }
-        if (newPass.length < 8 || !/[a-zA-Z]/.test(newPass) || !/[0-9]/.test(newPass)) {
-          throw new Error('Password must be at least 8 characters and contain both letters and numbers.');
-        }
+      if (!currentPass || !newPass) {
+        ui.showToast('Current and new password are required.', 'error');
+        return;
+      }
+      if (newPass !== confirmPass) {
+        ui.showToast('New passwords do not match.', 'error');
+        return;
+      }
+      if (newPass.length < 8 || !/[a-zA-Z]/.test(newPass) || !/[0-9]/.test(newPass)) {
+        ui.showToast('Password must be at least 8 characters and contain both letters and numbers.', 'error');
+        return;
+      }
 
+      updateBtn.disabled = true;
+      updateBtn.classList.add('is-loading');
+      try {
         await api.users.changePassword(currentPass, newPass);
         document.getElementById('passwordForm').reset();
+        passwordToggles.forEach(t => t?.reset());
         ui.showToast('Password updated successfully!', 'success');
       } catch (err) {
-        ui.showToast(err.message, 'danger');
+        ui.showToast(err?.message || 'Failed to update password.', 'error');
+      } finally {
+        updateBtn.disabled = false;
+        updateBtn.classList.remove('is-loading');
       }
     };
-
-    // Sidebar drawer toggle (mobile)
-    const sidebar = document.querySelector('.admin-sidebar');
-    const sidebarToggle = document.getElementById('sidebarToggle');
-    const sidebarBackdrop = document.getElementById('sidebarBackdrop');
-    
-    function openSidebar() {
-      sidebar.classList.add('open');
-      sidebarBackdrop.classList.add('open');
-      sidebarToggle.setAttribute('aria-expanded', 'true');
-      document.body.classList.add('sidebar-open');
-    }
-    
-    function closeSidebar() {
-      sidebar.classList.remove('open');
-      sidebarBackdrop.classList.remove('open');
-      sidebarToggle.setAttribute('aria-expanded', 'false');
-      document.body.classList.remove('sidebar-open');
-    }
-    
-    sidebarToggle?.addEventListener('click', () => {
-      if (sidebar.classList.contains('open')) closeSidebar();
-      else openSidebar();
-    });
-    
-    sidebarBackdrop?.addEventListener('click', closeSidebar);
-    
-    // Close sidebar on navigation link click (mobile)
-    sidebar?.querySelectorAll('.sidebar-menu a').forEach(link => {
-      link.addEventListener('click', () => {
-        if (window.innerWidth <= 992) closeSidebar();
-      });
-    });
-
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
-
-    // Lightweight sync: refresh user data in case of external changes (e.g., admin updated contact)
-    ui.setupSync(async () => {
-      const users = await api.users.list();
-      const currentUser = users.find(u => u.id === session.user_id);
-      if (currentUser) {
-        document.getElementById('fullNameInput').value = currentUser.full_name || '';
-        document.getElementById('contactInput').value = currentUser.contact || '';
-        document.getElementById('emailInput').value = currentUser.email || '';
-      }
-    });
   </script>
 </body>
 </html>

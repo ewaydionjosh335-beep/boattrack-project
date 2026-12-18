@@ -9,9 +9,6 @@
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .admin-layout { display: flex; min-height: 100vh; min-height: 100dvh; }
-    /* Trip summary and inspection history: stack the facts instead of running them
-       together with "|" separators, which wrapped badly on phones. */
     .trip-meta {
       display: flex;
       flex-wrap: wrap;
@@ -41,35 +38,31 @@
       color: var(--text-muted);
       overflow-wrap: anywhere;
     }
+    .insp-checklist-summary {
+      list-style: none;
+      padding: 0;
+      margin: 0.5rem 0 0;
+      display: flex;
+      flex-direction: column;
+      gap: 0.3rem;
+      font-size: 0.82rem;
+    }
+    .insp-checklist-summary li {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 0.4rem;
+      overflow-wrap: anywhere;
+    }
   </style>
 </head>
 <body class="admin-layout crew-portal">
 
-  <!-- Sidebar -->
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span class="sidebar-brand">
-        <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
-        <span class="sidebar-brand-text">Crew</span>
-      </span>
-    </div>
-    <nav class="sidebar-menu" aria-label="Crew">
-      <a href="/crew/dashboard.html" data-page="dashboard"><svg aria-hidden="true"><use href="/assets/icons.svg#i-dashboard"></use></svg> Dashboard</a>
-      <a href="/crew/my-trips.html" data-page="my-trips"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Trips</a>
-      <a href="/crew/inspections.html" data-page="inspections" class="active" aria-current="page"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> Inspections</a>
-      <a href="/crew/sos.html" data-page="sos"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> SOS Emergency</a>
-      <a href="/crew/profile.html" data-page="profile"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> Profile</a>
-      <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
-    </nav>
-  </aside>
+  <div id="sidebarContainer"></div>
 
-  <!-- Main Content Area -->
   <div class="admin-main">
     <header class="admin-header">
-      <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="sidebar">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/></svg>
-      </button>
-      <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">Safety Inspections</h2>
+      <h2>Safety Inspections</h2>
     </header>
 
     <div class="admin-content">
@@ -90,31 +83,32 @@
       <!-- INSPECTION FORMS & HISTORY CONTAINER -->
       <div id="inspectionContainer">
         <div class="card" style="text-align: center; padding: 3rem;">
-          <p style="color: var(--text-muted);">Please select a trip above to perform or view inspections.</p>
+          <p class="text-muted">Please select a trip above to perform or view inspections.</p>
         </div>
       </div>
     </div>
   </div>
-  
-  <!-- Sidebar backdrop for mobile drawer -->
-  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
 
-  
   <script type="module">
     import { api } from '/js/api.js';
     import { seedDatabase } from '/js/seed.js';
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
+    import { CrewSidebar } from '/crew/_sidebar.js';
 
     await seedDatabase();
     const session = await auth.requireAuth(['crew']);
     if (!session) throw new Error('Unauthorized');
     auth.watchCrewStatus();
 
-    const users = await api.users.list();
-    const user = users.find(u => u.id === session.user_id);
+    await CrewSidebar.mount({ activePage: 'inspections' });
 
-    let crewMember = null;
+    const esc = ui.escapeHtml;
+    const select = document.getElementById('tripSelect');
+    const inspectionDateFilter = document.getElementById('inspectionDateFilter');
+    const container = document.getElementById('inspectionContainer');
+
+    let currentUser = null;
     let boats = [];
     let assignedBoat = null;
     let allTrips = [];
@@ -126,42 +120,90 @@
     const urlParams = new URLSearchParams(window.location.search);
     const initialTripId = urlParams.get('trip_id');
 
-    // The sync timer re-runs init(), so remember what was already rendered: rebuilding
-    // the view on every tick wiped a half-filled checklist, and re-reading the URL param
-    // snapped the dropdown back to the trip the page was opened with.
     let selectedTripId = null;
     let lastOptionsSignature = null;
     let lastViewSignature = null;
-
-    // Inspections are a daily task: default to today, pick another date to view past trips.
     let initialDateApplied = false;
-    const inspectionDateFilter = document.getElementById('inspectionDateFilter');
+    let currentManifestCount = 0;
+    let lastErrorToastAt = 0;
+
     inspectionDateFilter.value = ui.localDateStr();
 
+    // Structural signature excludes manifest pax count so boarding updates never destroy
+    // a half-filled inspection form; manifest counts are patched in-place instead (CR-08).
     function viewSignature(tripId) {
       const trip = allTrips.find(t => t.id === tripId);
       if (!trip) return 'none';
-      const count = allInspections.filter(i => i.trip_id === tripId).length;
-      // Manifest count is part of the signature so a passenger added while this page
-      // is open updates the count the checklist is compared against.
-      const pax = allManifests.filter(m => m.trip_id === tripId).length;
-      return `${tripId}|${trip.trip_status}|${trip.boat_id}|${count}|${pax}`;
+      const inspIds = allInspections
+        .filter(i => i.trip_id === tripId && i.boat_id === trip.boat_id)
+        .map(i => i.id)
+        .sort()
+        .join(',');
+      return `${tripId}|${trip.trip_status}|${trip.boat_id}|${inspIds}`;
     }
 
-    async function init() {
+    function syncLiveManifestCount(tripId) {
+      const count = allManifests.filter(m => m.trip_id === tripId).length;
+      currentManifestCount = count;
+      container.querySelectorAll('.js-manifest-count').forEach(el => {
+        el.textContent = String(count);
+      });
+      const preWarn = document.getElementById('paxMismatchWarning');
+      const preInput = document.getElementById('countedPaxInput');
+      if (preWarn && preInput) {
+        preWarn.textContent = `Warning: Counted passengers differ from manifest count (${count})!`;
+        const val = Number(preInput.value);
+        preWarn.style.display = (preInput.value.trim() !== '' && Number.isInteger(val) && val !== count) ? 'block' : 'none';
+      }
+      const postWarn = document.getElementById('paxMismatchPostWarning');
+      const postInput = document.getElementById('postCountedPaxInput');
+      if (postWarn && postInput) {
+        postWarn.textContent = `Warning: Counted passengers differ from manifest count (${count})!`;
+        const val = Number(postInput.value);
+        postWarn.style.display = (postInput.value.trim() !== '' && Number.isInteger(val) && val !== count) ? 'block' : 'none';
+      }
+    }
+
+    function renderChecklistHistoryItems(items) {
+      if (!Array.isArray(items) || items.length === 0) return '';
+      return `
+        <ul class="insp-checklist-summary">
+          ${items.map(it => {
+            const isPass = it.result === 'Pass';
+            return `
+              <li>
+                <span class="badge ${isPass ? 'badge-active' : 'badge-danger'}">${esc(it.result || 'N/A')}</span>
+                <strong>${esc(it.item || 'Item')}</strong>
+                ${it.note ? `<span class="text-muted">&mdash; ${esc(it.note)}</span>` : ''}
+              </li>
+            `;
+          }).join('')}
+        </ul>
+      `;
+    }
+
+    async function init(isManual = false) {
       try {
-        crewMember = await api.crewMembers.getByUser(session.user_id);
-        boats = await api.boats.list();
+        const [users, crewMember, boatsList, trips, routes, terminals, manifests, inspections] = await Promise.all([
+          api.users.list(),
+          api.crewMembers.getByUser(session.user_id),
+          api.boats.list(),
+          api.trips.list(),
+          api.routes.list(),
+          api.terminals.list(),
+          api.manifests.list(),
+          api.inspections.list()
+        ]);
+
+        currentUser = users.find(u => u.id === session.user_id) || null;
+        boats = boatsList;
         assignedBoat = crewMember ? boats.find(b => b.id === crewMember.boat_id) || null : null;
+        allTrips = trips;
+        allRoutes = routes;
+        allTerminals = terminals;
+        allManifests = manifests;
+        allInspections = inspections;
 
-        allTrips = await api.trips.list();
-        allRoutes = await api.routes.list();
-        allTerminals = await api.terminals.list();
-        allManifests = await api.manifests.list();
-        allInspections = await api.inspections.list();
-
-        // A deep-linked ?trip_id= may belong to a past day: open the filter on that
-        // trip's date so the requested trip stays selectable (first load only).
         if (!initialDateApplied) {
           initialDateApplied = true;
           const initialTrip = initialTripId ? allTrips.find(t => t.id === initialTripId) : null;
@@ -170,35 +212,39 @@
           }
         }
 
-        // Only this crew member's assigned vessel. Another boat's trip is never offered
-        // here, even when a trip_id is passed in the URL, because an inspection is the
-        // evidence that clears that specific vessel to depart.
         const selectedDate = inspectionDateFilter.value;
-        const boatTrips = assignedBoat ? allTrips.filter(t =>
-          t.boat_id === assignedBoat.id
-          && (!selectedDate || (t.departure_time && ui.localDateStr(t.departure_time) === selectedDate))
-        ) : [];
+        const boatTrips = (assignedBoat ? allTrips.filter(t =>
+          t.boat_id === assignedBoat.id &&
+          (!selectedDate || (t.departure_time && ui.localDateStr(t.departure_time) === selectedDate))
+        ) : []).slice().sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
 
-        const select = document.getElementById('tripSelect');
         if (boatTrips.length === 0) {
-          select.innerHTML = `<option value="">-- No trips scheduled${selectedDate ? ` on ${selectedDate}` : ''} --</option>`;
+          const dateLabel = selectedDate
+            ? ` on ${esc(ui.formatDisplayDate(selectedDate, { year: 'numeric', month: 'short', day: 'numeric' }))}`
+            : '';
+          select.innerHTML = `<option value="">-- No trips scheduled${dateLabel} --</option>`;
           selectedTripId = null;
           lastOptionsSignature = '';
           lastViewSignature = 'none';
-          document.getElementById('inspectionContainer').innerHTML = `<div class="card" style="text-align: center; padding: 3rem;"><p style="color: var(--text-muted);">No trips are scheduled for your vessel${selectedDate ? ` on ${selectedDate}` : ''}.</p></div>`;
+          container.innerHTML = `<div class="card" style="text-align: center; padding: 3rem;"><p class="text-muted">No trips are scheduled for your vessel${dateLabel}.</p></div>`;
           return;
         }
 
-        const optionsSignature = boatTrips.map(t => `${t.id}:${t.trip_status}`).join(',');
+        const routeMap = new Map(allRoutes.map(r => [r.id, r]));
+        const termMap = new Map(allTerminals.map(term => [term.id, term]));
+        const boatMap = new Map(boats.map(b => [b.id, b]));
+
+        const optionsSignature = JSON.stringify(boatTrips.map(t => [t.id, t.departure_time, t.trip_status]));
         if (optionsSignature !== lastOptionsSignature) {
           lastOptionsSignature = optionsSignature;
           select.innerHTML = '<option value="">-- Choose Trip --</option>' + boatTrips.map(t => {
-            const boat = boats.find(b => b.id === t.boat_id) || {};
-            const route = allRoutes.find(r => r.id === t.route_id) || {};
-            const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
-            const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
-            const timeStr = new Date(t.departure_time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-            return `<option value="${ui.escapeHtml(t.id)}">${ui.escapeHtml(boat.name || 'Boat')} | ${timeStr} → ${ui.escapeHtml(dest)} (${ui.escapeHtml(t.trip_status)})</option>`;
+            const boat = boatMap.get(t.boat_id) || {};
+            const route = routeMap.get(t.route_id) || {};
+            const dest = termMap.get(route.destination_terminal_id)?.name || 'Destination';
+            const timeStr = t.departure_time
+              ? ui.formatDisplayDateTime(t.departure_time, { dateStyle: 'short', timeStyle: 'short' })
+              : 'N/A';
+            return `<option value="${esc(t.id)}">${esc(boat.name || 'Boat')} | ${esc(timeStr)} &rarr; ${esc(dest)} (${esc(t.trip_status || 'Scheduled')})</option>`;
           }).join('');
         }
 
@@ -210,63 +256,60 @@
         if (signature !== lastViewSignature) {
           lastViewSignature = signature;
           renderInspectionView(selectedTripId);
+        } else {
+          syncLiveManifestCount(selectedTripId);
         }
-
-        select.onchange = (e) => {
-          const tripId = e.target.value;
-          if (!tripId) {
-            selectedTripId = null;
-            lastViewSignature = 'none';
-            document.getElementById('inspectionContainer').innerHTML = '<div class="card" style="text-align: center; padding: 3rem;"><p style="color: var(--text-muted);">Please select a trip above.</p></div>';
-            return;
-          }
-          selectedTripId = tripId;
-          window.history.replaceState({}, '', `?trip_id=${tripId}`);
-          lastViewSignature = viewSignature(tripId);
-          renderInspectionView(tripId);
-        };
       } catch (err) {
-        console.error('Inspection init error:', err);
-        document.getElementById('inspectionContainer').innerHTML = `<div class="card" style="text-align: center; padding: 3rem;"><p style="color: var(--danger);">Error loading inspections: ${ui.escapeHtml(err.message)}</p></div>`;
+        const now = Date.now();
+        if (isManual || now - lastErrorToastAt > 30000) {
+          lastErrorToastAt = now;
+          ui.showToast(err?.message || 'Error loading inspections.', 'error');
+        }
+        if (lastViewSignature === null) {
+          container.innerHTML = `<div class="card" style="text-align: center; padding: 3rem;"><p class="text-danger">Error loading inspections: ${esc(err?.message || 'Unknown error')}</p></div>`;
+        }
       }
     }
 
     function renderInspectionView(tripId) {
       const trip = allTrips.find(t => t.id === tripId);
       if (!trip) return;
-      // A stale selection must never file evidence against another vessel's trip.
       if (!assignedBoat || trip.boat_id !== assignedBoat.id) {
-        document.getElementById('inspectionContainer').innerHTML = '<div class="card" style="text-align: center; padding: 3rem;"><p style="color: var(--danger);">This trip is not assigned to your vessel.</p></div>';
+        container.innerHTML = '<div class="card" style="text-align: center; padding: 3rem;"><p class="text-danger">This trip is not assigned to your vessel.</p></div>';
         return;
       }
 
       const route = allRoutes.find(r => r.id === trip.route_id) || {};
       const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
       const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
-      
-      const tripManifests = allManifests.filter(m => m.trip_id === tripId);
-      const manifestCount = tripManifests.length;
+
+      const manifestCount = allManifests.filter(m => m.trip_id === tripId).length;
+      currentManifestCount = manifestCount;
 
       const tripInspections = allInspections.filter(i => i.trip_id === tripId && i.boat_id === trip.boat_id);
-      const preInspecs = tripInspections.filter(i => i.inspection_type === 'Pre-departure');
-      const postInspecs = tripInspections.filter(i => i.inspection_type === 'Post-arrival');
+      // CR-07: Sort both histories newest-first so Inspection #N matches the newest submission.
+      const sortNewestFirst = (a, b) => (ui.parsePhtMs(b.inspected_at) || 0) - (ui.parsePhtMs(a.inspected_at) || 0);
+      const preInspecs = tripInspections.filter(i => i.inspection_type === 'Pre-departure').sort(sortNewestFirst);
+      const postInspecs = tripInspections.filter(i => i.inspection_type === 'Post-arrival').sort(sortNewestFirst);
 
-      const isScheduledOrHeld = trip.trip_status === 'Scheduled' || trip.trip_status === 'Held';
-      const isDeparted = trip.trip_status === 'Departed';
-      const isArrived = trip.trip_status === 'Arrived';
+      const tripStatus = trip.trip_status || 'Scheduled';
+      const statusSlug = tripStatus.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'scheduled';
+      const isScheduledOrHeld = tripStatus === 'Scheduled' || tripStatus === 'Held';
+      const isArrived = tripStatus === 'Arrived';
 
-      const container = document.getElementById('inspectionContainer');
+      const preLockMessage = isScheduledOrHeld
+        ? 'Available for Scheduled or Held trips prior to departure. You may re-inspect before departure; previous submissions are kept as history.'
+        : `Pre-departure inspection is unavailable while trip status is ${tripStatus}.`;
 
-      // Shared checklist definition — single source for both Pre and Post forms
       const checklistItems = [
-        { id: 'life-jackets', label: 'Life jackets', required: true },
-        { id: 'engine', label: 'Engine', required: true },
-        { id: 'fuel', label: 'Fuel', required: true },
-        { id: 'hull', label: 'Hull', required: true },
-        { id: 'passenger-count', label: 'Passenger count', required: true, special: true }
+        { id: 'life-jackets', label: 'Life jackets' },
+        { id: 'engine', label: 'Engine' },
+        { id: 'fuel', label: 'Fuel' },
+        { id: 'hull', label: 'Hull' },
+        { id: 'passenger-count', label: 'Passenger count', special: true }
       ];
 
-      function renderChecklistTable(prefix, manifestCount, isPre) {
+      function renderChecklistTable(prefix, isPre) {
         const rowClass = isPre ? 'item' : 'post-item';
         const warningId = isPre ? 'paxMismatchWarning' : 'paxMismatchPostWarning';
         const paxInputId = isPre ? 'countedPaxInput' : 'postCountedPaxInput';
@@ -275,58 +318,56 @@
           if (!item.special) {
             return `
               <tr>
-                <td data-label="Checklist Item"><label for="${prefix}${item.id}-result"><strong>${ui.escapeHtml(item.label)}</strong></label></td>
+                <td data-label="Checklist Item"><label for="${prefix}${item.id}-result"><strong>${esc(item.label)}</strong></label></td>
                 <td class="cell-field" data-label="Result">
-                  <select class="form-control ${rowClass}-result" id="${prefix}${item.id}-result" data-item="${ui.escapeHtml(item.label)}" required aria-required="true">
+                  <select class="form-control ${rowClass}-result" id="${prefix}${item.id}-result" data-item="${esc(item.label)}" required aria-required="true">
                     <option value="Pass">Pass</option>
                     <option value="Fail">Fail</option>
                   </select>
                 </td>
-                <td class="cell-field" data-label="Notes"><input type="text" class="form-control ${rowClass}-note" id="${prefix}${item.id}-note" placeholder="${isPre ? 'Optional note (required on Fail)' : 'Note'}" aria-describedby="${prefix}${item.id}-result"></td>
+                <td class="cell-field" data-label="Notes"><input type="text" class="form-control ${rowClass}-note" id="${prefix}${item.id}-note" placeholder="Optional note (required on Fail)" aria-describedby="${prefix}${item.id}-result"></td>
               </tr>`;
           }
-          // Passenger count row (special: has number input + select + warning)
           return `
             <tr>
               <td data-label="Checklist Item">
                 <div>
-                  <label for="${paxInputId}"><strong>${ui.escapeHtml(item.label)}</strong></label>
-                  <div style="font-size: 0.8rem; color: var(--text-muted);">Manifest Count: <strong>${manifestCount}</strong></div>
+                  <label for="${paxInputId}"><strong>${esc(item.label)}</strong></label>
+                  <div class="text-muted" style="font-size: 0.8rem;">Manifest Count: <strong class="js-manifest-count">${manifestCount}</strong></div>
                 </div>
               </td>
               <td class="cell-field" data-label="Result">
                 <div style="display: flex; flex-direction: column; gap: 0.375rem;">
-                  <input type="number" id="${paxInputId}" class="form-control" placeholder="Counted pax" value="${manifestCount}" required min="0" aria-required="true" aria-describedby="${warningId}">
-                  <select class="form-control ${rowClass}-result" id="${prefix}${item.id}-result" data-item="${ui.escapeHtml(item.label)}" required aria-required="true">
+                  <input type="number" id="${paxInputId}" class="form-control" placeholder="Counted pax" value="${manifestCount}" required min="0" step="1" aria-required="true" aria-describedby="${warningId}">
+                  <select class="form-control ${rowClass}-result" id="${prefix}${item.id}-result" data-item="${esc(item.label)}" required aria-required="true">
                     <option value="Pass">Pass</option>
                     <option value="Fail">Fail</option>
                   </select>
                 </div>
               </td>
               <td class="cell-field" data-label="Notes">
-                <input type="text" class="form-control ${rowClass}-note" id="${prefix}${item.id}-note" placeholder="${isPre ? 'Note on count' : 'Note'}" aria-describedby="${prefix}${item.id}-result">
-                <div id="${warningId}" style="font-size: 0.8rem; color: var(--danger); margin-top: 0.25rem; display: none;" role="alert" aria-live="polite">Warning: Counted passengers differ from manifest count (${manifestCount})!</div>
+                <input type="text" class="form-control ${rowClass}-note" id="${prefix}${item.id}-note" placeholder="Optional note (required on Fail)" aria-describedby="${prefix}${item.id}-result">
+                <div id="${warningId}" class="text-danger" style="font-size: 0.8rem; margin-top: 0.25rem; display: none;" role="alert" aria-live="polite">Warning: Counted passengers differ from manifest count (${manifestCount})!</div>
               </td>
             </tr>`;
         }).join('');
       }
+
       container.innerHTML = `
         <!-- TRIP SUMMARY -->
         <div class="card" style="margin-bottom: 1.5rem;">
           <h3>Trip Inspection Overview</h3>
           <div class="trip-meta">
-            <span>Route: <strong>${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)}</strong></span>
-            <span>Status: <span class="badge badge-${trip.trip_status.toLowerCase()}">${ui.escapeHtml(trip.trip_status)}</span></span>
-            <span>Manifest Count: <strong>${manifestCount} passengers</strong></span>
+            <span>Route: <strong>${esc(origin)} &rarr; ${esc(dest)}</strong></span>
+            <span>Status: <span class="badge badge-${esc(statusSlug)}">${esc(tripStatus)}</span></span>
+            <span>Manifest Count: <strong><span class="js-manifest-count">${manifestCount}</span> passengers</strong></span>
           </div>
         </div>
 
         <!-- PRE-DEPARTURE INSPECTION -->
         <div class="card" style="margin-bottom: 1.5rem;">
           <h3>Pre-Departure Safety Inspection</h3>
-          <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1rem;">
-            ${isScheduledOrHeld ? 'Available for Scheduled or Held trips prior to departure. You may re-inspect before departure; previous submissions are kept as history.' : 'Pre-departure inspection is locked because the trip has already departed or arrived.'}
-          </p>
+          <p class="text-muted" style="font-size: 0.85rem; margin-bottom: 1rem;">${esc(preLockMessage)}</p>
 
           ${isScheduledOrHeld ? `
             <form id="preInspForm" style="display: flex; flex-direction: column; gap: 1rem;">
@@ -340,7 +381,7 @@
                     </tr>
                   </thead>
                   <tbody>
-                    ${renderChecklistTable('pre', manifestCount, true)}
+                    ${renderChecklistTable('pre', true)}
                   </tbody>
                 </table>
               </div>
@@ -348,25 +389,26 @@
                 <label class="form-label" for="preRemarks">General Inspection Remarks</label>
                 <textarea id="preRemarks" class="form-control" rows="2" placeholder="Overall notes..."></textarea>
               </div>
-              <button type="submit" class="btn btn-primary">Submit Pre-Departure Inspection</button>
+              <button type="submit" id="submitPreInspBtn" class="btn btn-primary">Submit Pre-Departure Inspection</button>
             </form>
           ` : ''}
 
           <!-- Pre-Departure History -->
           <div style="margin-top: 1.5rem;">
             <h4 style="font-size: 0.95rem; margin-bottom: 0.75rem;">Pre-Departure Inspection History</h4>
-            ${preInspecs.length === 0 ? `<p style="font-size: 0.85rem; color: var(--text-muted);">No pre-departure inspections recorded yet.</p>` : `
+            ${preInspecs.length === 0 ? '<p class="text-muted" style="font-size: 0.85rem;">No pre-departure inspections recorded yet.</p>' : `
               <div style="display: flex; flex-direction: column; gap: 0.75rem;">
                 ${preInspecs.map((insp, idx) => `
                   <div class="insp-history-item">
                     <div class="insp-history-head">
                       <strong>Inspection #${preInspecs.length - idx}</strong>
-                      <span class="badge ${insp.overall === 'Passed' ? 'badge-active' : 'badge-danger'}">${ui.escapeHtml(insp.overall)}</span>
+                      <span class="badge ${insp.overall === 'Passed' ? 'badge-active' : 'badge-danger'}">${esc(insp.overall || 'Pending')}</span>
                     </div>
-                    <div class="insp-history-sub">By: ${ui.escapeHtml(insp.inspected_by)}</div>
-                    <div class="insp-history-sub" style="margin-bottom: 0.375rem;">${new Date(insp.inspected_at).toLocaleString()}</div>
-                    <div style="font-size: 0.85rem; margin-bottom: 0.375rem;">Counted Passengers: <strong>${insp.counted_passengers}</strong> (Manifest: ${insp.manifest_count})</div>
-                    <div style="font-size: 0.85rem; color: var(--text-muted);">Remarks: ${ui.escapeHtml(insp.remarks || 'None')}</div>
+                    <div class="insp-history-sub">By: ${esc(insp.inspected_by || 'Crew Member')}</div>
+                    <div class="insp-history-sub" style="margin-bottom: 0.375rem;">${esc(ui.formatDisplayDateTime(insp.inspected_at, { dateStyle: 'medium', timeStyle: 'short' }))}</div>
+                    <div style="font-size: 0.85rem; margin-bottom: 0.375rem;">Counted Passengers: <strong>${esc(insp.counted_passengers)}</strong> (Manifest: ${esc(insp.manifest_count)})</div>
+                    <div class="text-muted" style="font-size: 0.85rem;">Remarks: ${esc(insp.remarks || 'None')}</div>
+                    ${renderChecklistHistoryItems(insp.items)}
                   </div>
                 `).join('')}
               </div>
@@ -377,7 +419,7 @@
         <!-- POST-ARRIVAL INSPECTION -->
         <div class="card">
           <h3>Post-Arrival Safety Inspection</h3>
-          <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1rem;">
+          <p class="text-muted" style="font-size: 0.85rem; margin-bottom: 1rem;">
             ${isArrived ? (postInspecs.length > 0 ? 'Post-arrival inspection already submitted and locked read-only.' : 'Available only for Arrived trips. Once submitted, it is locked read-only.') : 'Available only after the trip status is set to Arrived.'}
           </p>
 
@@ -393,7 +435,7 @@
                     </tr>
                   </thead>
                   <tbody>
-                    ${renderChecklistTable('post', manifestCount, false)}
+                    ${renderChecklistTable('post', false)}
                   </tbody>
                 </table>
               </div>
@@ -401,25 +443,26 @@
                 <label class="form-label" for="postRemarks">General Inspection Remarks</label>
                 <textarea id="postRemarks" class="form-control" rows="2" placeholder="Overall notes..."></textarea>
               </div>
-              <button type="submit" class="btn btn-primary">Submit Post-Arrival Inspection (Lock)</button>
+              <button type="submit" id="submitPostInspBtn" class="btn btn-primary">Submit Post-Arrival Inspection (Lock)</button>
             </form>
           ` : ''}
 
           <!-- Post-Arrival History / Locked View -->
           <div style="margin-top: 1.5rem;">
             <h4 style="font-size: 0.95rem; margin-bottom: 0.75rem;">Post-Arrival Inspection Record</h4>
-            ${postInspecs.length === 0 ? '<p style="font-size: 0.85rem; color: var(--text-muted);">No post-arrival inspection recorded yet.</p>' : `
+            ${postInspecs.length === 0 ? '<p class="text-muted" style="font-size: 0.85rem;">No post-arrival inspection recorded yet.</p>' : `
               <div style="display: flex; flex-direction: column; gap: 0.75rem;">
                 ${postInspecs.map(insp => `
                   <div class="insp-history-item">
                     <div class="insp-history-head">
                       <strong>Post-Arrival Record</strong>
-                      <span class="badge ${insp.overall === 'Passed' ? 'badge-active' : 'badge-danger'}">${ui.escapeHtml(insp.overall)}</span>
+                      <span class="badge ${insp.overall === 'Passed' ? 'badge-active' : 'badge-danger'}">${esc(insp.overall || 'Pending')}</span>
                     </div>
-                    <div class="insp-history-sub">By: ${ui.escapeHtml(insp.inspected_by)} (Locked Read-Only)</div>
-                    <div class="insp-history-sub" style="margin-bottom: 0.375rem;">${new Date(insp.inspected_at).toLocaleString()}</div>
-                    <div style="font-size: 0.85rem; margin-bottom: 0.375rem;">Counted Passengers: <strong>${insp.counted_passengers}</strong> (Manifest: ${insp.manifest_count})</div>
-                    <div style="font-size: 0.85rem; color: var(--text-muted);">Remarks: ${ui.escapeHtml(insp.remarks || 'None')}</div>
+                    <div class="insp-history-sub">By: ${esc(insp.inspected_by || 'Crew Member')} (Locked Read-Only)</div>
+                    <div class="insp-history-sub" style="margin-bottom: 0.375rem;">${esc(ui.formatDisplayDateTime(insp.inspected_at, { dateStyle: 'medium', timeStyle: 'short' }))}</div>
+                    <div style="font-size: 0.85rem; margin-bottom: 0.375rem;">Counted Passengers: <strong>${esc(insp.counted_passengers)}</strong> (Manifest: ${esc(insp.manifest_count)})</div>
+                    <div class="text-muted" style="font-size: 0.85rem;">Remarks: ${esc(insp.remarks || 'None')}</div>
+                    ${renderChecklistHistoryItems(insp.items)}
                   </div>
                 `).join('')}
               </div>
@@ -428,42 +471,52 @@
         </div>
       `;
 
-      // A passenger count that disagrees with the manifest must be recorded as a failed item
-      // with a reason. Otherwise a contradictory inspection still saves as a clean "Passed"
-      // and the manager clears the trip without the justification it requires for failures.
-      const paxMismatchError = (countedPax, items) => {
-        const paxItem = items.find(i => i.item === 'Passenger count');
-        if (countedPax === manifestCount || (paxItem && paxItem.result === 'Fail')) return null;
-        return `Counted passengers (${countedPax}) differ from the manifest count (${manifestCount}). Mark "Passenger count" as Fail and add a note explaining the difference.`;
+      const parseStrictPax = (inputEl) => {
+        const raw = inputEl.value.trim();
+        if (!raw) return null;
+        const n = Number(raw);
+        if (!Number.isInteger(n) || n < 0) return null;
+        return n;
       };
 
-      // Bind Pre-departure Form submission
-      const preForm = document.getElementById('preInspForm');
-      if (preForm) {
-        const countedPaxInput = document.getElementById('countedPaxInput');
-        const paxMismatchWarning = document.getElementById('paxMismatchWarning');
+      const paxMismatchError = (countedPax, items) => {
+        const paxItem = items.find(i => i.item === 'Passenger count');
+        if (countedPax === currentManifestCount || (paxItem && paxItem.result === 'Fail')) return null;
+        return `Counted passengers (${countedPax}) differ from the manifest count (${currentManifestCount}). Mark "Passenger count" as Fail and add a note explaining the difference.`;
+      };
 
-        countedPaxInput.oninput = () => {
-          const val = parseInt(countedPaxInput.value) || 0;
-          if (val !== manifestCount) {
-            paxMismatchWarning.style.display = 'block';
-          } else {
-            paxMismatchWarning.style.display = 'none';
-          }
+      function bindInspectionForm({ formId, submitBtnId, paxInputId, warnId, rowClass, remarksId, inspectionType, successToast }) {
+        const form = document.getElementById(formId);
+        if (!form) return;
+        const submitBtn = document.getElementById(submitBtnId);
+        const paxInput = document.getElementById(paxInputId);
+        const warnEl = document.getElementById(warnId);
+
+        paxInput.oninput = () => {
+          const val = parseStrictPax(paxInput);
+          warnEl.style.display = (val !== null && val !== currentManifestCount) ? 'block' : 'none';
         };
 
-        preForm.onsubmit = async (e) => {
+        form.onsubmit = async (e) => {
           e.preventDefault();
+          if (submitBtn.disabled) return;
+
+          const countedPax = parseStrictPax(paxInput);
+          if (countedPax === null) {
+            ui.showToast('Enter a valid whole number (0 or greater) for counted passengers.', 'error');
+            paxInput.focus();
+            return;
+          }
+
           const items = [];
           let hasFail = false;
           let noteMissing = false;
 
-          document.querySelectorAll('.item-result').forEach(sel => {
+          form.querySelectorAll(`.${rowClass}-result`).forEach(sel => {
             const item = sel.getAttribute('data-item');
             const result = sel.value;
-            const noteInput = sel.closest('tr').querySelector('.item-note');
+            const noteInput = sel.closest('tr').querySelector(`.${rowClass}-note`);
             const note = noteInput ? noteInput.value.trim() : '';
-
             if (result === 'Fail') {
               hasFail = true;
               if (!note) noteMissing = true;
@@ -471,159 +524,93 @@
             items.push({ item, result, note });
           });
 
-          const countedPax = parseInt(countedPaxInput.value) || 0;
           const paxError = paxMismatchError(countedPax, items);
           if (paxError) {
-            alert(paxError);
+            ui.showToast(paxError, 'error');
             return;
           }
-
           if (noteMissing) {
-            alert('A note/remark is required for any checklist item marked as Fail.');
+            ui.showToast('A note/remark is required for any checklist item marked as Fail.', 'error');
             return;
           }
 
           const overall = hasFail ? 'Failed' : 'Passed';
-          const remarks = document.getElementById('preRemarks').value.trim();
+          const remarks = document.getElementById(remarksId).value.trim();
 
+          submitBtn.disabled = true;
+          submitBtn.classList.add('is-loading');
           try {
             await api.inspections.create({
               trip_id: tripId,
               boat_id: trip.boat_id,
-              inspection_type: 'Pre-departure',
+              inspection_type: inspectionType,
               items,
               counted_passengers: countedPax,
-              manifest_count: manifestCount,
+              manifest_count: currentManifestCount,
               overall,
               remarks,
-              inspected_by: user ? user.full_name : 'Crew Member'
+              inspected_by: currentUser ? currentUser.full_name : (session.full_name || 'Crew Member')
             });
 
-            ui.showToast('Pre-departure inspection submitted successfully!', 'success');
+            ui.showToast(successToast, 'success');
             allInspections = await api.inspections.list();
+            lastViewSignature = viewSignature(tripId);
             renderInspectionView(tripId);
           } catch (err) {
-            ui.showToast(err.message || 'Failed to submit inspection.', 'danger');
+            ui.showToast(err?.message || `Failed to submit ${inspectionType.toLowerCase()} inspection.`, 'error');
+          } finally {
+            submitBtn.disabled = false;
+            submitBtn.classList.remove('is-loading');
           }
         };
       }
 
-      // Bind Post-arrival Form submission
-      const postForm = document.getElementById('postInspForm');
-      if (postForm) {
-        const postPaxInput = document.getElementById('postCountedPaxInput');
-        const postPaxWarning = document.getElementById('paxMismatchPostWarning');
+      bindInspectionForm({
+        formId: 'preInspForm',
+        submitBtnId: 'submitPreInspBtn',
+        paxInputId: 'countedPaxInput',
+        warnId: 'paxMismatchWarning',
+        rowClass: 'item',
+        remarksId: 'preRemarks',
+        inspectionType: 'Pre-departure',
+        successToast: 'Pre-departure inspection submitted successfully!'
+      });
 
-        postPaxInput.oninput = () => {
-          const val = parseInt(postPaxInput.value) || 0;
-          postPaxWarning.style.display = val !== manifestCount ? 'block' : 'none';
-        };
-
-        postForm.onsubmit = async (e) => {
-          e.preventDefault();
-          const items = [];
-          let hasFail = false;
-          let noteMissing = false;
-
-          document.querySelectorAll('.post-item-result').forEach(sel => {
-            const item = sel.getAttribute('data-item');
-            const result = sel.value;
-            const noteInput = sel.closest('tr').querySelector('.post-item-note');
-            const note = noteInput ? noteInput.value.trim() : '';
-
-            if (result === 'Fail') {
-              hasFail = true;
-              if (!note) noteMissing = true;
-            }
-            items.push({ item, result, note });
-          });
-
-          const countedPax = parseInt(postPaxInput.value) || 0;
-          const paxError = paxMismatchError(countedPax, items);
-          if (paxError) {
-            alert(paxError);
-            return;
-          }
-
-          if (noteMissing) {
-            alert('A note/remark is required for any checklist item marked as Fail.');
-            return;
-          }
-
-          const overall = hasFail ? 'Failed' : 'Passed';
-          const remarks = document.getElementById('postRemarks').value.trim();
-
-          try {
-            await api.inspections.create({
-              trip_id: tripId,
-              boat_id: trip.boat_id,
-              inspection_type: 'Post-arrival',
-              items,
-              counted_passengers: countedPax,
-              manifest_count: manifestCount,
-              overall,
-              remarks,
-              inspected_by: user ? user.full_name : 'Crew Member'
-            });
-
-            ui.showToast('Post-arrival inspection submitted and locked!', 'success');
-            allInspections = await api.inspections.list();
-            renderInspectionView(tripId);
-          } catch (err) {
-            ui.showToast(err.message || 'Failed to submit post-arrival inspection.', 'danger');
-          }
-        };
-      }
+      bindInspectionForm({
+        formId: 'postInspForm',
+        submitBtnId: 'submitPostInspBtn',
+        paxInputId: 'postCountedPaxInput',
+        warnId: 'paxMismatchPostWarning',
+        rowClass: 'post-item',
+        remarksId: 'postRemarks',
+        inspectionType: 'Post-arrival',
+        successToast: 'Post-arrival inspection submitted and locked!'
+      });
     }
+
+    select.onchange = (e) => {
+      const tripId = e.target.value;
+      if (!tripId) {
+        selectedTripId = null;
+        lastViewSignature = 'none';
+        container.innerHTML = '<div class="card" style="text-align: center; padding: 3rem;"><p class="text-muted">Please select a trip above.</p></div>';
+        return;
+      }
+      selectedTripId = tripId;
+      window.history.replaceState({}, '', `?trip_id=${encodeURIComponent(tripId)}`);
+      lastViewSignature = viewSignature(tripId);
+      renderInspectionView(tripId);
+    };
 
     inspectionDateFilter.onchange = () => {
       selectedTripId = null;
       lastOptionsSignature = null;
       lastViewSignature = null;
-      init();
+      init(true);
     };
 
-    init();
-    ui.setupSync(init);
-
-    // Sidebar drawer toggle (mobile)
-    const sidebar = document.querySelector('.admin-sidebar');
-    const sidebarToggle = document.getElementById('sidebarToggle');
-    const sidebarBackdrop = document.getElementById('sidebarBackdrop');
-    
-    function openSidebar() {
-      sidebar.classList.add('open');
-      sidebarBackdrop.classList.add('open');
-      sidebarToggle.setAttribute('aria-expanded', 'true');
-      document.body.classList.add('sidebar-open');
-    }
-    
-    function closeSidebar() {
-      sidebar.classList.remove('open');
-      sidebarBackdrop.classList.remove('open');
-      sidebarToggle.setAttribute('aria-expanded', 'false');
-      document.body.classList.remove('sidebar-open');
-    }
-    
-    sidebarToggle?.addEventListener('click', () => {
-      if (sidebar.classList.contains('open')) closeSidebar();
-      else openSidebar();
-    });
-    
-    sidebarBackdrop?.addEventListener('click', closeSidebar);
-    
-    // Close sidebar on navigation link click (mobile)
-    sidebar?.querySelectorAll('.sidebar-menu a').forEach(link => {
-      link.addEventListener('click', () => {
-        if (window.innerWidth <= 992) closeSidebar();
-      });
-    });
-
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
+    await init(true);
+    ui.setupSync(() => init(false));
   </script>
 </body>
 </html>

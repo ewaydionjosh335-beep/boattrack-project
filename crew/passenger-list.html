@@ -9,22 +9,12 @@
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .admin-layout { display: flex; min-height: 100vh; min-height: 100dvh; }
-    /* Print Modal Styles (~80mm thermal width) */
-    .print-modal {
-      display: none;
-      position: fixed;
-      inset: 0;
-      background: rgba(0,0,0,0.5);
-      align-items: center;
-      justify-content: center;
-      z-index: 2000;
-      padding: calc(1rem + env(safe-area-inset-top)) calc(1rem + env(safe-area-inset-right)) calc(1rem + env(safe-area-inset-bottom)) calc(1rem + env(safe-area-inset-left));
-    }
-    .print-card {
+    .print-modal-card {
       background: white;
       width: 100%;
       max-width: 80mm;
+      max-height: 85dvh;
+      overflow-y: auto;
       padding: 6mm;
       font-family: monospace;
       font-size: 12px;
@@ -33,82 +23,77 @@
       border-radius: var(--radius-sm);
       box-shadow: var(--shadow-lg);
       position: relative;
-      overflow: hidden;
     }
-    @media print {
-      .admin-sidebar, .admin-header, .no-print, .print-modal { display: none !important; }
-      .admin-main { margin-left: 0 !important; }
-      body { background: white !important; }
-      .card { border: none !important; box-shadow: none !important; padding: 0 !important; }
-      .print-modal[style*="flex"] {
-        display: flex !important;
-      }
-      .print-modal[style*="flex"] .print-card {
-        position: absolute;
-        left: 0; top: 0;
-        width: 80mm;
-        border: none;
-        box-shadow: none;
-      }
+    .thermal-pax-row {
+      padding: 6px 0;
+      border-bottom: 1px dashed #cbd5e1;
+      font-size: 11px;
+      overflow-wrap: anywhere;
+    }
+    .thermal-pax-top {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      font-weight: 700;
+    }
+    .thermal-pax-meta {
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      color: #334155;
+      font-size: 10px;
+      margin-top: 2px;
     }
     @media (max-width: 480px) {
-      .print-card {
+      .print-modal-card {
         max-width: calc(100vw - 2rem);
         padding: 4mm;
         font-size: 11px;
       }
     }
-    @media (max-height: 480px) and (orientation: landscape) {
-      .print-modal {
-        align-items: flex-start;
-        padding-top: calc(2rem + env(safe-area-inset-top));
-      }
-      .print-card {
-        max-height: 80dvh;
-        overflow-y: auto;
-      }
-    }
     @media (max-width: 640px) {
       .page-header-actions { flex-direction: column; align-items: stretch; }
+    }
+    @media print {
+      .admin-sidebar, .admin-header, .no-print { display: none !important; }
+      .admin-main { margin-left: 0 !important; }
+      body { background: white !important; }
+      .card { border: none !important; box-shadow: none !important; padding: 0 !important; }
+      body.printing-manifest-modal .admin-main { display: none !important; }
+      body.printing-manifest-modal #printModal {
+        display: block !important;
+        position: static !important;
+        background: transparent !important;
+        padding: 0 !important;
+      }
+      body.printing-manifest-modal .print-modal-card {
+        max-width: 80mm !important;
+        width: 80mm !important;
+        max-height: none !important;
+        overflow: visible !important;
+        border: none !important;
+        box-shadow: none !important;
+        padding: 2mm !important;
+      }
     }
   </style>
 </head>
 <body class="admin-layout crew-portal">
 
-  <!-- Desktop Sidebar -->
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span class="sidebar-brand">
-        <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
-        <span class="sidebar-brand-text">Crew</span>
-      </span>
-    </div>
-    <nav class="sidebar-menu" aria-label="Crew">
-      <a href="/crew/dashboard.html" data-page="dashboard"><svg aria-hidden="true"><use href="/assets/icons.svg#i-dashboard"></use></svg> Dashboard</a>
-      <a href="/crew/my-trips.html" data-page="my-trips"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Trips</a>
-      <a href="/crew/inspections.html" data-page="inspections"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> Inspections</a>
-      <a href="/crew/sos.html" data-page="sos"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> SOS Emergency</a>
-      <a href="/crew/profile.html" data-page="profile"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg> Profile</a>
-      <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
-    </nav>
-  </aside>
+  <div id="sidebarContainer"></div>
 
-  <!-- Main Content Area -->
   <div class="admin-main">
     <header class="admin-header no-print">
-      <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="sidebar">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/></svg>
-      </button>
-      <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">Passenger Manifest</h2>
+      <h2>Passenger Manifest</h2>
     </header>
 
     <div class="admin-content">
       <div class="page-header-actions no-print" style="justify-content: flex-end; margin-bottom: 1rem;">
-        <a href="/crew/my-trips.html" class="btn btn-outline" style="display: flex; align-items: center; gap: 0.375rem;">
+        <a href="/crew/my-trips.html" class="btn btn-outline" style="display: inline-flex; align-items: center; gap: 0.375rem;">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M19 12H5"/><polyline points="12 19 5 12 12 5"/></svg>
           Back to My Trips
         </a>
-        <button id="openPrintModalBtn" class="btn btn-primary">Print Manifest</button>
+        <button type="button" id="openPrintModalBtn" class="btn btn-primary">Print Manifest</button>
       </div>
 
       <!-- TRIP SELECTOR & SEARCH -->
@@ -124,7 +109,7 @@
           </div>
           <div class="form-group" style="margin-bottom: 0;">
             <label class="form-label" for="searchInput">Search Passenger</label>
-            <input type="text" id="searchInput" class="form-control" placeholder="Search by passenger name...">
+            <input type="text" id="searchInput" class="form-control" placeholder="Search by passenger name or ticket...">
           </div>
         </div>
       </div>
@@ -133,7 +118,7 @@
       <div class="card">
         <div id="manifestHeaderInfo" style="margin-bottom: 1rem; border-bottom: 1px solid var(--border); padding-bottom: 1rem;">
           <h3>Official Passenger Manifest</h3>
-          <p style="color: var(--text-muted); font-size: 0.9rem;">Loading manifest details...</p>
+          <p class="text-muted" style="font-size: 0.9rem;">Loading manifest details...</p>
         </div>
 
         <div class="table-container table-scroll table-cards">
@@ -154,7 +139,7 @@
 
         <!-- TOTALS & CAPACITY -->
         <div id="totalsContainer" style="margin-top: 1.5rem; background: #f8fafc; padding: 1rem; border-radius: var(--radius-sm); border: 1px solid var(--border); display: none;">
-          <h4 style="margin-bottom: 0.5rem; font-size: 0.95rem;">Manifest Summary & Load Analysis</h4>
+          <h4 style="margin-bottom: 0.5rem; font-size: 0.95rem;">Manifest Summary &amp; Load Analysis</h4>
           <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 1rem; font-size: 0.9rem;">
             <div>Total Booked Passengers: <strong id="totalPax">0</strong></div>
             <div>Total Load (Pax + Baggage + Cargo): <strong id="totalWeight">0 kg</strong></div>
@@ -165,21 +150,15 @@
     </div>
   </div>
 
-  <!-- Sidebar backdrop for mobile drawer -->
-  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
-
-
-  <!-- PRINT MODAL (~80mm thermal width) -->
-  <div id="printModal" class="print-modal">
-    <div class="print-card">
+  <!-- PRINT MODAL (~80mm thermal width, wired through ui.modal) -->
+  <div id="printModal" class="modal-backdrop">
+    <div class="modal print-modal-card">
       <div class="no-print" style="display: flex; justify-content: flex-end; margin-bottom: 0.25rem;">
-        <button type="button" class="modal-close" id="closePrintModal" aria-label="Close" style="min-width: 44px; min-height: 44px;">&times;</button>
+        <button type="button" class="modal-close" id="closePrintModal" aria-label="Close">&times;</button>
       </div>
-      <div id="printContent" style="margin-bottom: 15px;">
-        <!-- Filled dynamically -->
-      </div>
+      <div id="printContent" style="margin-bottom: 15px;"></div>
       <div class="no-print" style="display: flex; gap: 0.5rem; justify-content: center; margin-top: 10px; padding-bottom: calc(10px + env(safe-area-inset-bottom));">
-        <button onclick="window.print()" class="btn btn-primary btn-sm" style="min-height: 44px;">Print Manifest</button>
+        <button type="button" id="confirmPrintBtn" class="btn btn-primary btn-sm">Print Manifest</button>
       </div>
     </div>
   </div>
@@ -190,14 +169,23 @@
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
     import { loadService } from '/js/services/loadService.js';
+    import { CrewSidebar } from '/crew/_sidebar.js';
 
     await seedDatabase();
     const session = await auth.requireAuth(['crew']);
     if (!session) throw new Error('Unauthorized');
     auth.watchCrewStatus();
 
-    let crewMember = null;
-    let boats = [];
+    await CrewSidebar.mount({ activePage: 'passenger-list' });
+
+    const esc = ui.escapeHtml;
+    const select = document.getElementById('tripSelect');
+    const searchInput = document.getElementById('searchInput');
+    const manifestDateFilter = document.getElementById('manifestDateFilter');
+    const manifestHeaderInfo = document.getElementById('manifestHeaderInfo');
+    const tbody = document.getElementById('manifestTableBody');
+    const totalsContainer = document.getElementById('totalsContainer');
+
     let assignedBoat = null;
     let allTrips = [];
     let allRoutes = [];
@@ -205,31 +193,74 @@
     let allManifests = [];
     let allPassengers = [];
     let allBookings = [];
+    let allPayments = [];
 
     const urlParams = new URLSearchParams(window.location.search);
     const initialTripId = urlParams.get('trip_id');
     let selectedTripId = initialTripId;
-
-    // Manifests are a daily task: default to today, pick another date to view past trips.
     let initialDateApplied = false;
-    const manifestDateFilter = document.getElementById('manifestDateFilter');
+    let lastOptionsSignature = null;
+    let lastManifestSignature = null;
+    let lastErrorToastAt = 0;
+
     manifestDateFilter.value = ui.localDateStr();
 
-    async function init() {
+    const printModalCtrl = ui.modal(document.getElementById('printModal'), {
+      onClose: () => {
+        document.body.classList.remove('printing-manifest-modal');
+      }
+    });
+
+    function resetManifestHeader(message) {
+      manifestHeaderInfo.innerHTML = `
+        <h3>Official Passenger Manifest</h3>
+        <p class="text-muted" style="font-size: 0.9rem; margin-top: 0.25rem;">${esc(message)}</p>
+      `;
+    }
+
+    function resolveManifestPaymentLabel(manifest) {
+      const matching = allPayments.filter(p =>
+        (manifest.id && p.manifest_id === manifest.id) ||
+        (manifest.booking_id && p.booking_id === manifest.booking_id)
+      );
+      const paidPayment = matching.find(p => p.payment_status === 'Paid');
+      const payment = paidPayment || matching[matching.length - 1] || null;
+      if (payment) {
+        const status = payment.payment_status || 'Paid';
+        const method = payment.payment_method ? ` (${payment.payment_method})` : '';
+        return `${status}${method}`;
+      }
+      if (manifest.booking_id) {
+        const booking = allBookings.find(b => b.id === manifest.booking_id);
+        if (booking && booking.status === 'Paid') return 'Paid';
+      }
+      if (Number(manifest.fare) === 0) return 'Waived';
+      return 'Unpaid';
+    }
+
+    async function init(isManual = false) {
       try {
-        crewMember = await api.crewMembers.getByUser(session.user_id);
-        boats = await api.boats.list();
+        const [crewMember, boats, trips, routes, terminals, manifests, passengers, bookings, payments] = await Promise.all([
+          api.crewMembers.getByUser(session.user_id),
+          api.boats.list(),
+          api.trips.list(),
+          api.routes.list(),
+          api.terminals.list(),
+          api.manifests.list(),
+          api.passengers.list(),
+          api.bookings.list(),
+          api.payments.list()
+        ]);
+
         assignedBoat = crewMember ? boats.find(b => b.id === crewMember.boat_id) || null : null;
+        allTrips = trips;
+        allRoutes = routes;
+        allTerminals = terminals;
+        allManifests = manifests;
+        allPassengers = passengers;
+        allBookings = bookings;
+        allPayments = payments;
 
-        allTrips = await api.trips.list();
-        allRoutes = await api.routes.list();
-        allTerminals = await api.terminals.list();
-        allManifests = await api.manifests.list();
-        allPassengers = await api.passengers.list();
-        allBookings = await api.bookings.list();
-
-        // A deep-linked ?trip_id= may belong to a past day: open the filter on that
-        // trip's date so the requested trip stays selectable (first load only).
         if (!initialDateApplied) {
           initialDateApplied = true;
           const initialTrip = initialTripId ? allTrips.find(t => t.id === initialTripId) : null;
@@ -239,117 +270,101 @@
         }
 
         const selectedDate = manifestDateFilter.value;
-        const boatTrips = assignedBoat ? allTrips.filter(t =>
-          t.boat_id === assignedBoat.id
-          && (!selectedDate || (t.departure_time && ui.localDateStr(t.departure_time) === selectedDate))
-        ) : [];
+        const boatTrips = (assignedBoat ? allTrips.filter(t =>
+          t.boat_id === assignedBoat.id &&
+          (!selectedDate || (t.departure_time && ui.localDateStr(t.departure_time) === selectedDate))
+        ) : []).slice().sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
 
-        const select = document.getElementById('tripSelect');
         if (boatTrips.length === 0) {
-          select.innerHTML = `<option value="">-- No trips scheduled${selectedDate ? ` on ${selectedDate}` : ''} --</option>`;
-          document.getElementById('manifestTableBody').innerHTML = '<tr><td colspan="4" class="table-message">No trips scheduled for the selected date.</td></tr>';
-          document.getElementById('totalsContainer').style.display = 'none';
+          const emptyOptSig = `EMPTY|${selectedDate}`;
+          if (emptyOptSig !== lastOptionsSignature) {
+            lastOptionsSignature = emptyOptSig;
+            const dateSuffix = selectedDate
+              ? ` on ${esc(ui.formatDisplayDate(selectedDate, { year: 'numeric', month: 'short', day: 'numeric' }))}`
+              : '';
+            select.innerHTML = `<option value="">-- No trips scheduled${dateSuffix} --</option>`;
+          }
+          selectedTripId = null;
+          lastManifestSignature = null;
+          resetManifestHeader(selectedDate ? `No trips scheduled for ${ui.formatDisplayDate(selectedDate, { year: 'numeric', month: 'short', day: 'numeric' })}.` : 'No trips scheduled for your vessel.');
+          tbody.innerHTML = '<tr><td colspan="4" class="table-message">No trips scheduled for the selected date.</td></tr>';
+          totalsContainer.style.display = 'none';
           return;
         }
 
-        const wanted = selectedTripId !== null ? selectedTripId : initialTripId;
-        select.innerHTML = '<option value="">-- Choose Trip --</option>' + boatTrips.map(t => {
-          const route = allRoutes.find(r => r.id === t.route_id) || {};
-          const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
-          const timeStr = new Date(t.departure_time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-          return `<option value="${t.id}" ${wanted === t.id ? 'selected' : ''}>${timeStr} → ${dest} (${t.trip_status})</option>`;
-        }).join('');
+        const routeMap = new Map(allRoutes.map(r => [r.id, r]));
+        const termMap = new Map(allTerminals.map(term => [term.id, term]));
+        const optionsSignature = JSON.stringify(boatTrips.map(t => [t.id, t.departure_time, t.route_id, t.trip_status]));
 
+        if (optionsSignature !== lastOptionsSignature) {
+          lastOptionsSignature = optionsSignature;
+          select.innerHTML = '<option value="">-- Choose Trip --</option>' + boatTrips.map(t => {
+            const route = routeMap.get(t.route_id) || {};
+            const dest = termMap.get(route.destination_terminal_id)?.name || 'Destination';
+            const timeStr = t.departure_time
+              ? ui.formatDisplayDateTime(t.departure_time, { dateStyle: 'short', timeStyle: 'short' })
+              : 'N/A';
+            return `<option value="${esc(t.id)}">${esc(timeStr)} &rarr; ${esc(dest)} (${esc(t.trip_status || 'Scheduled')})</option>`;
+          }).join('');
+        }
+
+        const wanted = selectedTripId !== null ? selectedTripId : initialTripId;
         if (wanted && boatTrips.some(t => t.id === wanted)) {
           selectedTripId = wanted;
           select.value = selectedTripId;
-          renderManifest(selectedTripId);
+          renderManifest(selectedTripId, isManual);
         } else if (wanted === '') {
           selectedTripId = '';
           select.value = '';
-          document.getElementById('manifestTableBody').innerHTML = '<tr><td colspan="4" class="table-message">Select a trip to view manifest.</td></tr>';
-          document.getElementById('totalsContainer').style.display = 'none';
-        } else if (boatTrips.length > 0) {
+          lastManifestSignature = null;
+          resetManifestHeader('Select a trip above to view its passenger manifest.');
+          tbody.innerHTML = '<tr><td colspan="4" class="table-message">Select a trip to view manifest.</td></tr>';
+          totalsContainer.style.display = 'none';
+        } else {
           selectedTripId = boatTrips[0].id;
           select.value = selectedTripId;
-          renderManifest(selectedTripId);
+          renderManifest(selectedTripId, isManual);
         }
-
-        select.onchange = (e) => {
-          const tripId = e.target.value;
-          selectedTripId = tripId;
-          if (tripId) {
-            // Use pushState so browser back button works through trip selections
-            window.history.pushState({}, '', `?trip_id=${tripId}`);
-            renderManifest(tripId);
-          } else {
-            document.getElementById('manifestTableBody').innerHTML = '<tr><td colspan="4" class="table-message">Select a trip to view manifest.</td></tr>';
-            document.getElementById('totalsContainer').style.display = 'none';
-          }
-        };
       } catch (err) {
-        console.error('Passenger list init error:', err);
-        document.getElementById('manifestTableBody').innerHTML = `<tr><td colspan="4" class="table-message" style="color: var(--danger);">Failed to load: ${ui.escapeHtml(err.message)}</td></tr>`;
-        document.getElementById('totalsContainer').style.display = 'none';
+        const now = Date.now();
+        if (isManual || now - lastErrorToastAt > 30000) {
+          lastErrorToastAt = now;
+          ui.showToast(err?.message || 'Failed to load manifest.', 'error');
+        }
+        if (lastManifestSignature === null) {
+          tbody.innerHTML = `<tr><td colspan="4" class="table-message text-danger">Failed to load: ${esc(err?.message || 'Unknown error')}</td></tr>`;
+          totalsContainer.style.display = 'none';
+        }
       }
     }
 
-    function renderManifest(tripId) {
+    function renderManifest(tripId, force = false) {
       const trip = allTrips.find(t => t.id === tripId);
       if (!trip) return;
-      // The dropdown is already vessel-scoped; this also stops a hand-edited ?trip_id
-      // from exposing another vessel's passenger names and ticket numbers.
       if (!assignedBoat || trip.boat_id !== assignedBoat.id) {
-        document.getElementById('manifestTableBody').innerHTML = '<tr><td colspan="4" class="table-message">This trip is not assigned to your vessel.</td></tr>';
-        document.getElementById('totalsContainer').style.display = 'none';
+        lastManifestSignature = null;
+        resetManifestHeader('This trip is not assigned to your vessel.');
+        tbody.innerHTML = '<tr><td colspan="4" class="table-message">This trip is not assigned to your vessel.</td></tr>';
+        totalsContainer.style.display = 'none';
         return;
       }
 
       const route = allRoutes.find(r => r.id === trip.route_id) || {};
       const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
       const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
-      const timeStr = new Date(trip.departure_time).toLocaleString();
+      const timeStr = trip.departure_time
+        ? ui.formatDisplayDateTime(trip.departure_time, { dateStyle: 'medium', timeStyle: 'short' })
+        : 'N/A';
 
-      document.getElementById('manifestHeaderInfo').innerHTML = `
-        <h3>Vessel Manifest: ${ui.escapeHtml(assignedBoat ? assignedBoat.name : 'Vessel')}</h3>
-        <p style="color: var(--text-muted); font-size: 0.9rem; margin-top: 0.25rem;">
-          Route: <strong>${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)}</strong> | Departure: <strong>${ui.escapeHtml(timeStr)}</strong> | Status: <span class="badge badge-${trip.trip_status.toLowerCase()}">${ui.escapeHtml(trip.trip_status)}</span>
-        </p>
-      `;
-
-      const search = document.getElementById('searchInput').value.toLowerCase();
+      const search = searchInput.value.toLowerCase().trim();
       const tripManifests = allManifests.filter(m => m.trip_id === tripId);
-
       const filtered = tripManifests.filter(m => {
         const psg = allPassengers.find(p => p.id === m.passenger_id) || { full_name: '' };
-        if (search && !psg.full_name.toLowerCase().includes(search) && !m.ticket_no.toLowerCase().includes(search)) return false;
-        return true;
+        if (!search) return true;
+        return (psg.full_name || '').toLowerCase().includes(search) ||
+          (m.ticket_no || '').toLowerCase().includes(search);
       });
 
-      const tbody = document.getElementById('manifestTableBody');
-      if (filtered.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="4" class="table-message">No passengers found in this manifest.</td></tr>';
-      } else {
-        tbody.innerHTML = filtered.map(m => {
-          const psg = allPassengers.find(p => p.id === m.passenger_id) || { full_name: 'Unknown Passenger', weight_kg: 65 };
-          const psgWeight = psg.weight_kg || 65;
-          const baggage = m.baggage_weight_kg || 0;
-
-          return `
-            <tr>
-              <td data-label="Ticket No."><code>${ui.escapeHtml(m.ticket_no)}</code></td>
-              <td data-label="Passenger"><strong>${ui.escapeHtml(psg.full_name)}</strong></td>
-              <td data-label="Type">${ui.escapeHtml(m.discount_type !== 'None' ? m.discount_type : 'Regular')}</td>
-              <td data-label="Baggage">${baggage.toFixed(1)} kg <small style="color: var(--text-muted);">(+${psgWeight}kg pax)</small></td>
-            </tr>
-          `;
-        }).join('');
-      }
-
-      // Totals describe the whole trip, never the search result subset: a filtered
-      // list used to show the full passenger count next to the subset's weight.
-      // Passenger count and load come from loadService so this matches the
-      // receptionist and port-manager screens (bookings holding seats are included).
       const load = loadService.computeTripLoad({
         manifests: allManifests,
         passengers: allPassengers,
@@ -357,42 +372,97 @@
         tripId
       });
       const totalPax = loadService.bookedPax(allManifests, allBookings, tripId);
+
+      const sig = JSON.stringify({
+        tripId,
+        status: trip.trip_status,
+        origin,
+        dest,
+        timeStr,
+        search,
+        totalPax,
+        totalLoad: load.total_load_kg,
+        rows: filtered.map(m => [m.id, m.ticket_no, m.passenger_id, m.discount_type, m.baggage_weight_kg])
+      });
+      if (!force && sig === lastManifestSignature) return;
+      lastManifestSignature = sig;
+
+      const statusSlug = (trip.trip_status || 'Scheduled').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'scheduled';
+      manifestHeaderInfo.innerHTML = `
+        <h3>Vessel Manifest: ${esc(assignedBoat.name || 'Vessel')}</h3>
+        <p class="text-muted" style="font-size: 0.9rem; margin-top: 0.25rem;">
+          Route: <strong>${esc(origin)} &rarr; ${esc(dest)}</strong> | Departure: <strong>${esc(timeStr)}</strong> | Status: <span class="badge badge-${esc(statusSlug)}">${esc(trip.trip_status || 'Scheduled')}</span>
+        </p>
+      `;
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="4" class="table-message">No passengers found in this manifest.</td></tr>';
+      } else {
+        tbody.innerHTML = filtered.map(m => {
+          const psg = allPassengers.find(p => p.id === m.passenger_id) || { full_name: 'Unknown Passenger', weight_kg: 65 };
+          const psgWeight = Number(psg.weight_kg) || 65;
+          const baggage = Number(m.baggage_weight_kg) || 0;
+          const ptype = m.discount_type && m.discount_type !== 'None' ? m.discount_type : 'Regular';
+
+          return `
+            <tr>
+              <td data-label="Ticket No."><code>${esc(m.ticket_no || 'N/A')}</code></td>
+              <td data-label="Passenger"><strong>${esc(psg.full_name || 'Unknown Passenger')}</strong></td>
+              <td data-label="Type">${esc(ptype)}</td>
+              <td data-label="Baggage">${baggage.toFixed(1)} kg <small class="text-muted">(+${psgWeight}kg pax)</small></td>
+            </tr>
+          `;
+        }).join('');
+      }
+
       const maxCap = assignedBoat ? assignedBoat.passenger_capacity : 50;
       const maxLoad = assignedBoat ? assignedBoat.max_load_kg : 2000;
 
       document.getElementById('totalPax').textContent = totalPax;
       document.getElementById('totalWeight').textContent = `${load.total_load_kg.toFixed(1)} kg`;
       document.getElementById('vesselLimits').textContent = `${totalPax} / ${maxCap} pax | ${load.total_load_kg.toFixed(1)} / ${maxLoad} kg`;
-      document.getElementById('totalsContainer').style.display = tripManifests.length > 0 ? 'block' : 'none';
+      totalsContainer.style.display = (tripManifests.length > 0 || totalPax > 0 || load.total_load_kg > 0) ? 'block' : 'none';
     }
 
-    document.getElementById('searchInput').oninput = () => {
-      const tripId = document.getElementById('tripSelect').value;
-      if (tripId) renderManifest(tripId);
+    select.onchange = (e) => {
+      const tripId = e.target.value;
+      selectedTripId = tripId;
+      if (tripId) {
+        window.history.pushState({ tripId }, '', `?trip_id=${encodeURIComponent(tripId)}`);
+        renderManifest(tripId, true);
+      } else {
+        window.history.pushState({ tripId: '' }, '', window.location.pathname);
+        lastManifestSignature = null;
+        resetManifestHeader('Select a trip above to view its passenger manifest.');
+        tbody.innerHTML = '<tr><td colspan="4" class="table-message">Select a trip to view manifest.</td></tr>';
+        totalsContainer.style.display = 'none';
+      }
+    };
+
+    window.addEventListener('popstate', () => {
+      const params = new URLSearchParams(window.location.search);
+      const nextTripId = params.get('trip_id') || '';
+      selectedTripId = nextTripId;
+      const trip = nextTripId ? allTrips.find(t => t.id === nextTripId) : null;
+      if (trip?.departure_time) {
+        manifestDateFilter.value = ui.localDateStr(trip.departure_time);
+      }
+      lastOptionsSignature = null;
+      lastManifestSignature = null;
+      init(true);
+    });
+
+    searchInput.oninput = () => {
+      const tripId = select.value;
+      if (tripId) renderManifest(tripId, true);
     };
 
     manifestDateFilter.onchange = () => {
-      init();
+      selectedTripId = null;
+      lastOptionsSignature = null;
+      lastManifestSignature = null;
+      init(true);
     };
-
-    // Print Modal Functions
-    let currentPrintTripId = null;
-
-    function openPrintModal() {
-      const tripId = document.getElementById('tripSelect').value;
-      if (!tripId) {
-        ui.showToast('Please select a trip first.', 'warning');
-        return;
-      }
-      currentPrintTripId = tripId;
-      populatePrintModal(tripId);
-      document.getElementById('printModal').style.display = 'flex';
-    }
-
-    function closePrintModal() {
-      document.getElementById('printModal').style.display = 'none';
-      currentPrintTripId = null;
-    }
 
     function populatePrintModal(tripId) {
       const trip = allTrips.find(t => t.id === tripId);
@@ -401,7 +471,9 @@
       const route = allRoutes.find(r => r.id === trip.route_id) || {};
       const origin = allTerminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
       const dest = allTerminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
-      const timeStr = new Date(trip.departure_time).toLocaleString();
+      const timeStr = trip.departure_time
+        ? ui.formatDisplayDateTime(trip.departure_time, { dateStyle: 'short', timeStyle: 'short' })
+        : 'N/A';
       const boatName = assignedBoat ? assignedBoat.name : 'Vessel';
 
       const tripManifests = allManifests.filter(m => m.trip_id === tripId);
@@ -415,121 +487,76 @@
       const maxCap = assignedBoat ? assignedBoat.passenger_capacity : 50;
       const maxLoad = assignedBoat ? assignedBoat.max_load_kg : 2000;
 
-      let rowsHtml = '';
-      if (tripManifests.length === 0) {
-        rowsHtml = '<tr><td colspan="6" style="text-align: center; color: #64748b; padding: 20px;">No passengers in this manifest.</td></tr>';
-      } else {
-        rowsHtml = tripManifests.map(m => {
-          const psg = allPassengers.find(p => p.id === m.passenger_id) || { full_name: 'Unknown Passenger', weight_kg: 65 };
-          const psgWeight = psg.weight_kg || 65;
-          const baggage = m.baggage_weight_kg || 0;
-          const fare = m.fare || 0;
-          const ptype = m.discount_type !== 'None' ? m.discount_type : 'Regular';
-          return `
-            <tr style="border-bottom: 1px dashed #cbd5e1;">
-              <td style="padding: 6px 4px; font-size: 11px;">${ui.escapeHtml(m.ticket_no)}</td>
-              <td style="padding: 6px 4px; font-size: 11px;">${ui.escapeHtml(psg.full_name)}</td>
-              <td style="padding: 6px 4px; font-size: 11px;">${ui.escapeHtml(ptype)}</td>
-              <td style="padding: 6px 4px; font-size: 11px; text-align: right;">₱${fare.toFixed(2)}</td>
-              <td style="padding: 6px 4px; font-size: 11px; text-align: right;">${baggage.toFixed(1)} kg</td>
-              <td style="padding: 6px 4px; font-size: 11px; text-align: center;">
-                <span style="background:#e2e8f0; color:#334155; padding: 2px 6px; border-radius: 3px; font-size: 10px;">${ui.escapeHtml(ptype)}</span>
-              </td>
-            </tr>`;
-        }).join('');
-      }
+      // CR-01 & CR-03: 80mm thermal-safe stacked layout showing real Payment status/method
+      const rowsHtml = tripManifests.length === 0
+        ? '<div style="text-align: center; color: #64748b; padding: 14px 0;">No passengers in this manifest.</div>'
+        : tripManifests.map((m, idx) => {
+            const psg = allPassengers.find(p => p.id === m.passenger_id) || { full_name: 'Unknown Passenger' };
+            const baggage = Number(m.baggage_weight_kg) || 0;
+            const fare = Number(m.fare) || 0;
+            const ptype = m.discount_type && m.discount_type !== 'None' ? m.discount_type : 'Regular';
+            const paymentLabel = resolveManifestPaymentLabel(m);
+            return `
+              <div class="thermal-pax-row">
+                <div class="thermal-pax-top">
+                  <span>${idx + 1}. ${esc(psg.full_name || 'Unknown Passenger')}</span>
+                  <span>&#8369;${fare.toFixed(2)}</span>
+                </div>
+                <div class="thermal-pax-meta">
+                  <span>Tkt: ${esc(m.ticket_no || 'N/A')}</span>
+                  <span>${esc(ptype)} | Bag: ${baggage.toFixed(1)}kg</span>
+                </div>
+                <div class="thermal-pax-meta">
+                  <span>Payment:</span>
+                  <strong>${esc(paymentLabel)}</strong>
+                </div>
+              </div>`;
+          }).join('');
 
+      const printedAt = ui.formatDisplayDateTime(new Date().toISOString(), { dateStyle: 'short', timeStyle: 'short' });
       document.getElementById('printContent').innerHTML = `
-        <div style="margin-bottom: 12px; text-align: center;">
-          <div style="font-size: 14px; font-weight: bold; margin-bottom: 4px;">BOATTRACK / BINANGONAN PORT</div>
+        <div style="margin-bottom: 10px; text-align: center;">
+          <div style="font-size: 13px; font-weight: bold; margin-bottom: 2px;">BOATTRACK / BINANGONAN PORT</div>
           <div style="font-size: 10px; color: #64748b;">Official Passenger Manifest</div>
         </div>
-        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 4px; font-size: 10px; margin-bottom: 8px;">
-          <div><strong>Vessel:</strong> ${ui.escapeHtml(boatName)}</div>
-          <div><strong>Route:</strong> ${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)}</div>
-          <div><strong>Departure:</strong> ${ui.escapeHtml(timeStr)}</div>
-          <div><strong>Status:</strong> ${ui.escapeHtml(trip.trip_status)}</div>
+        <div style="font-size: 10px; margin-bottom: 8px; display: flex; flex-direction: column; gap: 2px;">
+          <div><strong>Vessel:</strong> ${esc(boatName)}</div>
+          <div><strong>Route:</strong> ${esc(origin)} &rarr; ${esc(dest)}</div>
+          <div><strong>Departure:</strong> ${esc(timeStr)}</div>
+          <div><strong>Status:</strong> ${esc(trip.trip_status || 'Scheduled')}</div>
         </div>
-        <div style="border-top: 1px solid #000; margin: 8px 0;"></div>
-        <table style="width: 100%; border-collapse: collapse; font-size: 11px;">
-          <thead>
-            <tr style="background: #f1f5f9; border-bottom: 2px solid #000;">
-              <th style="padding: 6px 4px; text-align: left; font-weight: 600;">Ticket No.</th>
-              <th style="padding: 6px 4px; text-align: left; font-weight: 600;">Passenger Name</th>
-              <th style="padding: 6px 4px; text-align: left; font-weight: 600;">Type</th>
-              <th style="padding: 6px 4px; text-align: right; font-weight: 600;">Fare</th>
-              <th style="padding: 6px 4px; text-align: right; font-weight: 600;">Baggage</th>
-              <th style="padding: 6px 4px; text-align: center; font-weight: 600;">Payment</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${rowsHtml}
-          </tbody>
-        </table>
+        <div style="border-top: 1px solid #000; margin: 6px 0;"></div>
+        <div>${rowsHtml}</div>
         <div style="border-top: 2px solid #000; margin: 8px 0; padding-top: 8px; font-size: 10px;">
           <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
             <span>Total Passengers:</span> <strong>${totalPax} / ${maxCap}</strong>
           </div>
-          <div style="display: flex; justify-content: space-between; margin-bottom: 4px;">
+          <div style="display: flex; justify-content: space-between;">
             <span>Total Load:</span> <strong>${load.total_load_kg.toFixed(1)} / ${maxLoad} kg</strong>
           </div>
         </div>
         <div style="border-top: 1px solid #000; margin-top: 8px; padding-top: 8px; font-size: 9px; text-align: center; color: #64748b;">
-          Printed by ${ui.escapeHtml(session.full_name)} on ${new Date().toLocaleString()}<br>
+          Printed by ${esc(session.full_name || 'Crew')} on ${esc(printedAt)}<br>
           BOATTRACK Binangonan Port
         </div>
       `;
     }
 
-    document.getElementById('closePrintModal').onclick = closePrintModal;
-    document.getElementById('openPrintModalBtn').onclick = openPrintModal;
-
-    document.getElementById('printModal').onclick = (e) => {
-      if (e.target === document.getElementById('printModal')) closePrintModal();
+    document.getElementById('openPrintModalBtn').onclick = () => {
+      const tripId = select.value;
+      if (!tripId) {
+        ui.showToast('Please select a trip first.', 'warning');
+        return;
+      }
+      populatePrintModal(tripId);
+      document.body.classList.add('printing-manifest-modal');
+      printModalCtrl.open();
     };
+    document.getElementById('closePrintModal').onclick = () => printModalCtrl.close();
+    document.getElementById('confirmPrintBtn').onclick = () => window.print();
 
-    init();
-    // Auto-refresh trip list and manifest data every 5s and on storage events
-    ui.setupSync(init);
-
-    // Sidebar drawer toggle (mobile)
-    const sidebar = document.querySelector('.admin-sidebar');
-    const sidebarToggle = document.getElementById('sidebarToggle');
-    const sidebarBackdrop = document.getElementById('sidebarBackdrop');
-    
-    function openSidebar() {
-      sidebar.classList.add('open');
-      sidebarBackdrop.classList.add('open');
-      sidebarToggle.setAttribute('aria-expanded', 'true');
-      document.body.classList.add('sidebar-open');
-    }
-    
-    function closeSidebar() {
-      sidebar.classList.remove('open');
-      sidebarBackdrop.classList.remove('open');
-      sidebarToggle.setAttribute('aria-expanded', 'false');
-      document.body.classList.remove('sidebar-open');
-    }
-    
-    sidebarToggle?.addEventListener('click', () => {
-      if (sidebar.classList.contains('open')) closeSidebar();
-      else openSidebar();
-    });
-    
-    sidebarBackdrop?.addEventListener('click', closeSidebar);
-    
-    // Close sidebar on navigation link click (mobile)
-    sidebar?.querySelectorAll('.sidebar-menu a').forEach(link => {
-      link.addEventListener('click', () => {
-        if (window.innerWidth <= 992) closeSidebar();
-      });
-    });
-
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
+    await init(true);
+    ui.setupSync(() => init(false));
   </script>
 </body>
 </html>

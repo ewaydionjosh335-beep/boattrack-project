@@ -3,50 +3,27 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Dashboard - BoatTrack</title>
+  <title>Dashboard - BoatTrack Crew</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
-  <style>
-    .admin-layout { display: flex; min-height: 100vh; min-height: 100dvh; }
-  </style>
 </head>
 <body class="admin-layout crew-portal">
 
-  <!-- Sidebar -->
-  <aside class="admin-sidebar">
-    <div class="sidebar-header">
-      <span class="sidebar-brand">
-        <svg class="sidebar-logo" aria-hidden="true"><use href="/assets/icons.svg#i-boat"></use></svg>
-        <span class="sidebar-brand-text">Crew</span>
-      </span>
-    </div>
-    <nav class="sidebar-menu" aria-label="Crew">
-      <a href="/crew/dashboard.html" data-page="dashboard" class="active" aria-current="page"><svg aria-hidden="true"><use href="/assets/icons.svg#i-dashboard"></use></svg> Dashboard</a>
-      <a href="/crew/my-trips.html" data-page="my-trips"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> My Trips</a>
-      <a href="/crew/inspections.html" data-page="inspections"><svg aria-hidden="true"><use href="/assets/icons.svg#i-bookings"></use></svg> Inspections</a>
-      <a href="/crew/sos.html" data-page="sos"><svg aria-hidden="true"><use href="/assets/icons.svg#i-sos"></use></svg> SOS Emergency</a>
-      <a href="/crew/profile.html" data-page="profile"><svg aria-hidden="true"><use href="/assets/icons.svg#i-users"></use></svg> Profile</a>
-      <button type="button" class="sidebar-logout" id="logoutBtn"><svg aria-hidden="true"><use href="/assets/icons.svg#i-logout"></use></svg> Logout</button>
-    </nav>
-  </aside>
+  <div id="sidebarContainer"></div>
 
-  <!-- Main Content Area -->
   <div class="admin-main">
     <header class="admin-header">
-      <button type="button" class="sidebar-toggle" id="sidebarToggle" aria-label="Open navigation menu" aria-expanded="false" aria-controls="sidebar">
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 12h18"/><path d="M3 6h18"/><path d="M3 18h18"/></svg>
-      </button>
-      <h2 style="font-size: 1.25rem; font-weight: 700; color: var(--primary);">Dashboard</h2>
+      <h2>Dashboard</h2>
     </header>
 
     <div class="admin-content">
-      <!-- ASSIGNED BOAT & SOS PROMINENT CARD -->
+      <!-- ASSIGNED BOAT, SOS & GPS CARDS -->
       <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 1.5rem; margin-bottom: 1.5rem;">
         <div class="card" id="boatInfoCard">
           <h3>Assigned Vessel</h3>
-          <p style="color: var(--text-muted); margin-top: 0.5rem;">Loading vessel details...</p>
+          <p class="text-muted" style="margin-top: 0.5rem;">Loading vessel details...</p>
         </div>
 
         <div class="card" id="sosCard" style="border: 2px solid var(--danger); background: #fef2f2;">
@@ -55,12 +32,12 @@
             Emergency SOS
           </h3>
           <p id="sosStatusText" style="font-size: 0.9rem; margin: 0.75rem 0; color: #7f1d1d;">Checking vessel status...</p>
-          <a href="/crew/sos.html" id="sosActionBtn" class="btn" style="background: var(--danger); color: white; display: inline-block;">Trigger SOS Alert</a>
+          <a href="/crew/sos.html" id="sosActionBtn" class="btn" style="background: var(--danger); color: white; display: inline-flex;">Trigger SOS Alert</a>
         </div>
 
         <div class="card" id="gpsCard">
           <h3>Vessel Departure &amp; GPS Broadcast</h3>
-          <p id="gpsStatusText" style="font-size: 0.9rem; margin: 0.75rem 0; color: var(--text-muted);">Click <strong>Departing Now</strong> when your vessel is ready to leave so the live departure board announces your trip and streams live arrival estimates.</p>
+          <p id="gpsStatusText" class="text-muted" style="font-size: 0.9rem; margin: 0.75rem 0;">Click <strong>Departing Now</strong> when your vessel is ready to leave so the live departure board announces your trip and streams live arrival estimates.</p>
           <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
             <button type="button" class="btn btn-primary" id="shareGpsBtn" disabled>Departing Now</button>
             <button type="button" class="btn btn-outline" id="simulateGpsBtn" disabled>Simulate Movement</button>
@@ -71,7 +48,7 @@
       <!-- TODAY'S TRIPS -->
       <div class="card">
         <div class="card-header-row">
-          <h3>Trips & Inspections</h3>
+          <h3>Trips &amp; Inspections</h3>
           <div style="display: flex; gap: 0.75rem; align-items: flex-end; flex-wrap: wrap;">
             <div class="form-group" style="margin-bottom: 0; min-width: 160px;">
               <label class="form-label" for="tripsDateFilter">Date</label>
@@ -101,198 +78,48 @@
       </div>
     </div>
   </div>
-  
-  <!-- Sidebar backdrop for mobile drawer -->
-  <div class="sidebar-backdrop" id="sidebarBackdrop" aria-hidden="true"></div>
 
-  
   <script type="module">
     import { api } from '/js/api.js';
     import { seedDatabase } from '/js/seed.js';
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
     import { loadService } from '/js/services/loadService.js';
+    import { CrewSidebar } from '/crew/_sidebar.js';
 
     await seedDatabase();
     const session = await auth.requireAuth(['crew']);
     if (!session) throw new Error('Unauthorized');
     auth.watchCrewStatus();
 
+    await CrewSidebar.mount({ activePage: 'dashboard' });
+
+    const esc = ui.escapeHtml;
     const shareGpsBtn = document.getElementById('shareGpsBtn');
     const simulateGpsBtn = document.getElementById('simulateGpsBtn');
     const gpsStatusText = document.getElementById('gpsStatusText');
+    const tripsDateFilter = document.getElementById('tripsDateFilter');
+    tripsDateFilter.value = ui.localDateStr();
+
     let gpsWatchId = null;
     let simulateTimer = null;
     let lastSharedAt = 0;
     let isDepartingAnnounced = false;
+    let isTogglingDeparting = false;
+    let currentAssignedBoat = null;
+    let canBroadcastNow = false;
+    let lastTableSignature = null;
+    let lastErrorToastAt = 0;
 
-    function syncDepartingButtonState(active) {
-      isDepartingAnnounced = active;
-      if (active) {
-        shareGpsBtn.textContent = 'Stop Departing';
-        shareGpsBtn.classList.remove('btn-primary');
-        shareGpsBtn.classList.add('btn-accent');
-      } else {
-        shareGpsBtn.textContent = 'Departing Now';
-        shareGpsBtn.classList.remove('btn-accent');
-        shareGpsBtn.classList.add('btn-primary');
-      }
+    function formatPhtClockNow() {
+      return new Date().toLocaleTimeString('en-PH', {
+        timeZone: 'Asia/Manila',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit'
+      });
     }
 
-    // All data fetching and rendering in one function so ui.setupSync can re-run it
-    async function render() {
-      try {
-        const crewMember = await api.crewMembers.getByUser(session.user_id);
-        const boats = await api.boats.list();
-        const assignedBoat = crewMember ? boats.find(b => b.id === crewMember.boat_id) || null : null;
-
-      // Departure & GPS broadcasting needs an assigned active vessel.
-      const canBroadcast = Boolean(assignedBoat && assignedBoat.boat_status === 'Active');
-      document.getElementById('shareGpsBtn').disabled = !canBroadcast;
-      document.getElementById('simulateGpsBtn').disabled = !canBroadcast;
-
-      const boatInfoCard = document.getElementById('boatInfoCard');
-      if (!assignedBoat) {
-        boatInfoCard.innerHTML = `
-          <h3>Assigned Vessel</h3>
-          <p style="color: var(--danger); margin-top: 0.5rem;">No vessel currently assigned to your crew account.</p>
-        `;
-      } else {
-        // A suspended vessel must not read as healthy: the manager blocks its departures,
-        // so the badge and a warning line have to say the same thing here.
-        const boatBadgeClass = assignedBoat.boat_status === 'Active' ? 'badge-active' : 'badge-suspended';
-        const boatWarning = assignedBoat.boat_status === 'Active'
-          ? ''
-          : `<div style="margin-top: 0.75rem; font-size: 0.85rem; color: var(--danger); font-weight: 600;">This vessel is ${ui.escapeHtml(assignedBoat.boat_status)}. Departures are held until the port manager reactivates it.</div>`;
-        boatInfoCard.innerHTML = `
-          <div style="display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 0.5rem;">
-            <div>
-              <h3 style="margin-bottom: 0.25rem;">${ui.escapeHtml(assignedBoat.name)}</h3>
-              <span style="font-size: 0.85rem; color: var(--text-muted);">${ui.escapeHtml(assignedBoat.boat_type)} | Max Pax: ${ui.escapeHtml(assignedBoat.passenger_capacity)} | Max Load: ${ui.escapeHtml(assignedBoat.max_load_kg)} kg</span>
-            </div>
-            <span class="badge ${boatBadgeClass}">${ui.escapeHtml(assignedBoat.boat_status)}</span>
-          </div>
-          <div style="margin-top: 1rem; font-size: 0.9rem; display: flex; flex-direction: column; gap: 0.375rem;">
-            <div>Registration: <strong>${ui.escapeHtml(assignedBoat.registration_status)}</strong></div>
-            <div>Remarks: ${ui.escapeHtml(assignedBoat.remarks || 'None')}</div>
-          </div>
-          ${boatWarning}
-        `;
-      }
-
-      // Load trips & inspections
-      const trips = await api.trips.list();
-      const routes = await api.routes.list();
-      const terminals = await api.terminals.list();
-      const manifests = await api.manifests.list();
-      const bookings = await api.bookings.list();
-      const inspections = await api.inspections.list();
-
-      // Sync the "Departing Now" button state with persisted trip data across page reloads.
-      const todayPht = ui.localDateStr();
-      const announcedTrip = assignedBoat ? trips.find(t =>
-        t.boat_id === assignedBoat.id &&
-        Boolean(t.departing_announced) &&
-        t.departure_time &&
-        ui.localDateStr(t.departure_time) === todayPht
-      ) : null;
-      syncDepartingButtonState(Boolean(announcedTrip));
-
-      // PHT calendar day, matching the rest of the app. toISOString() is UTC, so it rolled
-      // the day over at 08:00 PHT and hid today's early trips. The date filter defaults
-      // to today; picking another date shows that day's trips instead.
-      const selectedDate = tripsDateFilter.value;
-      const boatTrips = assignedBoat ? trips.filter(t =>
-        t.boat_id === assignedBoat.id && (!selectedDate || ui.localDateStr(t.departure_time) === selectedDate)
-      ) : [];
-
-      // SOS is only available while the vessel actually operates today. Both this card
-      // and the SOS page use ui.todaysDepartedTrip, so they can never disagree, and a
-      // stale Departed trip from a previous day no longer keeps the trigger enabled.
-      const activeSosTrip = ui.todaysDepartedTrip(trips, assignedBoat ? assignedBoat.id : null);
-      const sosStatusText = document.getElementById('sosStatusText');
-      const sosActionBtn = document.getElementById('sosActionBtn');
-
-      if (activeSosTrip) {
-        sosStatusText.textContent = 'Your vessel has a Departed trip today. SOS distress reporting is enabled.';
-        sosActionBtn.setAttribute('href', '/crew/sos.html');
-        sosActionBtn.removeAttribute('aria-disabled');
-        sosActionBtn.style.opacity = '';
-        sosActionBtn.style.cursor = '';
-        sosActionBtn.style.pointerEvents = '';
-      } else {
-        sosStatusText.textContent = 'No Departed trip scheduled for today. SOS distress reporting is unavailable.';
-        sosActionBtn.removeAttribute('href');
-        sosActionBtn.setAttribute('aria-disabled', 'true');
-        sosActionBtn.style.opacity = '0.5';
-        sosActionBtn.style.cursor = 'not-allowed';
-        sosActionBtn.style.pointerEvents = 'none';
-      }
-
-      const tbody = document.getElementById('todayTripsBody');
-      if (boatTrips.length === 0) {
-        tbody.innerHTML = `<tr><td colspan="7" class="table-message">No trips scheduled${selectedDate ? ` on ${selectedDate}` : ''}.</td></tr>`;
-      } else {
-        tbody.innerHTML = boatTrips.map(t => {
-          const route = routes.find(r => r.id === t.route_id) || {};
-          const origin = terminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
-          const dest = terminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
-          const timeStr = new Date(t.departure_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          
-          // Booked passengers, not manifest rows: approved bookings hold seats before
-          // they are manifested, and this is the count the rest of the app reports.
-          const paxCount = loadService.bookedPax(manifests, bookings, t.id);
-          const reqPax = t.required_passengers || 0;
-          const isMatch = paxCount >= reqPax;
-
-          const tripInspections = inspections.filter(i => i.trip_id === t.id && i.boat_id === t.boat_id);
-          // Use the latest inspection of each type (by inspected_at), not the oldest.
-          const preInsp = tripInspections
-            .filter(i => i.inspection_type === 'Pre-departure')
-            .sort((a, b) => new Date(b.inspected_at) - new Date(a.inspected_at))[0] || null;
-          const postInsp = tripInspections
-            .filter(i => i.inspection_type === 'Post-arrival')
-            .sort((a, b) => new Date(b.inspected_at) - new Date(a.inspected_at))[0] || null;
-
-          const preBadge = preInsp ? `<span class="badge ${preInsp.overall === 'Passed' ? 'badge-active' : 'badge-danger'}">${preInsp.overall}</span>` : '<span class="badge badge-pending">Pending</span>';
-          const postBadge = postInsp ? `<span class="badge ${postInsp.overall === 'Passed' ? 'badge-active' : 'badge-danger'}">${postInsp.overall}</span>` : '<span class="badge badge-pending">Pending</span>';
-
-          const displayStatus = t.departing_announced && !['Cancelled', 'Delayed', 'Held', 'Arrived'].includes(t.trip_status)
-            ? 'Departing'
-            : t.trip_status;
-          return `
-            <tr>
-              <td data-label="Route">${ui.escapeHtml(origin)} → ${ui.escapeHtml(dest)}</td>
-              <td data-label="Departure">${timeStr}</td>
-              <td data-label="Status"><span class="badge badge-${displayStatus.toLowerCase()}">${ui.escapeHtml(displayStatus)}</span></td>
-              <td data-label="Pax vs Req">${paxCount} / Req: ${reqPax} ${isMatch ? '(Match)' : '(Mismatch)'}</td>
-              <td data-label="Pre-Departure">${preBadge}</td>
-              <td data-label="Post-Arrival">${postBadge}</td>
-              <td class="cell-action">
-                <div class="table-actions">
-                  <a href="/crew/passenger-list.html?trip_id=${t.id}" class="btn btn-outline btn-sm">Manifest</a>
-                  <a href="/crew/inspections.html?trip_id=${t.id}" class="btn btn-outline btn-sm">Inspect</a>
-                </div>
-              </td>
-            </tr>
-          `;
-        }).join('');
-      }
-    } catch (err) {
-        console.error('Dashboard render error:', err);
-        document.getElementById('todayTripsBody').innerHTML = `<tr><td colspan="7" class="table-message" style="color: var(--danger);">Failed to load dashboard: ${ui.escapeHtml(err.message)}</td></tr>`;
-      }
-    }
-
-    const tripsDateFilter = document.getElementById('tripsDateFilter');
-    tripsDateFilter.value = ui.localDateStr();
-    tripsDateFilter.onchange = render;
-
-    // Initial render + auto-refresh every 5s and on storage events
-    await render();
-    ui.setupSync(render);
-
-    // --- Vessel Departure Announcement & GPS Broadcast handlers ---
     function stopGpsWatch() {
       if (gpsWatchId !== null) {
         navigator.geolocation.clearWatch(gpsWatchId);
@@ -308,57 +135,275 @@
       simulateGpsBtn.textContent = 'Simulate Movement';
     }
 
+    function syncDepartingButtonState(active) {
+      isDepartingAnnounced = active;
+      if (active) {
+        shareGpsBtn.textContent = 'Stop Departing';
+        shareGpsBtn.classList.remove('btn-primary');
+        shareGpsBtn.classList.add('btn-accent');
+      } else {
+        shareGpsBtn.textContent = 'Departing Now';
+        shareGpsBtn.classList.remove('btn-accent');
+        shareGpsBtn.classList.add('btn-primary');
+      }
+    }
+
+    async function render(isManual = false) {
+      try {
+        const [crewMember, boats, trips, routes, terminals, manifests, bookings, inspections] = await Promise.all([
+          api.crewMembers.getByUser(session.user_id),
+          api.boats.list(),
+          api.trips.list(),
+          api.routes.list(),
+          api.terminals.list(),
+          api.manifests.list(),
+          api.bookings.list(),
+          api.inspections.list()
+        ]);
+
+        const assignedBoat = crewMember ? boats.find(b => b.id === crewMember.boat_id) || null : null;
+        currentAssignedBoat = assignedBoat;
+
+        // CR-06: Departure & GPS broadcasting requires an assigned Active vessel;
+        // stop any active GPS watch or simulation immediately if suspended/unassigned.
+        canBroadcastNow = Boolean(assignedBoat && assignedBoat.boat_status === 'Active');
+        if (!canBroadcastNow) {
+          const wasStreaming = gpsWatchId !== null || simulateTimer !== null;
+          stopGpsWatch();
+          stopSimulation();
+          if (wasStreaming) {
+            gpsStatusText.textContent = assignedBoat
+              ? `GPS broadcast stopped because ${assignedBoat.name} is ${assignedBoat.boat_status}.`
+              : 'GPS broadcast stopped because no active vessel is assigned.';
+          }
+        }
+        if (!isTogglingDeparting) {
+          shareGpsBtn.disabled = !canBroadcastNow;
+        }
+        simulateGpsBtn.disabled = !canBroadcastNow;
+
+        const boatInfoCard = document.getElementById('boatInfoCard');
+        if (!assignedBoat) {
+          boatInfoCard.innerHTML = `
+            <h3>Assigned Vessel</h3>
+            <p class="text-danger" style="margin-top: 0.5rem;">No vessel currently assigned to your crew account.</p>
+          `;
+        } else {
+          const boatBadgeClass = assignedBoat.boat_status === 'Active' ? 'badge-active' : 'badge-suspended';
+          const boatWarning = assignedBoat.boat_status === 'Active'
+            ? ''
+            : `<div class="text-danger" style="margin-top: 0.75rem; font-size: 0.85rem; font-weight: 600;">This vessel is ${esc(assignedBoat.boat_status)}. Departures are held until the port manager reactivates it.</div>`;
+          boatInfoCard.innerHTML = `
+            <div style="display: flex; justify-content: space-between; align-items: start; flex-wrap: wrap; gap: 0.5rem;">
+              <div>
+                <h3 style="margin-bottom: 0.25rem;">${esc(assignedBoat.name)}</h3>
+                <span class="text-muted" style="font-size: 0.85rem;">${esc(assignedBoat.boat_type)} | Max Pax: ${esc(assignedBoat.passenger_capacity)} | Max Load: ${esc(assignedBoat.max_load_kg)} kg</span>
+              </div>
+              <span class="badge ${boatBadgeClass}">${esc(assignedBoat.boat_status)}</span>
+            </div>
+            <div style="margin-top: 1rem; font-size: 0.9rem; display: flex; flex-direction: column; gap: 0.375rem;">
+              <div>Registration: <strong>${esc(assignedBoat.registration_status)}</strong></div>
+              <div>Remarks: ${esc(assignedBoat.remarks || 'None')}</div>
+            </div>
+            ${boatWarning}
+          `;
+        }
+
+        const todayPht = ui.localDateStr();
+        const announcedTrip = assignedBoat ? trips.find(t =>
+          t.boat_id === assignedBoat.id &&
+          Boolean(t.departing_announced) &&
+          t.departure_time &&
+          ui.localDateStr(t.departure_time) === todayPht
+        ) : null;
+        syncDepartingButtonState(Boolean(announcedTrip));
+
+        const selectedDate = tripsDateFilter.value;
+        const boatTrips = (assignedBoat ? trips.filter(t =>
+          t.boat_id === assignedBoat.id &&
+          (!selectedDate || (t.departure_time && ui.localDateStr(t.departure_time) === selectedDate))
+        ) : []).slice().sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
+
+        const activeSosTrip = ui.todaysDepartedTrip(trips, assignedBoat ? assignedBoat.id : null);
+        const sosStatusText = document.getElementById('sosStatusText');
+        const sosActionBtn = document.getElementById('sosActionBtn');
+
+        if (activeSosTrip) {
+          sosStatusText.textContent = 'Your vessel has a Departed trip today. SOS distress reporting is enabled.';
+          sosActionBtn.setAttribute('href', '/crew/sos.html');
+          sosActionBtn.removeAttribute('aria-disabled');
+          sosActionBtn.style.opacity = '';
+          sosActionBtn.style.cursor = '';
+          sosActionBtn.style.pointerEvents = '';
+        } else {
+          sosStatusText.textContent = 'No Departed trip scheduled for today. SOS distress reporting is unavailable.';
+          sosActionBtn.removeAttribute('href');
+          sosActionBtn.setAttribute('aria-disabled', 'true');
+          sosActionBtn.style.opacity = '0.5';
+          sosActionBtn.style.cursor = 'not-allowed';
+          sosActionBtn.style.pointerEvents = 'none';
+        }
+
+        const routeMap = new Map(routes.map(r => [r.id, r]));
+        const termMap = new Map(terminals.map(term => [term.id, term]));
+
+        const rowsModel = boatTrips.map(t => {
+          const route = routeMap.get(t.route_id) || {};
+          const origin = termMap.get(route.origin_terminal_id)?.name || 'Origin';
+          const dest = termMap.get(route.destination_terminal_id)?.name || 'Destination';
+          const timeStr = t.departure_time ? ui.formatDisplayTime(t.departure_time) : 'N/A';
+
+          const paxCount = loadService.bookedPax(manifests, bookings, t.id);
+          const reqPax = t.required_passengers || 0;
+          const isMatch = paxCount >= reqPax;
+
+          const tripInspections = inspections.filter(i => i.trip_id === t.id && i.boat_id === t.boat_id);
+          const preInsp = tripInspections
+            .filter(i => i.inspection_type === 'Pre-departure')
+            .sort((a, b) => (ui.parsePhtMs(b.inspected_at) || 0) - (ui.parsePhtMs(a.inspected_at) || 0))[0] || null;
+          const postInsp = tripInspections
+            .filter(i => i.inspection_type === 'Post-arrival')
+            .sort((a, b) => (ui.parsePhtMs(b.inspected_at) || 0) - (ui.parsePhtMs(a.inspected_at) || 0))[0] || null;
+
+          const displayStatus = t.departing_announced && !['Cancelled', 'Delayed', 'Held', 'Arrived'].includes(t.trip_status)
+            ? 'Departing'
+            : (t.trip_status || 'Scheduled');
+
+          return {
+            id: t.id,
+            origin,
+            dest,
+            timeStr,
+            displayStatus,
+            paxCount,
+            reqPax,
+            isMatch,
+            preOverall: preInsp ? (preInsp.overall || 'Pending') : null,
+            postOverall: postInsp ? (postInsp.overall || 'Pending') : null
+          };
+        });
+
+        const tableSig = JSON.stringify({ selectedDate, rowsModel });
+        if (!isManual && tableSig === lastTableSignature) return;
+        lastTableSignature = tableSig;
+
+        const tbody = document.getElementById('todayTripsBody');
+        if (rowsModel.length === 0) {
+          const dateLabel = selectedDate
+            ? ` on ${esc(ui.formatDisplayDate(selectedDate, { year: 'numeric', month: 'short', day: 'numeric' }))}`
+            : '';
+          tbody.innerHTML = `<tr><td colspan="7" class="table-message">No trips scheduled${dateLabel}.</td></tr>`;
+        } else {
+          tbody.innerHTML = rowsModel.map(row => {
+            const statusSlug = row.displayStatus.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'scheduled';
+            const preBadge = row.preOverall
+              ? `<span class="badge ${row.preOverall === 'Passed' ? 'badge-active' : 'badge-danger'}">${esc(row.preOverall)}</span>`
+              : '<span class="badge badge-pending">Pending</span>';
+            const postBadge = row.postOverall
+              ? `<span class="badge ${row.postOverall === 'Passed' ? 'badge-active' : 'badge-danger'}">${esc(row.postOverall)}</span>`
+              : '<span class="badge badge-pending">Pending</span>';
+            const encodedTripId = encodeURIComponent(row.id);
+
+            return `
+              <tr>
+                <td data-label="Route">${esc(row.origin)} &rarr; ${esc(row.dest)}</td>
+                <td data-label="Departure">${esc(row.timeStr)}</td>
+                <td data-label="Status"><span class="badge badge-${esc(statusSlug)}">${esc(row.displayStatus)}</span></td>
+                <td data-label="Pax vs Req">${row.paxCount} / Req: ${row.reqPax} ${row.isMatch ? '(Match)' : '(Mismatch)'}</td>
+                <td data-label="Pre-Departure">${preBadge}</td>
+                <td data-label="Post-Arrival">${postBadge}</td>
+                <td class="cell-action">
+                  <div class="table-actions">
+                    <a href="/crew/passenger-list.html?trip_id=${encodedTripId}" class="btn btn-outline btn-sm">Manifest</a>
+                    <a href="/crew/inspections.html?trip_id=${encodedTripId}" class="btn btn-outline btn-sm">Inspect</a>
+                  </div>
+                </td>
+              </tr>
+            `;
+          }).join('');
+        }
+      } catch (err) {
+        const now = Date.now();
+        if (isManual || now - lastErrorToastAt > 30000) {
+          lastErrorToastAt = now;
+          ui.showToast(err?.message || 'Failed to load dashboard.', 'error');
+        }
+        if (lastTableSignature === null) {
+          document.getElementById('todayTripsBody').innerHTML = `<tr><td colspan="7" class="table-message text-danger">Failed to load dashboard: ${esc(err?.message || 'Unknown error')}</td></tr>`;
+        }
+      }
+    }
+
+    tripsDateFilter.onchange = () => render(true);
+
+    await render(true);
+    ui.setupSync(() => render(false));
+
+    // --- Vessel Departure Announcement & GPS Broadcast handlers (CR-06) ---
     shareGpsBtn.addEventListener('click', async () => {
-      if (isDepartingAnnounced) {
-        stopGpsWatch();
-        try {
+      if (isTogglingDeparting || shareGpsBtn.disabled) return;
+      isTogglingDeparting = true;
+      shareGpsBtn.disabled = true;
+      shareGpsBtn.classList.add('is-loading');
+
+      try {
+        if (isDepartingAnnounced) {
+          stopGpsWatch();
           await api.trips.setDepartingAnnouncement(false);
           syncDepartingButtonState(false);
           gpsStatusText.textContent = 'Departure announcement and live GPS sharing stopped.';
-          await render();
-        } catch (err) {
-          gpsStatusText.textContent = err.message || 'Could not stop departure announcement.';
-          ui.showToast(err.message || 'Could not stop departure announcement.', 'error');
+          await render(true);
+          return;
         }
-        return;
-      }
 
-      try {
         await api.trips.setDepartingAnnouncement(true);
         syncDepartingButtonState(true);
         gpsStatusText.textContent = 'Departing Now is live on the public schedule board!';
         ui.showToast('Departing Now announced on the live departure board.', 'success');
-        await render();
-      } catch (err) {
-        gpsStatusText.textContent = err.message || 'Could not announce departure.';
-        ui.showToast(err.message || 'Could not announce departure.', 'error');
-        return;
-      }
+        await render(true);
 
-      // Also start live GPS streaming when supported; if geolocation is blocked or
-      // unavailable indoors, keep the Departing Now announcement active on the board.
-      if (!navigator.geolocation) {
-        gpsStatusText.textContent = 'Departing Now is live on the public board! (GPS not supported here — use Simulate Movement to stream ETA.)';
-        return;
+        if (!canBroadcastNow) return;
+
+        if (!navigator.geolocation) {
+          gpsStatusText.textContent = 'Departing Now is live on the public board! (GPS not supported here — use Simulate Movement to stream ETA.)';
+          return;
+        }
+        stopSimulation();
+        gpsWatchId = navigator.geolocation.watchPosition((pos) => {
+          if (!canBroadcastNow) {
+            stopGpsWatch();
+            return;
+          }
+          const now = Date.now();
+          if (now - lastSharedAt < 5000) return;
+          lastSharedAt = now;
+          api.gpsLogs.record({ lat: pos.coords.latitude, lng: pos.coords.longitude })
+            .then(() => {
+              gpsStatusText.textContent = `Departing Now is live & sharing GPS — last update ${formatPhtClockNow()}.`;
+            })
+            .catch((err) => {
+              if (err?.message && err.message.toLowerCase().includes('cannot broadcast')) {
+                stopGpsWatch();
+              }
+              gpsStatusText.textContent = `Departing Now is live (GPS note: ${err?.message || 'error'}).`;
+            });
+        }, (err) => {
+          stopGpsWatch();
+          gpsStatusText.textContent = `Departing Now is live on the public board! (GPS unavailable: ${err.message} — use Simulate Movement to stream ETA.)`;
+        }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
+      } catch (err) {
+        const msg = err?.message || 'Could not update departure announcement.';
+        gpsStatusText.textContent = msg;
+        ui.showToast(msg, 'error');
+      } finally {
+        isTogglingDeparting = false;
+        shareGpsBtn.classList.remove('is-loading');
+        shareGpsBtn.disabled = !canBroadcastNow;
       }
-      stopSimulation();
-      gpsWatchId = navigator.geolocation.watchPosition((pos) => {
-        const now = Date.now();
-        if (now - lastSharedAt < 5000) return; // at most one point every 5s
-        lastSharedAt = now;
-        api.gpsLogs.record({ lat: pos.coords.latitude, lng: pos.coords.longitude })
-          .then(() => {
-            const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
-            gpsStatusText.textContent = `Departing Now is live & sharing GPS — last update ${t}.`;
-          })
-          .catch((err) => { gpsStatusText.textContent = `Departing Now is live (GPS note: ${err.message}).`; });
-      }, (err) => {
-        stopGpsWatch();
-        gpsStatusText.textContent = `Departing Now is live on the public board! (GPS unavailable: ${err.message} — use Simulate Movement to stream ETA.)`;
-      }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
     });
 
     simulateGpsBtn.addEventListener('click', async () => {
+      if (simulateGpsBtn.disabled) return;
       if (simulateTimer) {
         stopSimulation();
         gpsStatusText.textContent = isDepartingAnnounced
@@ -366,62 +411,43 @@
           : 'Movement simulation stopped.';
         return;
       }
-      // Only stop device geolocation watch; keep any active Departing Now announcement running.
+      if (!currentAssignedBoat || !canBroadcastNow) {
+        gpsStatusText.textContent = 'Movement simulation requires an active assigned vessel.';
+        return;
+      }
       stopGpsWatch();
+
       const tick = async () => {
+        if (!currentAssignedBoat || !canBroadcastNow) {
+          stopSimulation();
+          return false;
+        }
         try {
-          await api.gpsLogs.simulateMovement();
-          const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          await api.gpsLogs.simulateMovement(currentAssignedBoat.id);
+          const t = formatPhtClockNow();
           gpsStatusText.textContent = isDepartingAnnounced
             ? `Departing Now is live & simulating movement — last update ${t}.`
             : `Simulating vessel movement — last update ${t}.`;
+          return true;
         } catch (err) {
-          gpsStatusText.textContent = err.message;
+          stopSimulation();
+          const msg = err?.message || 'Movement simulation failed.';
+          gpsStatusText.textContent = msg;
+          ui.showToast(msg, 'error');
+          return false;
         }
       };
-      await tick();
+
+      const ok = await tick();
+      if (!ok) return;
       simulateTimer = setInterval(tick, 5000);
       simulateGpsBtn.textContent = 'Stop Simulation';
     });
 
-    // Sidebar drawer toggle (mobile)
-    const sidebar = document.querySelector('.admin-sidebar');
-    const sidebarToggle = document.getElementById('sidebarToggle');
-    const sidebarBackdrop = document.getElementById('sidebarBackdrop');
-    
-    function openSidebar() {
-      sidebar.classList.add('open');
-      sidebarBackdrop.classList.add('open');
-      sidebarToggle.setAttribute('aria-expanded', 'true');
-      document.body.classList.add('sidebar-open');
-    }
-    
-    function closeSidebar() {
-      sidebar.classList.remove('open');
-      sidebarBackdrop.classList.remove('open');
-      sidebarToggle.setAttribute('aria-expanded', 'false');
-      document.body.classList.remove('sidebar-open');
-    }
-    
-    sidebarToggle?.addEventListener('click', () => {
-      if (sidebar.classList.contains('open')) closeSidebar();
-      else openSidebar();
+    window.addEventListener('beforeunload', () => {
+      stopGpsWatch();
+      stopSimulation();
     });
-    
-    sidebarBackdrop?.addEventListener('click', closeSidebar);
-    
-    // Close sidebar on navigation link click (mobile)
-    sidebar?.querySelectorAll('.sidebar-menu a').forEach(link => {
-      link.addEventListener('click', () => {
-        if (window.innerWidth <= 992) closeSidebar();
-      });
-    });
-
-    document.getElementById('logoutBtn').onclick = async (e) => {
-      e.preventDefault();
-      await api.auth.logout();
-      window.location.href = '/login.html';
-    };
   </script>
 </body>
 </html>
