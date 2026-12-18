@@ -11,7 +11,7 @@
 </head>
 <body class="admin-layout owner-portal">
 
-  <aside id="sidebarContainer"></aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
@@ -22,8 +22,24 @@
       <div class="stats-grid">
         <div class="stat-card"><h4>Total Boats</h4><div class="val" id="statTotal">0</div></div>
         <div class="stat-card"><h4>Pending</h4><div class="val" id="statPending">0</div></div>
-        <div class="stat-card"><h4>Verified</h4><div class="val" id="statVerified">0</div></div>
+        <div class="stat-card"><h4>Verified</h4><div class="val" id="statVerified">0</div><div class="text-xs text-danger" id="statSuspendedNote" style="margin-top: 0.25rem;"></div></div>
         <div class="stat-card danger"><h4>Rejected</h4><div class="val" id="statRejected">0</div></div>
+      </div>
+
+      <div class="card hidden" id="suspendedBoatsCard" style="margin-bottom: 1.5rem;">
+        <h3 class="text-danger">Suspended Vessels</h3>
+        <div class="table-container table-scroll table-cards" style="margin-top: 1rem;">
+          <table>
+            <thead>
+              <tr>
+                <th>Boat Name</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="suspendedBoatsBody"></tbody>
+          </table>
+        </div>
       </div>
 
       <div class="card">
@@ -57,34 +73,58 @@
 
     await OwnerSidebar.mount({ activePage: 'dashboard' });
 
-    // Re-rendering every 5s swaps out buttons and links under the cursor, so
-    // only touch the DOM when the data actually changed.
+    const esc = ui.escapeHtml;
     let lastSignature = null;
+    let lastErrorToastAt = 0;
 
     async function loadDashboard() {
+      const tbody = document.querySelector('#rejectedBoatsTable tbody');
       let boats;
       try {
         boats = await api.boats.listByOwner(session.user_id);
       } catch (err) {
-        // Keep whatever is on screen instead of blanking the table on a
-        // transient read failure.
-        ui.showToast(err.message || 'Failed to load dashboard.', 'error');
+        if (lastSignature === null) {
+          tbody.innerHTML = '<tr><td colspan="3" class="table-message text-danger">Failed to load dashboard data. Please refresh.</td></tr>';
+        }
+        if (Date.now() - lastErrorToastAt > 15000) {
+          lastErrorToastAt = Date.now();
+          ui.showToast(err?.message || 'Failed to load dashboard.', 'error');
+        }
         return;
       }
 
       const signature = boats
-        .map(b => [b.id, b.name, b.registration_status, b.remarks || ''].join(':'))
+        .map(b => [b.id, b.name, b.registration_status, b.boat_status || '', b.remarks || ''].join(':'))
         .join('|');
       if (signature === lastSignature) return;
       lastSignature = signature;
 
+      const suspendedBoats = boats.filter(b => b.boat_status === 'Suspended');
       document.getElementById('statTotal').textContent = boats.length;
       document.getElementById('statPending').textContent = boats.filter(b => b.registration_status === 'Pending').length;
       document.getElementById('statVerified').textContent = boats.filter(b => b.registration_status === 'Verified').length;
       document.getElementById('statRejected').textContent = boats.filter(b => b.registration_status === 'Rejected').length;
+      document.getElementById('statSuspendedNote').textContent = suspendedBoats.length > 0
+        ? `${suspendedBoats.length} suspended`
+        : '';
+
+      const suspendedCard = document.getElementById('suspendedBoatsCard');
+      const suspendedBody = document.getElementById('suspendedBoatsBody');
+      if (suspendedBoats.length > 0) {
+        suspendedCard.classList.remove('hidden');
+        suspendedBody.innerHTML = suspendedBoats.map(boat => `
+          <tr>
+            <td data-label="Boat Name"><strong>${esc(boat.name)}</strong></td>
+            <td data-label="Status"><span class="badge badge-suspended">Suspended</span></td>
+            <td class="cell-action"><a href="/owner/boat-details.html?id=${encodeURIComponent(boat.id)}" class="btn btn-sm btn-outline">View Details</a></td>
+          </tr>
+        `).join('');
+      } else {
+        suspendedCard.classList.add('hidden');
+        suspendedBody.innerHTML = '';
+      }
 
       const rejectedBoats = boats.filter(b => b.registration_status === 'Rejected');
-      const tbody = document.querySelector('#rejectedBoatsTable tbody');
       if (rejectedBoats.length === 0) {
         if (boats.length === 0) {
           tbody.innerHTML = '<tr><td colspan="3" class="table-message">You have not registered any boats yet. <a href="/owner/register-boat.html" class="btn btn-sm btn-primary" style="margin-left: 0.5rem;">Register New Boat</a></td></tr>';
@@ -96,8 +136,8 @@
           const remarks = String(boat.remarks || '').trim();
           return `
           <tr>
-            <td data-label="Boat Name"><strong>${ui.escapeHtml(boat.name)}</strong></td>
-            <td data-label="Remarks">${remarks ? ui.escapeHtml(remarks) : '<span class="table-message">No remarks provided.</span>'}</td>
+            <td data-label="Boat Name"><strong>${esc(boat.name)}</strong></td>
+            <td data-label="Remarks">${remarks ? esc(remarks) : '<span class="table-message">No remarks provided.</span>'}</td>
             <td class="cell-action"><a href="/owner/boat-details.html?id=${encodeURIComponent(boat.id)}" class="btn btn-sm btn-primary">Edit &amp; Resubmit</a></td>
           </tr>
         `;

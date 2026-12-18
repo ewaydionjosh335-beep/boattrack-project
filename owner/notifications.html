@@ -8,40 +8,21 @@
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
-  <style>
-    .notification-item {
-      background: white;
-      border: 1px solid var(--border);
-      border-radius: var(--radius-md);
-      padding: 1rem 1.25rem;
-      margin-bottom: 0.75rem;
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      cursor: pointer;
-      transition: background-color 0.2s;
-    }
-    .notification-item:hover { background-color: var(--bg-main); }
-    .notification-item.unread {
-      border-left: 4px solid var(--teal);
-      background-color: rgba(0, 119, 182, 0.02);
-    }
-  </style>
 </head>
 <body class="admin-layout owner-portal">
 
-  <aside id="sidebarContainer"></aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
       <h2>Notifications</h2>
-      <button id="markAllReadBtn" class="btn btn-outline">Mark All as Read</button>
+      <button type="button" id="markAllReadBtn" class="btn btn-outline">Mark All as Read</button>
     </header>
 
     <div class="admin-content">
-      <div class="card" style="padding: 1.5rem;">
+      <div class="card">
         <div id="notificationsList">
-          <p style="color: var(--text-muted); text-align: center; padding: 2rem 0; margin: 0;">Loading notifications...</p>
+          <p class="text-muted" style="text-align: center; padding: 2rem 0; margin: 0;">Loading notifications...</p>
         </div>
       </div>
     </div>
@@ -58,55 +39,95 @@
 
     await OwnerSidebar.mount({ activePage: 'notifications' });
 
+    const esc = ui.escapeHtml;
+    const container = document.getElementById('notificationsList');
+    const markAllBtn = document.getElementById('markAllReadBtn');
+    let lastSignature = null;
+
+    // Only allow safe same-origin relative paths (reject javascript:, https://, //evil.com)
+    const isSafeRelativeLink = (link) =>
+      typeof link === 'string' && link.startsWith('/') && !link.startsWith('//');
+
     async function loadNotifications() {
-      const container = document.getElementById('notificationsList');
       try {
-        const allNotifs = await api.notifications.list();
-        const userNotifs = allNotifs.filter(n => n.user_id === session.user_id);
-        userNotifs.sort((a, b) => new Date(b.created_at) - new Date(a.created_at));
+        const userNotifs = await api.notifications.listByUser(session.user_id);
+        userNotifs.sort((a, b) => (ui.parsePhtMs(b.created_at) || 0) - (ui.parsePhtMs(a.created_at) || 0));
+
+        const unreadCount = userNotifs.filter(n => !n.is_read).length;
+        markAllBtn.disabled = unreadCount === 0;
+
+        const signature = JSON.stringify(userNotifs.map(n => [n.id, n.is_read, n.type, n.message, n.link || '', n.created_at]));
+        if (signature === lastSignature) return;
+        lastSignature = signature;
 
         if (userNotifs.length === 0) {
-          container.innerHTML = '<p style="color: var(--text-muted); text-align: center; padding: 2rem 0; margin: 0;">No notifications found.</p>';
+          container.innerHTML = '<p class="text-muted" style="text-align: center; padding: 2rem 0; margin: 0;">No notifications found.</p>';
           return;
         }
 
         container.innerHTML = userNotifs.map(n => `
-          <div class="notification-item ${n.is_read ? '' : 'unread'}" role="button" tabindex="0" aria-label="${ui.escapeHtml(n.type)}: ${ui.escapeHtml(n.message)}" data-id="${ui.escapeHtml(n.id)}" data-link="${ui.escapeHtml(n.link || '')}">
-            <div>
-              <div style="font-weight: 600; color: var(--primary); margin-bottom: 0.25rem;">${ui.escapeHtml(n.type)}</div>
-              <div style="color: var(--text-main); font-size: 0.95rem;">${ui.escapeHtml(n.message)}</div>
-              <div style="color: var(--text-muted); font-size: 0.75rem; margin-top: 0.35rem;">${new Date(n.created_at).toLocaleString()}</div>
+          <div class="notification-item ${n.is_read ? '' : 'unread'}" role="button" tabindex="0" aria-label="${esc(n.type)}: ${esc(n.message)}" data-id="${esc(n.id)}" data-link="${esc(n.link || '')}">
+            <div class="notification-body">
+              <div style="font-weight: 600; color: var(--primary); margin-bottom: 0.25rem;">${esc(n.type)}</div>
+              <div style="color: var(--text-main); font-size: 0.95rem;">${esc(n.message)}</div>
+              <div class="text-xs text-muted" style="margin-top: 0.35rem;">${esc(ui.formatDisplayDateTime(n.created_at, { dateStyle: 'short', timeStyle: 'short' }))}</div>
             </div>
-            <div>
-              ${!n.is_read ? '<span class="badge badge-pending">New</span>' : '<span style="color: var(--text-muted); font-size: 0.8rem;">Read</span>'}
+            <div class="notification-status">
+              ${!n.is_read ? '<span class="badge badge-pending">New</span>' : '<span class="text-xs text-muted">Read</span>'}
             </div>
           </div>
         `).join('');
-
-        container.querySelectorAll('.notification-item').forEach(item => {
-          const open = async () => {
-            await api.notifications.markAsRead(item.dataset.id);
-            if (item.dataset.link) window.location.href = item.dataset.link;
-            else loadNotifications();
-          };
-          item.addEventListener('click', open);
-          item.addEventListener('keydown', (e) => {
-            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); }
-          });
-        });
       } catch (err) {
-        container.innerHTML = `<p style="color: var(--danger); text-align: center; padding: 2rem 0; margin: 0;">Failed to load notifications: ${ui.escapeHtml(err.message || err)}</p>`;
+        if (lastSignature === null) {
+          container.innerHTML = `<p class="text-danger" style="text-align: center; padding: 2rem 0; margin: 0;">Failed to load notifications: ${esc(err?.message || 'Unknown error')}</p>`;
+        }
       }
     }
 
-    document.getElementById('markAllReadBtn').onclick = async () => {
-      const allNotifs = await api.notifications.list();
-      const unreadList = allNotifs.filter(n => n.user_id === session.user_id && !n.is_read);
-      for (const n of unreadList) {
-        await api.notifications.markAsRead(n.id);
+    async function handleOpenNotification(item) {
+      if (!item) return;
+      const id = item.dataset.id;
+      const link = item.dataset.link;
+      try {
+        await api.notifications.markAsRead(id);
+        if (isSafeRelativeLink(link)) {
+          window.location.href = link;
+        } else {
+          lastSignature = null;
+          await loadNotifications();
+        }
+      } catch (err) {
+        ui.showToast(err?.message || 'Could not update notification.', 'error');
       }
-      ui.showToast('All notifications marked as read', 'success');
-      loadNotifications();
+    }
+
+    container.addEventListener('click', (e) => {
+      const item = e.target.closest('.notification-item');
+      if (item) handleOpenNotification(item);
+    });
+    container.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const item = e.target.closest('.notification-item');
+      if (!item) return;
+      e.preventDefault();
+      handleOpenNotification(item);
+    });
+
+    markAllBtn.onclick = async () => {
+      if (markAllBtn.disabled) return;
+      markAllBtn.disabled = true;
+      markAllBtn.classList.add('is-loading');
+      try {
+        await api.notifications.markAllAsRead();
+        ui.showToast('All notifications marked as read.', 'success');
+        lastSignature = null;
+        await loadNotifications();
+      } catch (err) {
+        ui.showToast(err?.message || 'Failed to mark notifications as read.', 'error');
+        markAllBtn.disabled = false;
+      } finally {
+        markAllBtn.classList.remove('is-loading');
+      }
     };
 
     loadNotifications();

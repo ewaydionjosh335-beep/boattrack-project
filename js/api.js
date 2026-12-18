@@ -1198,8 +1198,8 @@ export const api = {
         return Number.isFinite(n) ? n : fallback;
       };
       const passengerCapacity = toCount(data.passenger_capacity, 20);
-      const cargoCapacity = toCount(data.cargo_capacity, 500);
       const maxLoadKg = toCount(data.max_load_kg, 2000);
+      const cargoCapacity = toCount(data.cargo_capacity, Math.min(500, maxLoadKg));
       const name = String(data.name ?? '').trim();
       if (!name) {
         throw new Error('Boat name is required.');
@@ -1213,6 +1213,12 @@ export const api = {
       // submission that can never be approved is never created.
       if (passengerCapacity <= 0) {
         throw new Error('Passenger capacity must be greater than 0.');
+      }
+      if (cargoCapacity < 0) {
+        throw new Error('Cargo capacity must be 0 or greater.');
+      }
+      if (cargoCapacity > maxLoadKg) {
+        throw new Error(`Cargo capacity (${cargoCapacity} kg) cannot exceed maximum load (${maxLoadKg} kg).`);
       }
       const avgPassengerWeightKg = 65; // DEFAULT_PASSENGER_WEIGHT_KG from loadService
       const minRequiredLoadKg = passengerCapacity * avgPassengerWeightKg;
@@ -1431,6 +1437,9 @@ export const api = {
         }
         if (!Number.isFinite(maxLoadKg) || maxLoadKg <= 0) {
           throw new Error('Maximum load (kg) must be greater than 0.');
+        }
+        if (cargoCapacity > maxLoadKg) {
+          throw new Error(`Cargo capacity (${cargoCapacity} kg) cannot exceed maximum load (${maxLoadKg} kg).`);
         }
         const avgPassengerWeightKg = 65;
         const minRequiredLoadKg = passengerCapacity * avgPassengerWeightKg;

@@ -11,7 +11,7 @@
 </head>
 <body class="admin-layout owner-portal">
 
-  <aside id="sidebarContainer"></aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
@@ -45,95 +45,124 @@
     import { OwnerSidebar } from '/owner/_sidebar.js';
 
     const session = await auth.requireAuth(['boat_owner']);
+    if (!session) throw new Error('Unauthorized');
+
     await OwnerSidebar.mount({ activePage: 'crew-list' });
+
+    const esc = ui.escapeHtml;
     const tbody = document.getElementById('crewTableBody');
+    let lastSignature = null;
+    let lastErrorToastAt = 0;
 
     async function loadData() {
-        try {
-            const myBoats = await api.boats.listByOwner(session.user_id);
-            const myBoatIds = myBoats.map(b => b.id);
+      try {
+        const [myBoats, allCrew, allUsers] = await Promise.all([
+          api.boats.listByOwner(session.user_id),
+          api.crewMembers.list(),
+          api.users.list()
+        ]);
+        const myBoatIds = new Set(myBoats.map(b => b.id));
+        const myCrew = allCrew.filter(c => myBoatIds.has(c.boat_id));
 
-            const allCrew = await api.crewMembers.list();
-            const myCrew = allCrew.filter(c => myBoatIds.includes(c.boat_id));
-            // Contact is stored on the linked user account, so read it from there
-            // — that way the crew's own profile edits show up here too.
-            const allUsers = await api.users.list();
+        const rows = myCrew.map(c => {
+          const linkedUser = allUsers.find(u => u.id === c.user_id);
+          const contact = linkedUser ? (linkedUser.contact || '') : (c.contact || '');
+          const boatName = myBoats.find(b => b.id === c.boat_id)?.name || 'N/A';
+          return { id: c.id, full_name: c.full_name, contact, boatName, status: c.status };
+        });
 
-            if (myCrew.length === 0) {
-                tbody.innerHTML = '<tr><td colspan="5" class="table-message">No crew members found for your boats.</td></tr>';
-                return;
-            }
+        const signature = JSON.stringify(rows);
+        if (signature === lastSignature) return;
+        lastSignature = signature;
 
-            tbody.innerHTML = myCrew.map(c => {
-                const linkedUser = allUsers.find(u => u.id === c.user_id);
-                const contact = linkedUser ? (linkedUser.contact || '') : (c.contact || '');
-                return `
-                <tr>
-                    <td data-label="Name"><strong>${ui.escapeHtml(c.full_name)}</strong></td>
-                    <td data-label="Contact" class="cell-field"><input type="text" value="${ui.escapeHtml(contact)}" class="form-control" style="max-width: 100%; width: 100%;" aria-label="Contact for ${ui.escapeHtml(c.full_name)}" data-contact-id="${c.id}" data-original="${ui.escapeHtml(contact)}"></td>
-                    <td data-label="Boat">${ui.escapeHtml(myBoats.find(b => b.id === c.boat_id)?.name || 'N/A')}</td>
-                    <td data-label="Status"><span class="badge ${c.status === 'Active' ? 'badge-active' : 'badge-suspended'}">${ui.escapeHtml(c.status)}</span></td>
-                    <td class="cell-action">
-                        <div class="table-actions">
-                          <button class="btn btn-sm btn-outline" data-toggle-id="${c.id}" data-current-status="${c.status}">Set ${c.status === 'Active' ? 'Inactive' : 'Active'}</button>
-                        </div>
-                    </td>
-                </tr>
-                `;
-            }).join('');
-        } catch (err) {
-            ui.showToast(err.message || 'Failed to load the crew list.', 'error');
-            tbody.innerHTML = '<tr><td colspan="5" class="table-message">Failed to load. Please refresh the page.</td></tr>';
+        if (rows.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="table-message">No crew members found for your boats.</td></tr>';
+          return;
         }
+
+        tbody.innerHTML = rows.map(c => `
+          <tr>
+            <td data-label="Name"><strong>${esc(c.full_name)}</strong></td>
+            <td data-label="Contact" class="cell-field">
+              <input type="tel" value="${esc(c.contact)}" class="form-control" style="max-width: 100%; width: 100%;" aria-label="Contact for ${esc(c.full_name)}" data-contact-id="${esc(c.id)}" data-original="${esc(c.contact)}">
+            </td>
+            <td data-label="Boat">${esc(c.boatName)}</td>
+            <td data-label="Status"><span class="badge ${c.status === 'Active' ? 'badge-active' : 'badge-suspended'}">${esc(c.status)}</span></td>
+            <td class="cell-action">
+              <div class="table-actions">
+                <button type="button" class="btn btn-sm btn-outline" data-toggle-id="${esc(c.id)}" data-current-status="${esc(c.status)}">Set ${c.status === 'Active' ? 'Inactive' : 'Active'}</button>
+              </div>
+            </td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        if (lastSignature === null) {
+          tbody.innerHTML = '<tr><td colspan="5" class="table-message text-danger">Failed to load. Please refresh the page.</td></tr>';
+        }
+        if (Date.now() - lastErrorToastAt > 15000) {
+          lastErrorToastAt = Date.now();
+          ui.showToast(err?.message || 'Failed to load the crew list.', 'error');
+        }
+      }
     }
 
-    // Delegated handlers with data attributes — no values interpolated into
-    // inline event handlers.
     tbody.addEventListener('change', async (e) => {
-        const id = e.target.getAttribute('data-contact-id');
-        if (!id) return;
-        const value = e.target.value.trim();
-        if (!ui.isValidContact(value)) {
-            ui.showToast('Enter a valid contact number (7-20 digits, may include + - ( ) and spaces).', 'error');
-            e.target.value = e.target.getAttribute('data-original') || '';
-            return;
-        }
-        // Saving an untouched field would only add noise to the audit log.
-        if (value === (e.target.getAttribute('data-original') || '')) return;
-        try {
-            await api.crewMembers.update(id, { contact: value });
-            e.target.setAttribute('data-original', value);
-            ui.showToast('Crew contact updated.', 'success');
-        } catch (err) {
-            ui.showToast(err.message || 'Update failed.', 'error');
-        }
+      const input = e.target;
+      const id = input.getAttribute('data-contact-id');
+      if (!id) return;
+      const original = input.getAttribute('data-original') || '';
+      const value = input.value.trim();
+      if (!ui.isValidContact(value)) {
+        ui.showToast('Enter a valid contact number (7-20 digits, may include + - ( ) and spaces).', 'error');
+        input.value = original;
+        return;
+      }
+      if (value === original) return;
+
+      input.disabled = true;
+      try {
+        await api.crewMembers.update(id, { contact: value });
+        input.setAttribute('data-original', value);
+        lastSignature = null;
+        ui.showToast('Crew contact updated.', 'success');
+      } catch (err) {
+        // Revert to last saved value on failure (OW-09)
+        input.value = original;
+        ui.showToast(err?.message || 'Update failed.', 'error');
+      } finally {
+        input.disabled = false;
+      }
     });
 
     tbody.addEventListener('click', async (e) => {
-        const btn = e.target.closest('[data-toggle-id]');
-        if (!btn) return;
-        const currentStatus = btn.getAttribute('data-current-status');
-        const newStatus = currentStatus === 'Active' ? 'Inactive' : 'Active';
-        const row = btn.closest('tr');
-        const crewName = row?.querySelector('strong')?.textContent?.trim() || 'this crew member';
+      const btn = e.target.closest('[data-toggle-id]');
+      if (!btn || btn.disabled) return;
+      const currentStatus = btn.getAttribute('data-current-status');
+      const newStatus = currentStatus === 'Active' ? 'Inactive' : 'Active';
+      const row = btn.closest('tr');
+      const crewName = row?.querySelector('strong')?.textContent?.trim() || 'this crew member';
 
-        const confirmed = await ui.confirm(`Are you sure you want to set ${crewName} as ${newStatus}?`);
-        if (!confirmed) return;
+      const confirmed = await ui.confirm(`Are you sure you want to set ${crewName} as ${newStatus}?`);
+      if (!confirmed) return;
 
-        try {
-            await api.crewMembers.update(btn.getAttribute('data-toggle-id'), { status: newStatus });
-            ui.showToast(`Crew status updated to ${newStatus}.`, 'success');
-            await loadData();
-        } catch (err) {
-            ui.showToast(err.message || 'Update failed.', 'error');
-        }
+      btn.disabled = true;
+      btn.classList.add('is-loading');
+      try {
+        await api.crewMembers.update(btn.getAttribute('data-toggle-id'), { status: newStatus });
+        ui.showToast(`Crew status updated to ${newStatus}.`, 'success');
+        lastSignature = null;
+        await loadData();
+      } catch (err) {
+        btn.disabled = false;
+        btn.classList.remove('is-loading');
+        ui.showToast(err?.message || 'Update failed.', 'error');
+      }
     });
 
     loadData();
     ui.setupSync(() => {
-        // Don't stomp an in-progress contact edit.
-        if (tbody.contains(document.activeElement)) return;
-        loadData();
+      if (tbody.contains(document.activeElement)) return;
+      loadData();
     });
   </script>
 </body>

@@ -11,7 +11,7 @@
 </head>
 <body class="admin-layout owner-portal">
 
-  <aside id="sidebarContainer"></aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
@@ -44,58 +44,63 @@
           <input type="number" id="regMaxLoad" name="max_load_kg" min="1" required class="form-control" placeholder="2000">
         </div>
         <div class="form-group">
-          <label class="form-label" for="fileInput">Documents (Image/PDF, max 1MB each, max 6)</label>
-          <input type="file" id="fileInput" accept="image/*,application/pdf" multiple class="form-control">
-          <div id="filePreviews" style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 0.5rem;"></div>
+          <label class="form-label" for="fileInput">Documents (JPG, PNG, WebP, or PDF, max 1MB each, max 6)</label>
+          <input type="file" id="fileInput" accept="image/jpeg,image/png,image/webp,application/pdf" multiple class="form-control">
+          <div id="filePreviews" class="doc-upload-list"></div>
         </div>
-        <style>
-          @media (max-width: 480px) {
-            .doc-type-select { width: 100% !important; margin-left: 0 !important; margin-top: 0.25rem; }
-            #filePreviews > div { flex-direction: column; align-items: stretch; width: 100%; }
-            #filePreviews > div > span { width: 100%; word-break: break-all; }
-          }
-        </style>
         <div id="formError" class="error-text" style="margin-bottom: 0.75rem;"></div>
-        <button type="submit" class="btn btn-primary">Submit Registration</button>
+        <button type="submit" id="submitRegBtn" class="btn btn-primary">Submit Registration</button>
       </form>
     </div>
   </div>
 
   <script type="module">
-    import { api } from '/js/api.js';
+    import { api, ensureCSRFToken } from '/js/api.js';
     import { auth } from '/js/auth.js';
     import { ui } from '/js/ui.js';
     import { OwnerSidebar } from '/owner/_sidebar.js';
 
     const session = await auth.requireAuth(['boat_owner']);
+    if (!session) throw new Error('Unauthorized');
+
     await OwnerSidebar.mount({ activePage: 'register-boat' });
+
+    const csrfToken = ensureCSRFToken();
     const form = document.getElementById('registerBoatForm');
     const fileInput = document.getElementById('fileInput');
     const filePreviews = document.getElementById('filePreviews');
-    // Same vocabulary the verification page and seed data use.
+    const formError = document.getElementById('formError');
+    const submitBtn = document.getElementById('submitRegBtn');
+
+    const ALLOWED_MIME_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
     const DOC_TYPES = ['MARINA Permit', 'Safety Certificate', 'Other'];
     const typeSelectHTML = () => `
-      <select class="doc-type-select form-control" style="width: auto; display: inline-block; margin-left: 0.5rem;" aria-label="Document type">
+      <select class="doc-type-select form-control" aria-label="Document type">
         ${DOC_TYPES.map(t => `<option value="${t}">${t}</option>`).join('')}
       </select>`;
     let selectedDocs = [];
 
     fileInput.onchange = (e) => {
-      const newFiles = Array.from(e.target.files);
+      const newFiles = Array.from(e.target.files || []);
       if (selectedDocs.length + newFiles.length > 6) {
         ui.showToast('Max 6 files allowed.', 'error');
+        fileInput.value = '';
         return;
       }
 
       newFiles.forEach(file => {
+        if (!ALLOWED_MIME_TYPES.has(file.type)) {
+          ui.showToast(`${file.name} is not a supported file type. Only JPG, PNG, WebP, and PDF are allowed.`, 'error');
+          return;
+        }
         if (file.size > 1024 * 1024) {
           ui.showToast(`${file.name} is too large (max 1MB).`, 'error');
           return;
         }
 
         const div = document.createElement('div');
-        div.style.cssText = 'border: 1px solid var(--border); padding: 0.5rem; border-radius: var(--radius-sm); display: flex; align-items: center; gap: 0.25rem;';
-        div.innerHTML = `<span></span> ${typeSelectHTML()} <button type="button" class="btn btn-sm btn-danger" style="margin-left: 0.5rem;">X</button>`;
+        div.className = 'doc-upload-item';
+        div.innerHTML = `<span></span> ${typeSelectHTML()} <button type="button" class="btn btn-sm btn-danger" aria-label="Remove file">Remove</button>`;
         div.querySelector('span').textContent = file.name;
         div.querySelector('button').onclick = () => {
           selectedDocs = selectedDocs.filter(d => d.file !== file);
@@ -107,8 +112,6 @@
       fileInput.value = '';
     };
 
-    const formError = document.getElementById('formError');
-    const submitBtn = form.querySelector('button[type="submit"]');
     const readFileAsDataURL = (file) => new Promise((resolve, reject) => {
       const reader = new FileReader();
       reader.onload = () => resolve(reader.result);
@@ -118,26 +121,50 @@
 
     form.onsubmit = async (e) => {
       e.preventDefault();
+      if (submitBtn.disabled) return;
       formError.textContent = '';
-      // Approval is impossible without documents — fail before creating anything.
+
       if (selectedDocs.length === 0) {
         formError.textContent = 'At least one document is required for administrator verification.';
         return;
       }
-      // Same load-safety rule the API enforces — surface it at the field level.
+
       const formData = new FormData(form);
-      const pax = parseInt(formData.get('passenger_capacity'));
-      const maxLoad = parseInt(formData.get('max_load_kg'));
-      if (Number.isFinite(pax) && Number.isFinite(maxLoad) && maxLoad < pax * 65) {
+      const name = String(formData.get('name') || '').trim();
+      const pax = parseInt(formData.get('passenger_capacity'), 10);
+      const cargo = parseInt(formData.get('cargo_capacity'), 10);
+      const maxLoad = parseInt(formData.get('max_load_kg'), 10);
+
+      if (!name) {
+        formError.textContent = 'Boat name is required.';
+        return;
+      }
+      if (!Number.isFinite(pax) || pax < 1) {
+        formError.textContent = 'Passenger capacity must be at least 1.';
+        return;
+      }
+      if (!Number.isFinite(cargo) || cargo < 0) {
+        formError.textContent = 'Cargo capacity must be 0 or greater.';
+        return;
+      }
+      if (!Number.isFinite(maxLoad) || maxLoad < 1) {
+        formError.textContent = 'Max load must be greater than 0.';
+        return;
+      }
+      if (maxLoad < pax * 65) {
         formError.textContent = `Max load must be at least passenger capacity × 65 kg (${pax * 65} kg).`;
+        return;
+      }
+      if (cargo > maxLoad) {
+        formError.textContent = `Cargo capacity (${cargo} kg) cannot exceed maximum load (${maxLoad} kg).`;
         return;
       }
 
       submitBtn.disabled = true;
+      submitBtn.classList.add('is-loading');
 
       try {
-        // Read every file BEFORE creating the boat: a read failure must not
-        // leave a half-registered boat behind.
+        // Read every file BEFORE creating the boat so a read failure never leaves an incomplete boat.
         const documents = [];
         for (const d of selectedDocs) {
           documents.push({
@@ -146,8 +173,14 @@
             data_url: await readFileAsDataURL(d.file)
           });
         }
-        const data = Object.fromEntries(formData.entries());
-        const boat = await api.boats.create(data);
+
+        const boat = await api.boats.create({
+          name,
+          boat_type: formData.get('boat_type'),
+          passenger_capacity: pax,
+          cargo_capacity: cargo,
+          max_load_kg: maxLoad
+        }, csrfToken);
 
         let docError = null;
         for (const doc of documents) {
@@ -159,12 +192,12 @@
           }
         }
         if (docError) {
+          submitBtn.disabled = false;
+          submitBtn.classList.remove('is-loading');
           formError.innerHTML = `Boat created, but a document failed to save (${ui.escapeHtml(docError.message)}). <a href="/owner/boat-details.html?id=${encodeURIComponent(boat.id)}" class="btn btn-sm btn-primary" style="margin-left: 0.5rem;">Go to Boat Details to attach documents</a>`;
           return;
         }
 
-        // The page navigates immediately, so the toast is queued for My Boats
-        // instead of being destroyed with this document.
         sessionStorage.setItem('ownerFlash', JSON.stringify({
           message: 'Boat registered successfully!',
           type: 'success'
@@ -172,7 +205,8 @@
         window.location.href = '/owner/my-boats.html';
       } catch (err) {
         submitBtn.disabled = false;
-        formError.textContent = err.message || 'Registration failed.';
+        submitBtn.classList.remove('is-loading');
+        formError.textContent = err?.message || 'Registration failed.';
       }
     };
   </script>
