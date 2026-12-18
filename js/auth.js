@@ -18,9 +18,9 @@ const ROLE_HOMES = {
   crew: '/crew/dashboard.html'
 };
 
-function roleHome(role) {
+export function roleHome(role) {
   if (ROLE_HOMES[role]) return ROLE_HOMES[role];
-  return `/roles/placeholder.html?role=${role}`;
+  return '/roles/placeholder.html';
 }
 
 const ROLE_PREFIXES = {
