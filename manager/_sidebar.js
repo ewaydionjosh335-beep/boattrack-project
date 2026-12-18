@@ -1,6 +1,7 @@
 // ManagerSidebar component - shared sidebar for all Port Manager pages.
 // Uses the same icon sprite as admin.
 import { api } from "/js/api.js";
+import { ui } from "/js/ui.js";
 
 const icon = (name, cls = "") =>
   `<svg${cls ? ` class="${cls}"` : ""} aria-hidden="true"><use href="/assets/icons.svg#i-${name}"></use></svg>`;
@@ -29,10 +30,7 @@ const SIDEBAR_HTML = `
 export const ManagerSidebar = {
   async mount({ activePage } = {}) {
     const container = document.getElementById("sidebarContainer");
-    if (!container) {
-      console.warn("[ManagerSidebar] sidebarContainer not found in DOM");
-      return;
-    }
+    if (!container) return;
     if (!container.querySelector(".admin-sidebar")) {
       container.innerHTML = SIDEBAR_HTML;
     }
@@ -56,8 +54,15 @@ export const ManagerSidebar = {
     const logoutBtn = document.getElementById("logoutBtn");
     if (logoutBtn) {
       logoutBtn.onclick = async () => {
-        await api.auth.logout();
-        window.location.href = "/login.html";
+        if (logoutBtn.disabled) return;
+        logoutBtn.disabled = true;
+        try {
+          await api.auth.logout();
+          window.location.href = "/login.html";
+        } catch (err) {
+          logoutBtn.disabled = false;
+          ui.showToast(err?.message || "Logout failed. Please try again.", "error");
+        }
       };
     }
   },

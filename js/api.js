@@ -2072,6 +2072,19 @@ export const api = {
       const targetRouteId = data.route_id !== undefined ? data.route_id : trips[idx].route_id;
       const targetDepartureTime = data.departure_time !== undefined ? data.departure_time : trips[idx].departure_time;
 
+      const boatChanged = data.boat_id !== undefined && data.boat_id !== trips[idx].boat_id;
+      const routeChanged = data.route_id !== undefined && data.route_id !== trips[idx].route_id;
+      if (boatChanged || routeChanged) {
+        const manifests = api._get('manifests') || [];
+        if (manifests.some(m => m.trip_id === id)) {
+          throw new Error('Cannot change boat or route because manifest entries already exist for this trip.');
+        }
+        const bookings = api._get('bookings') || [];
+        if (bookings.some(b => b.trip_id === id && !['Rejected', 'Cancelled'].includes(b.status))) {
+          throw new Error('Cannot change boat or route because active bookings already exist for this trip.');
+        }
+      }
+
       if (data.boat_id !== undefined || data.departure_time !== undefined) {
         api._validateTrip(targetBoatId, targetDepartureTime, id);
       }

@@ -76,8 +76,34 @@ export const ui = {
     return new Date(ms).toLocaleDateString(undefined, { timeZone: 'Asia/Manila', ...options });
   },
 
+  // Display date & time formatted in Philippine Time (PHT, UTC+8)
+  formatDisplayDateTime(value, options = {}) {
+    if (value === null || value === undefined || value === '') return '-';
+    const ms = ui.parsePhtMs(value);
+    if (!Number.isFinite(ms)) return '-';
+    return new Date(ms).toLocaleString(undefined, { timeZone: 'Asia/Manila', ...options });
+  },
+
+  // Display time-of-day formatted in Philippine Time (PHT, UTC+8)
+  formatDisplayTime(value, options = { hour: '2-digit', minute: '2-digit' }) {
+    if (value === null || value === undefined || value === '') return '-';
+    const ms = ui.parsePhtMs(value);
+    if (!Number.isFinite(ms)) return '-';
+    return new Date(ms).toLocaleTimeString(undefined, { timeZone: 'Asia/Manila', ...options });
+  },
+
+  // Convert any PHT-naive or ISO timestamp into PHT "YYYY-MM-DDTHH:mm" for datetime-local inputs
+  toPhtInputDateTime(value) {
+    if (value === null || value === undefined || value === '') return '';
+    const ms = ui.parsePhtMs(value);
+    if (!Number.isFinite(ms)) return '';
+    const pht = new Date(ms + 8 * 60 * 60 * 1000);
+    const pad = (n) => String(n).padStart(2, '0');
+    return `${pht.getUTCFullYear()}-${pad(pht.getUTCMonth() + 1)}-${pad(pht.getUTCDate())}T${pad(pht.getUTCHours())}:${pad(pht.getUTCMinutes())}`;
+  },
+
   setupPasswordToggle(passwordInput, toggleBtn) {
-    if (!passwordInput || !toggleBtn) return;
+    if (!passwordInput || !toggleBtn) return { reset() {}, sync() {} };
     const initialLabel = (toggleBtn.getAttribute('aria-label') || '').trim();
     const showLabel = initialLabel
       ? (/^hide\b/i.test(initialLabel) ? initialLabel.replace(/^hide\b/i, 'Show') : initialLabel)
@@ -97,6 +123,13 @@ export const ui = {
     toggleBtn.onclick = () => {
       passwordInput.type = passwordInput.type === 'password' ? 'text' : 'password';
       sync();
+    };
+    return {
+      reset() {
+        passwordInput.type = 'password';
+        sync();
+      },
+      sync,
     };
   },
 

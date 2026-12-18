@@ -3,38 +3,36 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>Boat & Trip Monitoring - BoatTrack Port Manager</title>
+  <title>Boat &amp; Trip Monitoring - BoatTrack Port Manager</title>
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .boat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1.5rem; }
-    .boat-card { background: white; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm); padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; }
-    .progress-bar-container { background: #e2e8f0; border-radius: 999px; height: 16px; overflow: hidden; position: relative; margin-top: 0.25rem; }
+    .boat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 1.5rem; }
+    .boat-card { background: white; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm); padding: 1.25rem; display: flex; flex-direction: column; gap: 1rem; height: 100%; }
+    .boat-card-actions { display: flex; gap: 0.5rem; flex-wrap: wrap; padding-top: 0.75rem; border-top: 1px solid var(--border); margin-top: auto; }
+    .progress-bar-container { background: #e2e8f0; border-radius: 999px; height: 14px; overflow: hidden; position: relative; margin-top: 0.25rem; }
     .progress-bar { height: 100%; transition: width 0.3s ease; }
     .boat-details { display: flex; flex-direction: column; gap: 1rem; }
     .boat-details[hidden] { display: none; }
+    .boat-trip-item { font-size: 0.8rem; padding: 0.375rem 0.5rem; background: var(--bg-main); border-radius: var(--radius-sm); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.35rem; }
 
-    /* Monitoring responsive fixes */
     @media (max-width: 640px) {
       .boat-grid { grid-template-columns: 1fr; }
       .boat-card-actions { flex-direction: column; }
       .boat-card-actions .btn { width: 100%; justify-content: center; }
     }
-
     @media (max-width: 480px) {
       .admin-content { padding: 1rem; }
       .boat-card { padding: 1rem; }
-      .boat-meta-box { padding: 0.5rem; font-size: 0.8rem; }
       .boat-trip-item { flex-direction: column; align-items: flex-start; gap: 0.25rem; }
-      .boat-trip-badges { width: 100%; justify-content: flex-start; }
     }
   </style>
 </head>
 <body class="admin-layout manager-portal">
 
-  <aside id="sidebarContainer"></aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
@@ -46,7 +44,7 @@
 
     <div class="admin-content">
       <div id="boatGridContainer" class="boat-grid">
-        <p style="color: var(--text-muted);">Loading verified boats and monitoring data...</p>
+        <p class="text-muted">Loading verified boats and monitoring data...</p>
       </div>
     </div>
   </div>
@@ -61,18 +59,18 @@
       <form id="suspendForm">
         <div class="modal-body">
           <input type="hidden" id="suspendBoatId">
-          <p style="font-size: 0.9rem; margin-bottom: 1rem; color: var(--text-muted);">
-            Suspending this boat will automatically set all its scheduled trips to <strong>Held</strong> with the reason "Boat suspended".
+          <p class="text-muted" style="font-size: 0.9rem; margin-bottom: 1rem;">
+            Suspending this boat will automatically place all its scheduled trips on <strong>Held</strong> status using the suspension reason below.
           </p>
           <div class="form-group">
-            <label class="form-label">Suspension Reason</label>
+            <label class="form-label" for="suspendReasonInput">Suspension Reason</label>
             <textarea id="suspendReasonInput" class="form-control" rows="3" required placeholder="Enter suspension reason (e.g. Engine failure, Coast Guard order)..."></textarea>
           </div>
           <div id="suspendError" class="error-text"></div>
         </div>
         <div class="modal-footer">
           <button type="button" class="btn btn-outline" id="cancelSuspendModalBtn">Cancel</button>
-          <button type="submit" class="btn btn-danger">Confirm Suspension</button>
+          <button type="submit" class="btn btn-danger" id="confirmSuspendBtn">Confirm Suspension</button>
         </div>
       </form>
     </div>
@@ -80,7 +78,7 @@
 
   <!-- BOAT DETAILS MODAL -->
   <div id="boatDetailsModal" class="modal-backdrop" style="display: none;">
-    <div class="modal" style="max-width: 560px;">
+    <div class="modal modal-md">
       <div class="modal-header">
         <h3 id="boatDetailsTitle">Boat Details</h3>
         <button type="button" class="modal-close" id="closeBoatDetailsModalBtn" aria-label="Close">&times;</button>
@@ -99,7 +97,6 @@
     const session = await auth.requireAuth(['port_manager']);
     if (!session) throw new Error('Unauthorized');
 
-    // Mount shared sidebar
     await ManagerSidebar.mount({ activePage: 'monitoring' });
 
     const esc = ui.escapeHtml;
@@ -108,56 +105,43 @@
     let allTrips = [];
     let allManifests = [];
     let allBookings = [];
-    let allUsers = [];
     let allPassengers = [];
     let allRoutes = [];
     let allTerminals = [];
-    let allInspections = [];
+    let openDetailsBoatId = null;
 
-    async function loadData() {
-      allBoats = await api.boats.list();
-      allTrips = await api.trips.list();
-      allManifests = await api.manifests.list();
-      allBookings = await api.bookings.list();
-      allUsers = await api.users.list();
-      allPassengers = await api.passengers.list();
-      allRoutes = await api.routes.list();
-      allTerminals = await api.terminals.list();
-      allInspections = await api.inspections.list();
+    const STATUS_BADGE = {
+      Scheduled: 'badge-scheduled',
+      Held: 'badge-held',
+      Delayed: 'badge-delayed',
+      Departed: 'badge-departed',
+      Arrived: 'badge-arrived',
+      Cancelled: 'badge-cancelled',
+    };
 
-      // Filter for verified boats only
+    function renderBoats() {
       const verifiedBoats = allBoats.filter(b => b.registration_status === 'Verified');
-
-      // Search filter
       const searchInput = document.getElementById('searchBoatInput');
-      const searchTerm = searchInput.value.toLowerCase().trim();
+      const searchTerm = (searchInput.value || '').toLowerCase().trim();
       const displayBoats = searchTerm
-        ? verifiedBoats.filter(b => b.name.toLowerCase().includes(searchTerm))
+        ? verifiedBoats.filter(b => (b.name || '').toLowerCase().includes(searchTerm))
         : verifiedBoats;
 
-      // Build boat cards
       const container = document.getElementById('boatGridContainer');
       if (displayBoats.length === 0) {
-        container.innerHTML = '<p style="color: var(--text-muted); grid-column: 1/-1;">No verified boats found.</p>';
+        container.innerHTML = '<p class="text-muted" style="grid-column: 1/-1;">No verified boats found.</p>';
         return;
       }
 
+      const todayKey = ui.localDateStr();
+
       container.innerHTML = displayBoats.map(boat => {
-        // Live view: only today's (PHT) departures count as the boat's trips,
-        // so stale past and future sailings don't inflate the active load.
-        const todayKey = ui.localDateStr();
-        const boatTrips = allTrips.filter(
-          (t) =>
-            t.boat_id === boat.id &&
-            t.departure_time &&
-            ui.localDateStr(t.departure_time) === todayKey,
-        );
+        const boatTrips = allTrips
+          .filter(t => t.boat_id === boat.id && t.departure_time && ui.localDateStr(t.departure_time) === todayKey)
+          .sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
         const activeTrips = boatTrips.filter(t => t.trip_status === 'Scheduled' || t.trip_status === 'Held' || t.trip_status === 'Departed');
         const heldTrips = boatTrips.filter(t => t.trip_status === 'Held');
-        const departedTrips = boatTrips.filter(t => t.trip_status === 'Departed');
-        const arrivedTrips = boatTrips.filter(t => t.trip_status === 'Arrived');
 
-        // Load calculations for active trips
         let totalManifestPax = 0;
         let peakTripPax = 0;
         let peakTripLoad = 0;
@@ -169,7 +153,6 @@
             bookings: allBookings,
             tripId: t.id
           });
-
           totalManifestPax += load.passenger_count;
           peakTripPax = Math.max(peakTripPax, load.passenger_count);
           peakTripLoad = Math.max(peakTripLoad, load.total_load_kg);
@@ -177,62 +160,72 @@
 
         const maxLoad = Number(boat.max_load_kg);
         const hasCapacity = Number.isFinite(maxLoad) && maxLoad > 0;
-        if (!hasCapacity) {
-          console.warn(`Boat ${boat.name} (${boat.id}) has invalid max_load_kg: ${boat.max_load_kg}. Load percentage will be inaccurate.`);
-        }
         const maxLoadDisplay = hasCapacity ? `${maxLoad} kg` : 'Unknown';
         const loadPercent = hasCapacity ? Math.min(100, (peakTripLoad / maxLoad) * 100) : 0;
 
         let barColor = 'var(--success)';
+        let textClass = 'text-success';
         let statusText = 'Safe Load';
         if (!hasCapacity) {
-          // No capacity on file: never cry "exceeded" against an unknown limit.
           barColor = 'var(--text-muted)';
+          textClass = 'text-muted';
           statusText = 'Unknown capacity';
         } else if (peakTripLoad > maxLoad || peakTripPax > boat.passenger_capacity) {
           barColor = 'var(--danger)';
+          textClass = 'text-danger';
           statusText = 'Capacity/Load Exceeded!';
         } else if (loadPercent >= 80) {
           barColor = 'var(--warning)';
+          textClass = 'text-warning';
           statusText = 'High Load';
         }
 
+        const safeId = esc(boat.id);
+
         return `
-          <div class="boat-card" id="boat-card-${boat.id}" role="button" tabindex="0" style="display: flex; flex-direction: column; height: 100%; cursor: pointer;"
-               onclick="openBoatDetails('${boat.id}')"
-               onkeydown="if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); openBoatDetails('${boat.id}'); }">
-            <div style="display: flex; justify-content: space-between; align-items: start; flex-shrink: 0;">
+          <div class="boat-card" id="boat-card-${safeId}">
+            <div style="display: flex; justify-content: space-between; align-items: start; gap: 0.5rem; flex-shrink: 0;">
               <div>
                 <h3 style="margin-bottom: 0.25rem;">${esc(boat.name)}</h3>
-                <span style="font-size: 0.85rem; color: var(--text-muted);">${esc(boat.boat_type)} | Max Cap: ${boat.passenger_capacity} Pax | Max Load: ${esc(maxLoadDisplay)}</span>
+                <span class="text-sm text-muted">${esc(boat.boat_type)} | Max Cap: ${esc(boat.passenger_capacity)} Pax | Max Load: ${esc(maxLoadDisplay)}</span>
               </div>
-              <span class="badge" style="background: ${esc(boat.boat_status === 'Active' ? 'var(--success)' : 'var(--danger)')}; color: white; padding: 0.3rem 0.75rem; font-size: 0.8rem;">${esc(boat.boat_status)}</span>
+              <span class="badge ${boat.boat_status === 'Active' ? 'badge-active' : 'badge-suspended'}">${esc(boat.boat_status)}</span>
             </div>
 
-            <div id="boat-details-${boat.id}" class="boat-details" hidden>
-              <div style="display: flex; gap: 1rem; flex-wrap: wrap; font-size: 0.85rem; color: var(--text-main);">
-                <div style="background: #f8fafc; padding: 0.5rem 0.75rem; border-radius: var(--radius-sm);">
-                  <div style="color: var(--text-muted); font-size: 0.75rem;">Total Manifest Pax</div>
+            <div>
+              <div style="display: flex; justify-content: space-between; align-items: center; font-size: 0.85rem; margin-bottom: 0.25rem; flex-wrap: wrap; gap: 0.25rem;">
+                <span>Today's Active Trips: <strong>${activeTrips.length}</strong>${heldTrips.length > 0 ? ` <span class="badge badge-held">${heldTrips.length} Held</span>` : ''}</span>
+                <span class="${textClass}" style="font-weight: 600;">${esc(statusText)} (${loadPercent.toFixed(0)}%)</span>
+              </div>
+              <div class="progress-bar-container">
+                <div class="progress-bar" style="width: ${loadPercent}%; background: ${barColor};"></div>
+              </div>
+            </div>
+
+            <div id="boat-details-${safeId}" class="boat-details" hidden>
+              <div style="display: flex; gap: 0.75rem; flex-wrap: wrap; font-size: 0.85rem; color: var(--text-main);">
+                <div style="background: var(--bg-main); padding: 0.5rem 0.75rem; border-radius: var(--radius-sm);">
+                  <div class="text-xs text-muted">Total Manifest Pax</div>
                   <div style="font-weight: 600;">${totalManifestPax}</div>
                 </div>
-                <div style="background: #f8fafc; padding: 0.5rem 0.75rem; border-radius: var(--radius-sm);">
-                  <div style="color: var(--text-muted); font-size: 0.75rem;">Peak Trip Pax</div>
-                  <div style="font-weight: 600;">${peakTripPax} / ${boat.passenger_capacity}</div>
+                <div style="background: var(--bg-main); padding: 0.5rem 0.75rem; border-radius: var(--radius-sm);">
+                  <div class="text-xs text-muted">Peak Trip Pax</div>
+                  <div style="font-weight: 600;">${peakTripPax} / ${esc(boat.passenger_capacity)}</div>
                 </div>
-                <div style="background: #f8fafc; padding: 0.5rem 0.75rem; border-radius: var(--radius-sm);">
-                  <div style="color: var(--text-muted); font-size: 0.75rem;">Peak Trip Load</div>
+                <div style="background: var(--bg-main); padding: 0.5rem 0.75rem; border-radius: var(--radius-sm);">
+                  <div class="text-xs text-muted">Peak Trip Load</div>
                   <div style="font-weight: 600;">${Number(peakTripLoad).toFixed(1)} / ${esc(maxLoadDisplay)}</div>
                 </div>
-                <div style="background: #f8fafc; padding: 0.5rem 0.75rem; border-radius: var(--radius-sm);">
-                  <div style="color: var(--text-muted); font-size: 0.75rem;">Load %</div>
-                  <div style="font-weight: 600; color: ${barColor};">${loadPercent.toFixed(0)}%</div>
+                <div style="background: var(--bg-main); padding: 0.5rem 0.75rem; border-radius: var(--radius-sm);">
+                  <div class="text-xs text-muted">Load %</div>
+                  <div class="${textClass}" style="font-weight: 600;">${loadPercent.toFixed(0)}%</div>
                 </div>
               </div>
 
               <div class="progress-bar-container">
                 <div class="progress-bar" style="width: ${loadPercent}%; background: ${barColor};"></div>
               </div>
-              <div style="font-size: 0.8rem; color: ${barColor}; font-weight: 600;">${statusText}</div>
+              <div class="text-xs ${textClass}" style="font-weight: 600;">${esc(statusText)}</div>
 
               <div style="border-top: 1px solid var(--border); padding-top: 0.75rem; display: flex; flex-direction: column; gap: 0.5rem;">
                 ${activeTrips.length > 0 ? `
@@ -244,45 +237,65 @@
                     const route = allRoutes.find(r => r.id === t.route_id) || {};
                     const origin = allTerminals.find(trm => trm.id === route.origin_terminal_id)?.name || 'Origin';
                     const dest = allTerminals.find(trm => trm.id === route.destination_terminal_id)?.name || 'Destination';
-                    const time = new Date(t.departure_time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-                    let badgeClass = 'badge-scheduled';
-                    if (t.trip_status === 'Held') badgeClass = 'badge-held';
-                    else if (t.trip_status === 'Departed') badgeClass = 'badge-departed';
+                    const time = ui.formatDisplayDateTime(t.departure_time, { dateStyle: 'short', timeStyle: 'short' });
+                    const badgeClass = STATUS_BADGE[t.trip_status] || 'badge-neutral';
                     return `
-                      <div style="font-size: 0.8rem; padding: 0.375rem; background: #f8fafc; border-radius: var(--radius-sm); display: flex; justify-content: space-between; align-items: center;">
-                        <span>${esc(origin)} &rarr; ${esc(dest)} &middot; ${time}</span>
-                        <span class="badge ${badgeClass}" style="font-size: 0.7rem; padding: 0.2rem 0.5rem;">${esc(t.trip_status)}${t.trip_status === 'Held' && t.held_reason ? ': ' + esc(t.held_reason) : ''}</span>
+                      <div class="boat-trip-item">
+                        <span>${esc(origin)} &rarr; ${esc(dest)} &middot; ${esc(time)}</span>
+                        <span class="badge ${badgeClass}">${esc(t.trip_status)}${t.trip_status === 'Held' && t.held_reason ? ': ' + esc(t.held_reason) : ''}</span>
                       </div>
                     `;
                   }).join('')}
-                ` : '<p style="font-size: 0.85rem; color: var(--text-muted);">No active trips for this boat.</p>'}
+                ` : '<p class="text-sm text-muted">No active trips for this boat.</p>'}
               </div>
             </div>
 
-            <div style="display: flex; gap: 0.5rem; padding-top: 0.75rem; border-top: 1px solid var(--border); margin-top: auto;">
-              ${boat.boat_status === 'Active' ? `
-                <button class="btn btn-danger btn-sm" onclick="event.stopPropagation(); openSuspendModal('${boat.id}')">Suspend</button>
-              ` : `
-                <button class="btn btn-success btn-sm" onclick="event.stopPropagation(); reactivateBoat('${boat.id}')">Reactivate</button>
-              `}
+            <div class="boat-card-actions">
+              <button type="button" class="btn btn-outline btn-sm" data-action="details" data-id="${safeId}">View Details</button>
+              ${boat.boat_status === 'Active'
+                ? `<button type="button" class="btn btn-danger btn-sm" data-action="suspend" data-id="${safeId}">Suspend</button>`
+                : `<button type="button" class="btn btn-success btn-sm" data-action="reactivate" data-id="${safeId}">Reactivate</button>`}
             </div>
           </div>
         `;
       }).join('');
 
-      // Bind search
-      searchInput.oninput = () => loadData();
+      // If the Boat Details modal is currently open, refresh its contents in-place so live load/trips stay current.
+      if (openDetailsBoatId) {
+        syncOpenBoatDetailsModal(openDetailsBoatId);
+      }
     }
 
-    // Details + suspend dialogs share the app-wide modal helper so Escape,
-    // focus trap and focus restore behave like every other dialog.
-    const boatDetailsModal = document.getElementById('boatDetailsModal');
-    const boatDetailsDialog = ui.modal(boatDetailsModal);
-    document.getElementById('closeBoatDetailsModalBtn').onclick = () => boatDetailsDialog.close();
+    async function loadData() {
+      const container = document.getElementById('boatGridContainer');
+      try {
+        const [boats, trips, manifests, bookings, passengers, routes, terminals] = await Promise.all([
+          api.boats.list(),
+          api.trips.list(),
+          api.manifests.list(),
+          api.bookings.list(),
+          api.passengers.list(),
+          api.routes.list(),
+          api.terminals.list(),
+        ]);
+        allBoats = boats;
+        allTrips = trips;
+        allManifests = manifests;
+        allBookings = bookings;
+        allPassengers = passengers;
+        allRoutes = routes;
+        allTerminals = terminals;
 
-    window.openBoatDetails = (id) => {
+        renderBoats();
+      } catch (err) {
+        container.innerHTML = `<p class="text-danger" style="grid-column: 1/-1;">Failed to load monitoring data: ${esc(err?.message || 'Unknown error')}</p>`;
+        ui.showToast('Failed to load monitoring data.', 'error');
+      }
+    }
+
+    function syncOpenBoatDetailsModal(id) {
       const source = document.getElementById(`boat-details-${id}`);
-      if (!source) return;
+      if (!source) return false;
       document.getElementById('boatDetailsTitle').textContent =
         document.getElementById(`boat-card-${id}`)?.querySelector('h3')?.textContent || 'Boat Details';
 
@@ -292,8 +305,20 @@
       const body = document.getElementById('boatDetailsModalBody');
       body.innerHTML = '';
       body.appendChild(copy);
+      return true;
+    }
+
+    const boatDetailsModal = document.getElementById('boatDetailsModal');
+    const boatDetailsDialog = ui.modal(boatDetailsModal, {
+      onClose: () => { openDetailsBoatId = null; }
+    });
+    document.getElementById('closeBoatDetailsModalBtn').onclick = () => boatDetailsDialog.close();
+
+    function openBoatDetails(id) {
+      if (!syncOpenBoatDetailsModal(id)) return;
+      openDetailsBoatId = id;
       boatDetailsDialog.open();
-    };
+    }
 
     const suspendModal = document.getElementById('suspendModal');
     const suspendDialog = ui.modal(suspendModal);
@@ -306,17 +331,19 @@
       document.getElementById('suspendError').textContent = '';
       suspendDialog.open();
     }
-    // Module scope is invisible to inline onclick handlers — expose explicitly,
-    // like reactivateBoat below.
-    window.openSuspendModal = openSuspendModal;
 
     document.getElementById('suspendForm').onsubmit = async (e) => {
       e.preventDefault();
+      const submitBtn = document.getElementById('confirmSuspendBtn');
+      if (submitBtn.disabled) return;
+
       const id = document.getElementById('suspendBoatId').value;
       const reason = document.getElementById('suspendReasonInput').value.trim();
       const errBox = document.getElementById('suspendError');
       errBox.textContent = '';
 
+      submitBtn.disabled = true;
+      submitBtn.classList.add('is-loading');
       try {
         if (!reason) throw new Error('A suspension reason is required.');
         await api.boats.updateStatus(id, 'Suspended', reason);
@@ -324,21 +351,36 @@
         suspendDialog.close();
         await loadData();
       } catch (err) {
-        errBox.textContent = err.message;
+        errBox.textContent = err?.message || 'Failed to suspend boat.';
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.classList.remove('is-loading');
       }
     };
 
-    window.reactivateBoat = async (id) => {
+    function reactivateBoat(id) {
       ui.confirm('Are you sure you want to reactivate this boat? Note: Trips held by this suspension will be auto-released; manually held trips remain held for review.', async () => {
         try {
           await api.boats.updateStatus(id, 'Active');
           ui.showToast('Boat reactivated successfully.', 'success');
           await loadData();
         } catch (err) {
-          ui.showToast(err.message, 'error');
+          ui.showToast(err?.message || 'Failed to reactivate boat.', 'error');
         }
       });
-    };
+    }
+
+    // Delegated card actions and synchronous client-side search
+    document.getElementById('boatGridContainer').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-action]');
+      if (!btn) return;
+      const { action, id } = btn.dataset;
+      if (action === 'details') openBoatDetails(id);
+      else if (action === 'suspend') openSuspendModal(id);
+      else if (action === 'reactivate') reactivateBoat(id);
+    });
+
+    document.getElementById('searchBoatInput').addEventListener('input', () => renderBoats());
 
     loadData();
     ui.setupSync(loadData);

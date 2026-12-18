@@ -9,17 +9,16 @@
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
-    .stat-card { background: white; padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 1rem; margin-bottom: 2rem; }
+    .stat-card { background: white; padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm); min-width: 0; }
     .stat-card h4 { color: var(--text-muted); font-size: 0.9rem; margin-bottom: 0.5rem; }
-    .stat-card .val { font-size: 1.75rem; font-weight: 700; color: var(--primary); }
+    .stat-card .val { font-size: clamp(1.15rem, 3.8vw, 1.75rem); font-weight: 700; color: var(--primary); overflow-wrap: anywhere; }
     .grid-2 { display: grid; grid-template-columns: 2fr 1fr; gap: 1.5rem; }
     @media (max-width: 992px) { .grid-2 { grid-template-columns: 1fr; } }
-    #statBoatsCount, #statPaxCount { font-size: 1.5rem; }
+    #statBoatsCount, #statPaxCount { font-size: clamp(1.05rem, 3.2vw, 1.45rem); line-height: 1.35; }
+    .held-trip-actions { margin-top: 0.5rem; text-align: right; }
 
-    /* Dashboard responsive fixes */
     @media (max-width: 640px) {
-      #statBoatsCount, #statPaxCount { font-size: 1.05rem; line-height: 1.4; }
       .held-trip-actions { text-align: left; }
       .held-trip-actions .btn { width: 100%; justify-content: center; }
     }
@@ -27,7 +26,7 @@
 </head>
 <body class="admin-layout manager-portal">
 
-  <aside id="sidebarContainer"></aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
@@ -40,25 +39,25 @@
           <h4>Today's Trips Status</h4>
           <div style="font-size: 0.9rem; margin-top: 0.5rem; display: flex; flex-direction: column; gap: 0.25rem;">
             <span>Scheduled: <strong id="statSch">0</strong></span>
-            <span>Held: <strong id="statHeld" style="color: var(--warning);">0</strong></span>
+            <span>Held: <strong id="statHeld" class="text-warning">0</strong></span>
             <span>Departed: <strong id="statDep" style="color: var(--primary);">0</strong></span>
-            <span>Arrived: <strong id="statArr" style="color: var(--success);">0</strong></span>
+            <span>Arrived: <strong id="statArr" class="text-success">0</strong></span>
           </div>
         </div>
         <div class="stat-card">
           <h4>Boats Active vs Suspended</h4>
           <div class="val" id="statBoatsCount">0 Active / 0 Susp.</div>
-          <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">Verified fleet overview</div>
+          <div class="text-sm text-muted" style="margin-top: 0.25rem;">Verified fleet overview</div>
         </div>
         <div class="stat-card">
           <h4>Passengers Booked vs Required</h4>
           <div class="val" id="statPaxCount">0 / 0</div>
-          <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">Total for today's trips</div>
+          <div class="text-sm text-muted" style="margin-top: 0.25rem;">Total for today's trips</div>
         </div>
         <div class="stat-card">
           <h4>Total Collections Today</h4>
-          <div class="val" id="statCollections" style="color: var(--success);">₱0.00</div>
-          <div style="font-size: 0.85rem; color: var(--text-muted); margin-top: 0.25rem;">Paid payments recorded today</div>
+          <div class="val text-success" id="statCollections">₱0.00</div>
+          <div class="text-sm text-muted" style="margin-top: 0.25rem;">Paid payments recorded today</div>
         </div>
       </div>
 
@@ -84,9 +83,9 @@
         </div>
 
         <div class="card">
-          <h3 style="margin-bottom: 1rem;">Held Trips & Reasons</h3>
+          <h3 style="margin-bottom: 1rem;">Held Trips &amp; Reasons</h3>
           <div id="heldTripsList" style="display: flex; flex-direction: column; gap: 0.75rem;">
-            <p style="color: var(--text-muted);">Loading held trips...</p>
+            <p class="text-muted">Loading held trips...</p>
           </div>
         </div>
       </div>
@@ -103,121 +102,130 @@
     const session = await auth.requireAuth(['port_manager']);
     if (!session) throw new Error('Unauthorized');
 
-    // Mount shared sidebar
     await ManagerSidebar.mount({ activePage: 'dashboard' });
 
     const esc = ui.escapeHtml;
 
+    const STATUS_BADGE = {
+      Scheduled: 'badge-scheduled',
+      Held: 'badge-held',
+      Delayed: 'badge-delayed',
+      Departed: 'badge-departed',
+      Arrived: 'badge-arrived',
+      Cancelled: 'badge-cancelled',
+    };
+
     async function loadData() {
-      const [trips, boats, manifests, payments, routes, terminals, bookings] = await Promise.all([
-        api.trips.list(),
-        api.boats.list(),
-        api.manifests.list(),
-        api.payments.list(),
-        api.routes.list(),
-        api.terminals.list(),
-        api.bookings.list()
-      ]);
-
-      const todayStr = ui.localDateStr();
-      const todayTrips = trips.filter(t => t.departure_time && ui.localDateStr(t.departure_time) === todayStr);
-
-      let sch = 0, dep = 0, arr = 0;
-      todayTrips.forEach(t => {
-        if (t.trip_status === 'Scheduled') sch++;
-        else if (t.trip_status === 'Departed') dep++;
-        else if (t.trip_status === 'Arrived') arr++;
-      });
-      // Held trips stay on the books until released, so the stat follows the
-      // "Held Trips & Reasons" panel (all dates) instead of today's trips only.
-      const held = trips.filter(t => t.trip_status === 'Held').length;
-
-      document.getElementById('statSch').textContent = sch;
-      document.getElementById('statHeld').textContent = held;
-      document.getElementById('statDep').textContent = dep;
-      document.getElementById('statArr').textContent = arr;
-
-      const activeBoats = boats.filter(b => b.registration_status === 'Verified' && b.boat_status === 'Active').length;
-      const suspendedBoats = boats.filter(b => b.boat_status === 'Suspended').length;
-      document.getElementById('statBoatsCount').textContent = `${activeBoats} Active / ${suspendedBoats} Susp.`;
-
-      // Booked pax comes from the shared load service so Trip Schedule, boarding,
-      // crew inspections and this dashboard all report the same number.
-      let totalBookedPax = 0;
-      let totalRequiredPax = 0;
-      todayTrips.forEach(t => {
-        totalRequiredPax += (t.required_passengers || 0);
-        totalBookedPax += loadService.bookedPax(manifests, bookings, t.id);
-      });
-      document.getElementById('statPaxCount').textContent = `${totalBookedPax} booked / ${totalRequiredPax} req`;
-
-      let totalColl = 0;
-      payments.forEach(p => {
-        if (p.status === 'Paid' && ui.localDateStr(p.created_at) === todayStr) {
-          totalColl += (p.amount || 0);
-        }
-      });
-      document.getElementById('statCollections').textContent = `₱${totalColl.toFixed(2)}`;
-
-      // Render today's trips table
       const tbody = document.getElementById('todayTripsBody');
-      if (todayTrips.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="5" class="table-message">No trips scheduled for today.</td></tr>';
-      } else {
-        tbody.innerHTML = todayTrips.map(t => {
-          const boat = boats.find(b => b.id === t.boat_id) || { name: 'Boat' };
-          const route = routes.find(r => r.id === t.route_id) || {};
-          const origin = terminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
-          const dest = terminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
-          const time = new Date(t.departure_time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-          const paxCount = loadService.bookedPax(manifests, bookings, t.id);
-
-          let badgeClass = 'badge-scheduled';
-          if (t.trip_status === 'Held') badgeClass = 'badge-held';
-          else if (t.trip_status === 'Departed') badgeClass = 'badge-departed';
-          else if (t.trip_status === 'Arrived') badgeClass = 'badge-arrived';
-
-          return `
-            <tr>
-              <td data-label="Boat" class="cell-stack"><strong>${esc(boat.name)}</strong></td>
-              <td data-label="Route" class="cell-stack">${esc(origin)} → ${esc(dest)}</td>
-              <td data-label="Departure">${time}</td>
-              <td data-label="Status"><span class="badge ${badgeClass}">${esc(t.trip_status)}</span></td>
-              <td data-label="Pax" class="text-center">${paxCount} / ${t.required_passengers}</td>
-            </tr>
-          `;
-        }).join('');
-      }
-
-      // Render Held trips
       const heldContainer = document.getElementById('heldTripsList');
-      const heldTrips = trips.filter(t => t.trip_status === 'Held');
-      if (heldTrips.length === 0) {
-        heldContainer.innerHTML = '<p style="color: var(--text-muted); font-size: 0.9rem;">No held trips currently.</p>';
-      } else {
-        heldContainer.innerHTML = heldTrips.map(t => {
-          const boat = boats.find(b => b.id === t.boat_id) || { name: 'Boat' };
-          const route = routes.find(r => r.id === t.route_id) || {};
-          const origin = terminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
-          const dest = terminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
-          const time = new Date(t.departure_time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+      try {
+        const [trips, boats, manifests, payments, routes, terminals, bookings] = await Promise.all([
+          api.trips.list(),
+          api.boats.list(),
+          api.manifests.list(),
+          api.payments.list(),
+          api.routes.list(),
+          api.terminals.list(),
+          api.bookings.list()
+        ]);
 
-          return `
-            <div style="background: white; padding: 0.875rem; border-radius: var(--radius-sm); border: 1px solid var(--border);">
-              <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.375rem;">
-                <strong>${esc(boat.name)}</strong>
-                <span class="badge badge-held">Held</span>
+        const todayStr = ui.localDateStr();
+        const todayTrips = trips
+          .filter(t => t.departure_time && ui.localDateStr(t.departure_time) === todayStr)
+          .sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
+
+        let sch = 0, dep = 0, arr = 0;
+        todayTrips.forEach(t => {
+          if (t.trip_status === 'Scheduled') sch++;
+          else if (t.trip_status === 'Departed') dep++;
+          else if (t.trip_status === 'Arrived') arr++;
+        });
+        const held = trips.filter(t => t.trip_status === 'Held').length;
+
+        document.getElementById('statSch').textContent = sch;
+        document.getElementById('statHeld').textContent = held;
+        document.getElementById('statDep').textContent = dep;
+        document.getElementById('statArr').textContent = arr;
+
+        const activeBoats = boats.filter(b => b.registration_status === 'Verified' && b.boat_status === 'Active').length;
+        const suspendedBoats = boats.filter(b => b.boat_status === 'Suspended').length;
+        document.getElementById('statBoatsCount').textContent = `${activeBoats} Active / ${suspendedBoats} Susp.`;
+
+        let totalBookedPax = 0;
+        let totalRequiredPax = 0;
+        todayTrips.forEach(t => {
+          totalRequiredPax += (t.required_passengers || 0);
+          totalBookedPax += loadService.bookedPax(manifests, bookings, t.id);
+        });
+        document.getElementById('statPaxCount').textContent = `${totalBookedPax} booked / ${totalRequiredPax} req`;
+
+        let totalColl = 0;
+        payments.forEach(p => {
+          if (p.status === 'Paid' && ui.localDateStr(p.created_at) === todayStr) {
+            totalColl += (Number(p.amount) || 0);
+          }
+        });
+        document.getElementById('statCollections').textContent = `₱${totalColl.toFixed(2)}`;
+
+        if (todayTrips.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="5" class="table-message">No trips scheduled for today.</td></tr>';
+        } else {
+          tbody.innerHTML = todayTrips.map(t => {
+            const boat = boats.find(b => b.id === t.boat_id) || { name: 'Boat' };
+            const route = routes.find(r => r.id === t.route_id) || {};
+            const origin = terminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
+            const dest = terminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
+            const time = ui.formatDisplayTime(t.departure_time);
+            const paxCount = loadService.bookedPax(manifests, bookings, t.id);
+            const badgeClass = STATUS_BADGE[t.trip_status] || 'badge-neutral';
+
+            return `
+              <tr>
+                <td data-label="Boat" class="cell-stack"><strong>${esc(boat.name)}</strong></td>
+                <td data-label="Route" class="cell-stack">${esc(origin)} &rarr; ${esc(dest)}</td>
+                <td data-label="Departure">${esc(time)}</td>
+                <td data-label="Status"><span class="badge ${badgeClass}">${esc(t.trip_status)}</span></td>
+                <td data-label="Pax" class="text-center">${paxCount} / ${esc(t.required_passengers)}</td>
+              </tr>
+            `;
+          }).join('');
+        }
+
+        const heldTrips = trips
+          .filter(t => t.trip_status === 'Held')
+          .sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
+
+        if (heldTrips.length === 0) {
+          heldContainer.innerHTML = '<p class="text-muted text-sm">No held trips currently.</p>';
+        } else {
+          heldContainer.innerHTML = heldTrips.map(t => {
+            const boat = boats.find(b => b.id === t.boat_id) || { name: 'Boat' };
+            const route = routes.find(r => r.id === t.route_id) || {};
+            const origin = terminals.find(term => term.id === route.origin_terminal_id)?.name || 'Origin';
+            const dest = terminals.find(term => term.id === route.destination_terminal_id)?.name || 'Destination';
+            const time = ui.formatDisplayDateTime(t.departure_time, { dateStyle: 'short', timeStyle: 'short' });
+
+            return `
+              <div style="background: white; padding: 0.875rem; border-radius: var(--radius-sm); border: 1px solid var(--border);">
+                <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.375rem; flex-wrap: wrap;">
+                  <strong>${esc(boat.name)}</strong>
+                  <span class="badge badge-held">Held</span>
+                </div>
+                <div class="text-sm text-muted" style="margin-bottom: 0.25rem;">${esc(origin)} &rarr; ${esc(dest)} | ${esc(time)}</div>
+                <div class="text-sm text-danger" style="background: #fef2f2; padding: 0.375rem; border-radius: 4px;">
+                  <strong>Reason:</strong> ${esc(t.held_reason || 'No reason specified')}
+                </div>
+                <div class="held-trip-actions">
+                  <a href="/manager/trip-schedule.html?boat=${encodeURIComponent(t.boat_id || '')}" class="btn btn-outline btn-sm">Manage in Schedule</a>
+                </div>
               </div>
-              <div style="font-size: 0.85rem; color: var(--text-muted); margin-bottom: 0.25rem;">${esc(origin)} → ${esc(dest)} | ${time}</div>
-              <div style="font-size: 0.85rem; color: var(--danger); background: #fef2f2; padding: 0.375rem; border-radius: 4px;">
-                <strong>Reason:</strong> ${esc(t.held_reason || 'No reason specified')}
-              </div>
-              <div class="held-trip-actions" style="margin-top: 0.5rem; text-align: right;">
-                <a href="/manager/trip-schedule.html?boat=${encodeURIComponent(t.boat_id)}" class="btn btn-outline btn-sm">Manage in Schedule</a>
-              </div>
-            </div>
-          `;
-        }).join('');
+            `;
+          }).join('');
+        }
+      } catch (err) {
+        tbody.innerHTML = `<tr><td colspan="5" class="table-message text-danger">Failed to load dashboard: ${esc(err?.message || 'Unknown error')}</td></tr>`;
+        heldContainer.innerHTML = '<p class="text-danger text-sm">Failed to load held trips.</p>';
+        ui.showToast('Failed to load dashboard data.', 'error');
       }
     }
 

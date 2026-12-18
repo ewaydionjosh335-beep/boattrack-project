@@ -8,13 +8,26 @@
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
-<style>
-    /* Risk Assessment responsive fixes */
+  <style>
+    .risk-scan-row { cursor: pointer; }
+    .risk-scan-row:hover { background: var(--bg-main); }
+    .risk-metric-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr));
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    .risk-metric-box {
+      background: var(--bg-main);
+      padding: 0.75rem;
+      border-radius: var(--radius-sm);
+    }
     @media (max-width: 640px) {
       .risk-trip-card { flex-direction: column; align-items: stretch; gap: 1rem; }
       .risk-trip-main { min-width: 0; }
+      .risk-trip-actions { width: 100%; }
+      .risk-trip-actions .btn { width: 100%; justify-content: center; }
     }
-
     @media (max-width: 480px) {
       .admin-content { padding: 1rem; }
       .card { padding: 1rem; }
@@ -24,7 +37,7 @@
 </head>
 <body class="admin-layout manager-portal">
 
-  <aside id="sidebarContainer"></aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
@@ -36,12 +49,12 @@
 
     <div class="admin-content">
       <div id="tripsRiskContainer" style="display: flex; flex-direction: column; gap: 1rem;">
-        <p style="color: var(--text-muted);">Loading scheduled trips...</p>
+        <p class="text-muted">Loading scheduled trips...</p>
       </div>
 
       <div class="card" style="margin-top: 1.5rem;">
         <h3>Recent Risk Scans</h3>
-        <p style="color: var(--text-muted); font-size: 0.9rem; margin-bottom: 1rem;">Scan log for the selected date, including trips that were later held or departed.</p>
+        <p class="text-muted" style="font-size: 0.9rem; margin-bottom: 1rem;">Scan log for the selected date, including trips that were later held or departed. Click any scan to inspect details.</p>
         <div class="table-container table-scroll table-cards">
           <table>
             <thead>
@@ -68,7 +81,7 @@
             <button type="button" class="modal-close" id="closeRiskModalBtn" aria-label="Close">&times;</button>
           </div>
           <div class="modal-body" id="riskModalBody">
-            <p style="color: var(--text-muted);">Loading scan result...</p>
+            <p class="text-muted">Loading scan result...</p>
           </div>
         </div>
       </div>
@@ -87,17 +100,41 @@
     const session = await auth.requireAuth(['port_manager']);
     if (!session) throw new Error('Unauthorized');
 
-    // Mount shared sidebar
     await ManagerSidebar.mount({ activePage: 'risk-assessment' });
 
     const esc = ui.escapeHtml;
 
-    // Modal handlers
-    const riskScanModal = document.getElementById('riskScanModal');
+    let currentData = {
+      trips: [], boats: [], manifests: [], bookings: [],
+      passengers: [], terminals: [], routes: [], scans: []
+    };
+    let isScanning = false;
+    let isModalOpen = false;
     let scanJustPerformed = false;
-    // Shared helper provides Escape, backdrop close, focus trap and focus restore.
+
+    const classificationBadgeClass = (c) => {
+      if (c === 'Safe') return 'badge-safe';
+      if (c === 'Caution') return 'badge-caution';
+      if (c === 'Not Advisable') return 'badge-not-advisable';
+      return 'badge-neutral';
+    };
+
+    const fmtNum = (value, decimals = 0, suffix = '') => {
+      if (value === null || value === undefined || value === '') return '-';
+      const n = Number(value);
+      if (!Number.isFinite(n)) return '-';
+      return `${n.toFixed(decimals)}${suffix}`;
+    };
+
+    const displaySource = (src) => {
+      if (!src || /mock/i.test(src)) return 'Rule-based Assessment';
+      return src;
+    };
+
+    const riskScanModal = document.getElementById('riskScanModal');
     const riskScanDialog = ui.modal(riskScanModal, {
       onClose: () => {
+        isModalOpen = false;
         if (scanJustPerformed) {
           scanJustPerformed = false;
           loadRiskData();
@@ -106,219 +143,335 @@
     });
     document.getElementById('closeRiskModalBtn').onclick = () => riskScanDialog.close();
 
-    async function loadRiskData() {
-      const trips = await api.trips.list();
-      const boats = await api.boats.list();
-      const manifests = await api.manifests.list();
-      const bookings = await api.bookings.list();
-      const passengers = await api.passengers.list();
-      const terminals = await api.terminals.list();
-      const routes = await api.routes.list();
-      const scans = await api.riskScans.list();
+    function renderScanDetailsModal({ boatName, origin, dest, classification, explanation, totals, forecast, source, scannedBy, scannedAt, isOffline }) {
+      const offlineBanner = isOffline
+        ? `<div class="alert-warning" style="margin: 0 0 1rem;">Live weather feed was unavailable during this scan. Conditions were escalated to Caution — manual Coast Guard verification and override justification are required before clearing departure.</div>`
+        : '';
 
-      // Risk assessment is a daily check: every trip scheduled for today stays
-      // listed until its status changes (Departed/Arrived/Cancelled) or the day
-      // ends. An overdue-but-not-departed trip still needs a scan before it
-      // sails, so past departure times do not hide it. Older dates stay
-      // reachable through the filter as a read-only history.
-      const todayStr = ui.localDateStr();
-      const selectedDate =
-        document.getElementById('riskDateFilter').value || todayStr;
-      const isToday = selectedDate === todayStr;
-      const scheduledTrips = trips.filter(t => {
-        if (!t.departure_time || ui.localDateStr(t.departure_time) !== selectedDate) return false;
-        // Today's list is the action queue; history shows every status.
-        if (isToday) return t.trip_status === 'Scheduled' || t.trip_status === 'Held';
-        return true;
-      });
-      const container = document.getElementById('tripsRiskContainer');
-
-      container.innerHTML = scheduledTrips.map(trip => {
-        const boat = boats.find(b => b.id === trip.boat_id) || {};
-        const route = routes.find(r => r.id === trip.route_id) || {};
-        const origin = terminals.find(t => t.id === route.origin_terminal_id)?.name || 'Origin';
-        const dest = terminals.find(t => t.id === route.destination_terminal_id)?.name || 'Destination';
-        const time = new Date(trip.departure_time).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
-        const ms = manifests.filter(m => m.trip_id === trip.id);
-
-        return `
-          <div class="card" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1.5rem; padding: 1.5rem; margin-bottom: 1rem;">
-            <div style="flex: 1; min-width: 280px;">
-              <h3 style="margin-bottom: 0.5rem; font-size: 1.15rem; color: var(--primary);">${esc(boat.name || 'Vessel')}</h3>
-              <p style="font-size: 1rem; color: var(--text-muted); margin-bottom: 0.5rem;">${esc(origin)} &rarr; ${esc(dest)} &middot; Departure: ${time}</p>
-              <p style="font-size: 0.95rem; margin-top: 0.25rem;">Status: <span class="badge badge-${esc(String(trip.trip_status).toLowerCase())}" style="padding: 0.3rem 0.75rem; font-size: 0.8rem;">${esc(trip.trip_status)}</span> &middot; Manifest: <strong>${ms.length} / ${boat.passenger_capacity || 0}</strong> pax &middot; Max Load: <strong>${boat.max_load_kg || 0} kg</strong></p>
-            </div>
-            <div>
-              <button data-trip="${trip.id}" class="btn btn-primary scan-btn" ${isToday ? '' : 'disabled title="Past dates are read-only."'}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                Run Risk Scan
-              </button>
-            </div>
+      document.getElementById('riskModalBody').innerHTML = `
+        <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
+          <h4 style="margin: 0; color: var(--primary);">Vessel: ${esc(boatName)} <span style="font-weight: normal; font-size: 0.85rem; color: var(--text-muted);">(${esc(origin)} &rarr; ${esc(dest)})</span></h4>
+          <span class="badge ${classificationBadgeClass(classification)}" style="padding: 0.45rem 0.9rem; font-size: 0.95rem;">${esc(classification)}</span>
+        </div>
+        ${offlineBanner}
+        <div style="font-size: 0.95rem; color: var(--text-main); margin-bottom: 1rem; line-height: 1.6;">${esc(explanation || 'No explanation recorded.')}</div>
+        <div class="risk-metric-grid">
+          <div class="risk-metric-box">
+            <div class="text-xs text-muted">Load / Capacity</div>
+            <div style="font-weight: 600;">${fmtNum(totals?.total_load_kg, 1)} / ${esc(totals?.max_load_kg ?? '-')} kg</div>
           </div>
-        `;
-      }).join('');
+          <div class="risk-metric-box">
+            <div class="text-xs text-muted">Passengers</div>
+            <div style="font-weight: 600;">${esc(totals?.passenger_count ?? '-')} / ${esc(totals?.passenger_capacity ?? '-')}</div>
+          </div>
+          <div class="risk-metric-box">
+            <div class="text-xs text-muted">Wind / Gust</div>
+            <div style="font-weight: 600;">${fmtNum(forecast?.wind_speed_kmh, 1)} / ${fmtNum(forecast?.wind_gust_kmh, 1)} km/h</div>
+          </div>
+          <div class="risk-metric-box">
+            <div class="text-xs text-muted">Precip. Probability</div>
+            <div style="font-weight: 600;">${fmtNum(forecast?.precipitation_probability, 0, '%')}</div>
+          </div>
+          <div class="risk-metric-box">
+            <div class="text-xs text-muted">Visibility</div>
+            <div style="font-weight: 600;">${fmtNum(forecast?.visibility_m, 0, ' m')}</div>
+          </div>
+          <div class="risk-metric-box">
+            <div class="text-xs text-muted">Source</div>
+            <div style="font-weight: 600;">${esc(displaySource(source))}</div>
+          </div>
+        </div>
+        <p class="text-xs text-muted">Scanned by: ${esc(scannedBy || '-')} &middot; ${esc(ui.formatDisplayDateTime(scannedAt, { dateStyle: 'short', timeStyle: 'short' }))}</p>
+      `;
 
-      if (scheduledTrips.length === 0) {
-        container.innerHTML = isToday
-          ? '<p style="color: var(--text-muted);">No scheduled or held trips for today.</p>'
-          : '<p style="color: var(--text-muted);">No trips recorded for this date.</p>';
+      isModalOpen = true;
+      riskScanDialog.open();
+    }
+
+    async function runRiskScan(tripId, btn) {
+      if (isScanning) return;
+      const { trips, boats, manifests, bookings, passengers, terminals, routes } = currentData;
+      const trip = trips.find(t => t.id === tripId);
+      if (!trip) { ui.showToast('Trip not found.', 'error'); return; }
+      const boat = boats.find(b => b.id === trip.boat_id);
+      const route = routes.find(r => r.id === trip.route_id);
+      const term = route ? terminals.find(t => t.id === route.origin_terminal_id) : null;
+      if (!boat || !route || !term) {
+        ui.showToast('Trip is missing boat, route, or origin terminal data.', 'error');
+        return;
+      }
+      if (!Number.isFinite(Number(term.lat)) || !Number.isFinite(Number(term.lng)) || term.lat === '' || term.lng === '') {
+        ui.showToast(`Origin terminal "${term.name}" is missing coordinates. Set them in Terminals before scanning.`, 'error');
+        return;
+      }
+      const origin = term.name || 'Origin';
+      const dest = terminals.find(t => t.id === route.destination_terminal_id)?.name || 'Destination';
+
+      ui.showToast('Fetching weather forecast and computing load totals...', 'info');
+      isScanning = true;
+      if (btn) {
+        btn.disabled = true;
+        btn.classList.add('is-loading');
       }
 
-      // Bind scan buttons
-      document.querySelectorAll('.scan-btn').forEach(btn => btn.addEventListener('click', async e => {
-        // The click can land on the button's <svg>/<path>, so read the dataset from the button.
-        const tripId = btn.dataset.trip;
-        const trip = trips.find(t => t.id === tripId);
-        if (!trip) { ui.showToast('Trip not found.', 'error'); return; }
-        const boat = boats.find(b => b.id === trip.boat_id);
-        const route = routes.find(r => r.id === trip.route_id);
-        const term = route ? terminals.find(t => t.id === route.origin_terminal_id) : null;
-        if (!boat || !route || !term) {
-          ui.showToast('Trip is missing boat, route, or origin terminal data.', 'error');
-          return;
-        }
-        if (!term.lat || !term.lng) {
-          ui.showToast(`Origin terminal "${term.name}" is missing coordinates. Set them in Terminals before scanning.`, 'error');
-          return;
-        }
-        const origin = term.name || 'Origin';
-        const dest = terminals.find(t => t.id === route.destination_terminal_id)?.name || 'Destination';
+      try {
+        const rec = await weatherService.fetchForTerminal(term, trip.departure_time);
+        const isOffline = Boolean(rec.is_offline || rec.source === 'Weather Unavailable' || rec.source === 'Offline sample');
 
-        ui.showToast('Fetching weather forecast and computing load totals...', 'info');
-        btn.disabled = true;
-
-        try {
-          const rec = await weatherService.fetchForTerminal(term, trip.departure_time);
-          // Reuse an existing weather record for this terminal/time to avoid spam; only create when data is new.
-          const existing = (await api.weatherRecords.list()).find(w => w.terminal_id === rec.terminal_id && w.for_time === rec.for_time);
+        let weatherRecordId = null;
+        if (!isOffline) {
+          // Reuse a live weather record for this terminal/time to avoid duplicates; never reuse offline samples.
+          const existing = (await api.weatherRecords.list()).find(
+            w => w.terminal_id === rec.terminal_id
+              && w.for_time === rec.for_time
+              && !w.is_offline
+              && w.source !== 'Offline sample'
+              && w.source !== 'Weather Unavailable'
+          );
           const weatherRecord = existing || await api.weatherRecords.create(rec);
-
-          const load = loadService.computeTripLoad({
-            manifests, passengers, bookings, tripId: trip.id
-          });
-
-          const forecast = {
-            wind_speed_kmh: rec.wind_speed_kmh,
-            wind_gust_kmh: rec.wind_gust_kmh,
-            precipitation_probability: rec.precipitation_probability,
-            weather_code: rec.weather_code,
-            visibility_m: rec.visibility_m
-          };
-          const totals = {
-            total_load_kg: load.total_load_kg,
-            max_load_kg: boat.max_load_kg,
-            passenger_count: load.passenger_count,
-            passenger_capacity: boat.passenger_capacity,
-            total_passenger_weight_kg: load.passenger_weight_kg,
-            total_baggage_kg: load.baggage_weight_kg,
-            total_cargo_kg: load.cargo_weight_kg
-          };
-
-          const r = riskAiService.classify({ forecast, totals });
-          const payload = { forecast, totals };
-
-          await api.riskScans.create({
-            trip_id: tripId,
-            boat_id: boat.id,
-            weather_record_id: weatherRecord.id,
-            passenger_count: load.passenger_count,
-            passenger_capacity: boat.passenger_capacity,
-            total_passenger_weight_kg: load.passenger_weight_kg,
-            total_baggage_kg: load.baggage_weight_kg,
-            total_cargo_kg: load.cargo_weight_kg,
-            total_load_kg: load.total_load_kg,
-            max_load_kg: boat.max_load_kg,
-            classification: r.classification,
-            explanation: r.explanation,
-            ai_payload: payload,
-            source: r.source,
-            scanned_by: session.full_name,
-            scanned_at: new Date().toISOString(),
-            relayed_at: null,
-            relayed_by: null
-          });
-
-          let badgeColor = 'var(--success)';
-          if (r.classification === 'Caution') badgeColor = 'var(--warning)';
-          else if (r.classification === 'Not Advisable') badgeColor = 'var(--danger)';
-
-          document.getElementById('riskModalBody').innerHTML = `
-          <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 1rem; flex-wrap: wrap; gap: 0.5rem;">
-            <h4 style="margin: 0; color: var(--primary);">Vessel: ${esc(boat.name)} <span style="font-weight: normal; font-size: 0.85rem; color: var(--text-muted);">(${esc(origin)} &rarr; ${esc(dest)})</span></h4>
-            <span style="background: ${badgeColor}; color: white; padding: 0.5rem 1rem; border-radius: 999px; font-weight: 600; font-size: 1rem;">${esc(r.classification)}</span>
-          </div>
-          <div style="font-size: 0.95rem; color: var(--text-main); margin-bottom: 1rem; line-height: 1.6;">${esc(r.explanation)}</div>
-          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 0.75rem; margin-bottom: 1rem;">
-            <div style="background: #f8fafc; padding: 0.75rem; border-radius: var(--radius-sm);">
-              <div style="color: var(--text-muted); font-size: 0.8rem;">Load / Capacity</div>
-              <div style="font-weight: 600;">${Number(totals.total_load_kg).toFixed(1)} / ${totals.max_load_kg} kg</div>
-            </div>
-            <div style="background: #f8fafc; padding: 0.75rem; border-radius: var(--radius-sm);">
-              <div style="color: var(--text-muted); font-size: 0.8rem;">Passengers</div>
-              <div style="font-weight: 600;">${totals.passenger_count} / ${totals.passenger_capacity}</div>
-            </div>
-            <div style="background: #f8fafc; padding: 0.75rem; border-radius: var(--radius-sm);">
-              <div style="color: var(--text-muted); font-size: 0.8rem;">Wind / Gust</div>
-              <div style="font-weight: 600;">${Number(forecast.wind_speed_kmh).toFixed(1)} / ${Number(forecast.wind_gust_kmh).toFixed(1)} km/h</div>
-            </div>
-            <div style="background: #f8fafc; padding: 0.75rem; border-radius: var(--radius-sm);">
-              <div style="color: var(--text-muted); font-size: 0.8rem;">Precip. Probability</div>
-              <div style="font-weight: 600;">${forecast.precipitation_probability}%</div>
-            </div>
-            <div style="background: #f8fafc; padding: 0.75rem; border-radius: var(--radius-sm);">
-              <div style="color: var(--text-muted); font-size: 0.8rem;">Visibility</div>
-              <div style="font-weight: 600;">${Number(forecast.visibility_m).toFixed(0)} m</div>
-            </div>
-            <div style="background: #f8fafc; padding: 0.75rem; border-radius: var(--radius-sm);">
-              <div style="color: var(--text-muted); font-size: 0.8rem;">Source</div>
-              <div style="font-weight: 600;">${esc(r.source)}</div>
-            </div>
-          </div>
-          <p style="font-size: 0.8rem; color: var(--text-muted);">Scanned by: ${esc(session.full_name)} &middot; ${new Date().toLocaleString()}</p>
-        `;
-
-          scanJustPerformed = true;
-          riskScanDialog.open();
-        } catch (err) {
-          ui.showToast(err.message || 'Risk scan failed. Please try again.', 'error');
-        } finally {
-          btn.disabled = false;
+          weatherRecordId = weatherRecord.id;
+        } else {
+          const offlineRec = await api.weatherRecords.create(rec);
+          weatherRecordId = offlineRec.id;
         }
-      }));
 
-      // Recent scans is the selected day's audit trail, matching the trip list.
-      const recentBody = document.getElementById('recentScansBody');
-      const recentScans = [...scans]
-        .filter(s => s.scanned_at && ui.localDateStr(s.scanned_at) === selectedDate)
-        .sort((a, b) => new Date(b.scanned_at) - new Date(a.scanned_at))
-        .slice(0, 10);
-      if (recentScans.length === 0) {
-        recentBody.innerHTML = '<tr><td colspan="5" class="table-message">No risk scans recorded for this date.</td></tr>';
-      } else {
-        recentBody.innerHTML = recentScans.map(scan => {
-          const trip = trips.find(t => t.id === scan.trip_id) || {};
-          const boat = boats.find(b => b.id === scan.boat_id) || { name: 'Unknown' };
-          const route = routes.find(r => r.id === trip.route_id) || {};
-          const origin = terminals.find(t => t.id === route.origin_terminal_id)?.name || 'Origin';
-          const dest = terminals.find(t => t.id === route.destination_terminal_id)?.name || 'Destination';
-          let badgeColor = 'var(--success)';
-          if (scan.classification === 'Caution') badgeColor = 'var(--warning)';
-          else if (scan.classification === 'Not Advisable') badgeColor = 'var(--danger)';
+        const [freshManifests, freshBookings, freshPassengers] = await Promise.all([
+          api.manifests.list(),
+          api.bookings.list(),
+          api.passengers.list()
+        ]);
 
-          return `
-            <tr>
-              <td data-label="Scanned At">${new Date(scan.scanned_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</td>
-              <td data-label="Vessel"><strong>${esc(boat.name)}</strong></td>
-              <td data-label="Trip Route">${esc(origin)} &rarr; ${esc(dest)}</td>
-              <td data-label="Result"><span class="badge" style="background: ${badgeColor}; color: white; padding: 0.3rem 0.75rem; font-size: 0.8rem;">${esc(scan.classification)}</span></td>
-              <td data-label="Scanned By">${esc(scan.scanned_by || '-')}</td>
-            </tr>
-          `;
-        }).join('');
+        const load = loadService.computeTripLoad({
+          manifests: freshManifests, passengers: freshPassengers, bookings: freshBookings, tripId: trip.id
+        });
+
+        const forecast = {
+          wind_speed_kmh: rec.wind_speed_kmh,
+          wind_gust_kmh: rec.wind_gust_kmh,
+          precipitation_probability: rec.precipitation_probability,
+          weather_code: rec.weather_code,
+          visibility_m: rec.visibility_m,
+          is_offline: isOffline,
+          source: rec.source
+        };
+        const totals = {
+          total_load_kg: load.total_load_kg,
+          max_load_kg: boat.max_load_kg,
+          passenger_count: load.passenger_count,
+          passenger_capacity: boat.passenger_capacity,
+          total_passenger_weight_kg: load.passenger_weight_kg,
+          total_baggage_kg: load.baggage_weight_kg,
+          total_cargo_kg: load.cargo_weight_kg
+        };
+
+        const r = riskAiService.classify({ forecast, totals });
+        const payload = { forecast, totals };
+        const scannedAt = new Date().toISOString();
+
+        await api.riskScans.create({
+          trip_id: tripId,
+          boat_id: boat.id,
+          weather_record_id: weatherRecordId,
+          passenger_count: load.passenger_count,
+          passenger_capacity: boat.passenger_capacity,
+          total_passenger_weight_kg: load.passenger_weight_kg,
+          total_baggage_kg: load.baggage_weight_kg,
+          total_cargo_kg: load.cargo_weight_kg,
+          total_load_kg: load.total_load_kg,
+          max_load_kg: boat.max_load_kg,
+          classification: r.classification,
+          explanation: r.explanation,
+          ai_payload: payload,
+          source: r.source,
+          scanned_by: session.full_name,
+          scanned_at: scannedAt,
+          relayed_at: null,
+          relayed_by: null
+        });
+
+        if (isOffline) {
+          ui.showToast('Live weather feed unavailable — classified as Caution. Manual Coast Guard verification required.', 'warning');
+        }
+
+        scanJustPerformed = true;
+        renderScanDetailsModal({
+          boatName: boat.name,
+          origin,
+          dest,
+          classification: r.classification,
+          explanation: r.explanation,
+          totals,
+          forecast,
+          source: r.source,
+          scannedBy: session.full_name,
+          scannedAt,
+          isOffline
+        });
+      } catch (err) {
+        ui.showToast(err?.message || 'Risk scan failed. Please try again.', 'error');
+      } finally {
+        isScanning = false;
+        if (btn) {
+          btn.disabled = false;
+          btn.classList.remove('is-loading');
+        }
       }
     }
 
-    // Action queue defaults to today (PHT); old dates remain viewable read-only.
+    function openHistoryScan(scanId) {
+      const { trips, boats, terminals, routes, scans } = currentData;
+      const scan = scans.find(s => s.id === scanId);
+      if (!scan) return;
+      const trip = trips.find(t => t.id === scan.trip_id) || {};
+      const boat = boats.find(b => b.id === scan.boat_id) || { name: 'Unknown' };
+      const route = routes.find(r => r.id === trip.route_id) || {};
+      const origin = terminals.find(t => t.id === route.origin_terminal_id)?.name || 'Origin';
+      const dest = terminals.find(t => t.id === route.destination_terminal_id)?.name || 'Destination';
+      const forecast = scan.ai_payload?.forecast || {};
+      const totals = scan.ai_payload?.totals || {
+        total_load_kg: scan.total_load_kg,
+        max_load_kg: scan.max_load_kg,
+        passenger_count: scan.passenger_count,
+        passenger_capacity: scan.passenger_capacity
+      };
+      const isOffline = Boolean(
+        forecast.is_offline ||
+        forecast.source === 'Weather Unavailable' ||
+        forecast.source === 'Offline sample'
+      );
+      renderScanDetailsModal({
+        boatName: boat.name,
+        origin,
+        dest,
+        classification: scan.classification,
+        explanation: scan.explanation,
+        totals,
+        forecast,
+        source: scan.source,
+        scannedBy: scan.scanned_by,
+        scannedAt: scan.scanned_at,
+        isOffline
+      });
+    }
+
+    async function loadRiskData() {
+      // Do not replace DOM while a scan request is running or the result modal is open.
+      if (isScanning || isModalOpen) return;
+
+      const container = document.getElementById('tripsRiskContainer');
+      const recentBody = document.getElementById('recentScansBody');
+
+      try {
+        const [trips, boats, manifests, bookings, passengers, terminals, routes, scans] = await Promise.all([
+          api.trips.list(),
+          api.boats.list(),
+          api.manifests.list(),
+          api.bookings.list(),
+          api.passengers.list(),
+          api.terminals.list(),
+          api.routes.list(),
+          api.riskScans.list()
+        ]);
+        currentData = { trips, boats, manifests, bookings, passengers, terminals, routes, scans };
+
+        const todayStr = ui.localDateStr();
+        const selectedDate = document.getElementById('riskDateFilter').value || todayStr;
+        const isToday = selectedDate === todayStr;
+        const disabledTitle = selectedDate > todayStr
+          ? 'Future trips can only be scanned on their departure day (PHT).'
+          : 'Past dates are read-only.';
+
+        const scheduledTrips = trips
+          .filter(t => {
+            if (!t.departure_time || ui.localDateStr(t.departure_time) !== selectedDate) return false;
+            if (isToday) return t.trip_status === 'Scheduled' || t.trip_status === 'Held';
+            return true;
+          })
+          .sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
+
+        if (scheduledTrips.length === 0) {
+          container.innerHTML = isToday
+            ? '<p class="text-muted">No scheduled or held trips for today.</p>'
+            : '<p class="text-muted">No trips recorded for this date.</p>';
+        } else {
+          container.innerHTML = scheduledTrips.map(trip => {
+            const boat = boats.find(b => b.id === trip.boat_id) || {};
+            const route = routes.find(r => r.id === trip.route_id) || {};
+            const origin = terminals.find(t => t.id === route.origin_terminal_id)?.name || 'Origin';
+            const dest = terminals.find(t => t.id === route.destination_terminal_id)?.name || 'Destination';
+            const time = ui.formatDisplayDateTime(trip.departure_time, { dateStyle: 'short', timeStyle: 'short' });
+            const ms = manifests.filter(m => m.trip_id === trip.id);
+
+            return `
+              <div class="card risk-trip-card">
+                <div class="risk-trip-main">
+                  <h3 style="margin-bottom: 0.5rem; font-size: 1.15rem; color: var(--primary);">${esc(boat.name || 'Vessel')}</h3>
+                  <p class="text-muted" style="font-size: 1rem; margin-bottom: 0.5rem;">${esc(origin)} &rarr; ${esc(dest)} &middot; Departure: ${esc(time)}</p>
+                  <p style="font-size: 0.95rem; margin-top: 0.25rem;">Status: <span class="badge badge-${esc(String(trip.trip_status || '').toLowerCase())}">${esc(trip.trip_status || 'Unknown')}</span> &middot; Manifest: <strong>${ms.length} / ${esc(boat.passenger_capacity || 0)}</strong> pax &middot; Max Load: <strong>${esc(boat.max_load_kg || 0)} kg</strong></p>
+                </div>
+                <div class="risk-trip-actions">
+                  <button type="button" data-trip="${esc(trip.id)}" class="btn btn-primary scan-btn" ${isToday ? '' : `disabled title="${esc(disabledTitle)}"`}>
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                    Run Risk Scan
+                  </button>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+
+        const recentScans = [...scans]
+          .filter(s => s.scanned_at && ui.localDateStr(s.scanned_at) === selectedDate)
+          .sort((a, b) => (ui.parsePhtMs(b.scanned_at) || 0) - (ui.parsePhtMs(a.scanned_at) || 0));
+
+        if (recentScans.length === 0) {
+          recentBody.innerHTML = '<tr><td colspan="5" class="table-message">No risk scans recorded for this date.</td></tr>';
+        } else {
+          recentBody.innerHTML = recentScans.map(scan => {
+            const trip = trips.find(t => t.id === scan.trip_id) || {};
+            const boat = boats.find(b => b.id === scan.boat_id) || { name: 'Unknown' };
+            const route = routes.find(r => r.id === trip.route_id) || {};
+            const origin = terminals.find(t => t.id === route.origin_terminal_id)?.name || 'Origin';
+            const dest = terminals.find(t => t.id === route.destination_terminal_id)?.name || 'Destination';
+
+            return `
+              <tr class="risk-scan-row" data-scan-id="${esc(scan.id)}" tabindex="0" role="button" aria-label="View risk scan details for ${esc(boat.name)}">
+                <td data-label="Scanned At">${esc(ui.formatDisplayDateTime(scan.scanned_at, { dateStyle: 'short', timeStyle: 'short' }))}</td>
+                <td data-label="Vessel"><strong>${esc(boat.name)}</strong></td>
+                <td data-label="Trip Route">${esc(origin)} &rarr; ${esc(dest)}</td>
+                <td data-label="Result"><span class="badge ${classificationBadgeClass(scan.classification)}">${esc(scan.classification)}</span></td>
+                <td data-label="Scanned By">${esc(scan.scanned_by || '-')}</td>
+              </tr>
+            `;
+          }).join('');
+        }
+      } catch (err) {
+        container.innerHTML = `<p class="text-danger">Failed to load risk assessment data: ${esc(err?.message || 'Unknown error')}</p>`;
+        recentBody.innerHTML = '<tr><td colspan="5" class="table-message text-danger">Failed to load scans.</td></tr>';
+        ui.showToast('Failed to load risk assessment data.', 'error');
+      }
+    }
+
+    // Delegated click handlers (no inline onclick or per-render listener churn)
+    document.getElementById('tripsRiskContainer').addEventListener('click', (e) => {
+      const btn = e.target.closest('.scan-btn');
+      if (!btn || btn.disabled) return;
+      runRiskScan(btn.dataset.trip, btn);
+    });
+
+    const recentScansBody = document.getElementById('recentScansBody');
+    recentScansBody.addEventListener('click', (e) => {
+      const row = e.target.closest('.risk-scan-row');
+      if (row) openHistoryScan(row.dataset.scanId);
+    });
+    recentScansBody.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const row = e.target.closest('.risk-scan-row');
+      if (!row) return;
+      e.preventDefault();
+      openHistoryScan(row.dataset.scanId);
+    });
+
     document.getElementById('riskDateFilter').value = ui.localDateStr();
     document.getElementById('riskDateFilter').onchange = () => loadRiskData();
 

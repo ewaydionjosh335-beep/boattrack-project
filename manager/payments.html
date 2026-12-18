@@ -9,20 +9,13 @@
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
   <style>
-    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 1rem; margin-bottom: 2rem; }
-    .stat-card { background: white; padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm); }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 1rem; margin-bottom: 1.5rem; }
+    .stat-card { background: white; padding: 1.25rem; border-radius: var(--radius-md); border: 1px solid var(--border); box-shadow: var(--shadow-sm); min-width: 0; }
     .stat-card h4 { color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.375rem; }
-    .stat-card .val { font-size: 1.5rem; font-weight: 700; color: var(--primary); }
-    .filter-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-bottom: 1rem; }
+    .stat-card .val { font-size: clamp(1.1rem, 3.5vw, 1.5rem); font-weight: 700; color: var(--primary); overflow-wrap: anywhere; }
+    .filter-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin-bottom: 0.5rem; }
     @media (max-width: 1200px) { .filter-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (max-width: 640px) { .filter-grid { grid-template-columns: 1fr; } }
-
-    /* Payments responsive fixes */
-    @media (max-width: 640px) {
-      .detail-row { flex-direction: column; align-items: flex-start; gap: 0.25rem; }
-      .detail-row .detail-label { white-space: normal; }
-    }
-
     @media (max-width: 480px) {
       .admin-content { padding: 1rem; }
       .card { padding: 1rem; }
@@ -32,12 +25,12 @@
 </head>
 <body class="admin-layout manager-portal">
 
-  <aside id="sidebarContainer"></aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
       <h2>Payment Records</h2>
-      <button id="exportCsvBtn" class="btn btn-primary">Export CSV</button>
+      <button type="button" id="exportCsvBtn" class="btn btn-primary">Export CSV</button>
     </header>
 
     <div class="admin-content">
@@ -52,26 +45,27 @@
         </div>
         <div class="stat-card">
           <h4>Remitted</h4>
-          <div class="val" id="statRemitted" style="color: var(--success);">₱0.00</div>
+          <div class="val text-success" id="statRemitted">₱0.00</div>
         </div>
         <div class="stat-card">
           <h4>Not Yet Remitted</h4>
-          <div class="val" id="statUnremitted" style="color: var(--warning);">₱0.00</div>
+          <div class="val text-warning" id="statUnremitted">₱0.00</div>
         </div>
       </div>
+      <p class="summary-notice">Summary totals reflect all Paid payments in the selected date range; other filters narrow the tables and CSV export below.</p>
 
       <div class="card" style="margin-bottom: 1.5rem;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem;">
-          <h3 style="font-size: 0.95rem; font-weight: 600; color: var(--text-muted);">Filter & Search Transactions</h3>
-          <button id="resetFiltersBtn" class="btn btn-sm btn-outline" style="font-size: 0.75rem;">Reset Filters</button>
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 1rem; gap: 0.5rem; flex-wrap: wrap;">
+          <h3 style="font-size: 0.95rem; font-weight: 600; color: var(--text-muted);">Filter &amp; Search Transactions</h3>
+          <button type="button" id="resetFiltersBtn" class="btn btn-sm btn-outline" style="font-size: 0.75rem;">Reset Filters</button>
         </div>
         <div class="filter-grid">
           <div>
-            <label class="form-label" style="font-size: 0.8rem;">Search (Passenger / Ref)</label>
+            <label class="form-label" for="searchInput" style="font-size: 0.8rem;">Search (Passenger / Ref)</label>
             <input type="text" id="searchInput" class="form-control" placeholder="Search name or ref...">
           </div>
           <div>
-            <label class="form-label" style="font-size: 0.8rem;">Transaction Type</label>
+            <label class="form-label" for="typeFilter" style="font-size: 0.8rem;">Transaction Type</label>
             <select id="typeFilter" class="form-control">
               <option value="">All Types</option>
               <option value="Booking">Booking</option>
@@ -80,21 +74,21 @@
             </select>
           </div>
           <div>
-            <label class="form-label" style="font-size: 0.8rem;">Start Date</label>
+            <label class="form-label" for="startDateFilter" style="font-size: 0.8rem;">Start Date</label>
             <input type="date" id="startDateFilter" class="form-control">
           </div>
           <div>
-            <label class="form-label" style="font-size: 0.8rem;">End Date</label>
+            <label class="form-label" for="endDateFilter" style="font-size: 0.8rem;">End Date</label>
             <input type="date" id="endDateFilter" class="form-control">
           </div>
           <div>
-            <label class="form-label" style="font-size: 0.8rem;">Boat</label>
+            <label class="form-label" for="boatFilter" style="font-size: 0.8rem;">Boat</label>
             <select id="boatFilter" class="form-control">
               <option value="">All Boats</option>
             </select>
           </div>
           <div>
-            <label class="form-label" style="font-size: 0.8rem;">Payment Method</label>
+            <label class="form-label" for="methodFilter" style="font-size: 0.8rem;">Payment Method</label>
             <select id="methodFilter" class="form-control">
               <option value="">All Methods</option>
               <option value="Cash">Cash</option>
@@ -102,7 +96,7 @@
             </select>
           </div>
           <div>
-            <label class="form-label" style="font-size: 0.8rem;">Status</label>
+            <label class="form-label" for="statusFilter" style="font-size: 0.8rem;">Status</label>
             <select id="statusFilter" class="form-control">
               <option value="">All Statuses</option>
               <option value="Paid">Paid</option>
@@ -112,7 +106,7 @@
             </select>
           </div>
           <div>
-            <label class="form-label" style="font-size: 0.8rem;">Remittance</label>
+            <label class="form-label" for="remitFilter" style="font-size: 0.8rem;">Remittance</label>
             <select id="remitFilter" class="form-control">
               <option value="">All</option>
               <option value="remitted">Remitted</option>
@@ -120,6 +114,7 @@
             </select>
           </div>
         </div>
+        <div id="dateRangeWarning" class="error-text"></div>
       </div>
 
       <div class="card" style="margin-bottom: 1.5rem;">
@@ -132,8 +127,8 @@
                 <th>Total Collected</th>
                 <th>Cash</th>
                 <th>GCash</th>
-                <th style="color: var(--success);">Remitted</th>
-                <th style="color: var(--warning);">Unremitted</th>
+                <th class="text-success">Remitted</th>
+                <th class="text-warning">Unremitted</th>
               </tr>
             </thead>
             <tbody id="vesselSummaryBody">
@@ -170,14 +165,12 @@
 
       <!-- PAYMENT DETAIL MODAL -->
       <div id="paymentModal" class="modal-backdrop" style="display: none;">
-        <div class="modal" style="max-width: 560px;">
+        <div class="modal modal-md">
           <div class="modal-header">
             <h3>Payment Details</h3>
             <button type="button" class="modal-close" id="closePaymentModalBtn" aria-label="Close">&times;</button>
           </div>
-          <div class="modal-body" id="paymentModalBody">
-            <!-- Details loaded dynamically -->
-          </div>
+          <div class="modal-body" id="paymentModalBody"></div>
         </div>
       </div>
     </div>
@@ -193,7 +186,6 @@
     const session = await auth.requireAuth(['port_manager']);
     if (!session) throw new Error('Unauthorized');
 
-    // Mount shared sidebar
     await ManagerSidebar.mount({ activePage: 'payments' });
 
     const esc = ui.escapeHtml;
@@ -204,18 +196,43 @@
     let allBookings = [];
     let allTrips = [];
     let allPassengers = [];
+    let allUsers = [];
     let currentPage = 1;
 
-    async function loadData() {
-      allPayments = await api.payments.list();
-      allBoats = await api.boats.list();
-      allManifests = await api.manifests.list();
-      allBookings = await api.bookings.list();
-      allTrips = await api.trips.list();
-      allPassengers = await api.passengers.list();
+    function resolveRecorderName(recordedBy) {
+      if (!recordedBy) return '-';
+      const user = allUsers.find(u => u.id === recordedBy);
+      return user ? user.full_name : recordedBy;
+    }
 
-      populateBoatFilter();
-      renderAll();
+    async function loadData() {
+      const summaryBody = document.getElementById('vesselSummaryBody');
+      const tbody = document.getElementById('paymentsTableBody');
+      try {
+        const [payments, boats, manifests, bookings, trips, passengers, users] = await Promise.all([
+          api.payments.list(),
+          api.boats.list(),
+          api.manifests.list(),
+          api.bookings.list(),
+          api.trips.list(),
+          api.passengers.list(),
+          api.users.list(),
+        ]);
+        allPayments = payments;
+        allBoats = boats;
+        allManifests = manifests;
+        allBookings = bookings;
+        allTrips = trips;
+        allPassengers = passengers;
+        allUsers = users;
+
+        populateBoatFilter();
+        renderAll();
+      } catch (err) {
+        summaryBody.innerHTML = '<tr><td colspan="6" class="table-message text-danger">Failed to load vessel summary.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="9" class="table-message text-danger">Failed to load payments: ${esc(err?.message || 'Unknown error')}</td></tr>`;
+        ui.showToast('Failed to load payment records.', 'error');
+      }
     }
 
     function populateBoatFilter() {
@@ -234,7 +251,7 @@
     function getPaymentTypeBadge(type) {
       if (type === 'Booking') return '<span class="badge" style="background: #e0e7ff; color: #3730a3;">Booking</span>';
       if (type === 'Walk-in') return '<span class="badge" style="background: #ccfbf1; color: #115e59;">Walk-in</span>';
-      return '<span class="badge" style="background: #f1f5f9; color: #475569;">General</span>';
+      return '<span class="badge badge-neutral">General</span>';
     }
 
     function getPaymentBoatAndPassenger(p) {
@@ -254,14 +271,18 @@
             boat = allBoats.find(b => b.id === trip.boat_id);
           }
         }
-      } else if (p.booking_id) {
+      }
+      // Fall back to booking_id when manifest_id is absent or orphaned.
+      if (p.booking_id && (!boat || passengerName === 'Unknown Passenger')) {
         const book = allBookings.find(b => b.id === p.booking_id);
         if (book) {
-          const psg = allPassengers.find(x => x.id === book.passenger_id);
-          if (psg) passengerName = psg.full_name;
-          const trip = allTrips.find(t => t.id === book.trip_id);
-          if (trip && !boat) {
-            boat = allBoats.find(b => b.id === trip.boat_id);
+          if (passengerName === 'Unknown Passenger') {
+            const psg = allPassengers.find(x => x.id === book.passenger_id);
+            if (psg) passengerName = psg.full_name;
+          }
+          if (!boat) {
+            const trip = allTrips.find(t => t.id === book.trip_id);
+            if (trip) boat = allBoats.find(b => b.id === trip.boat_id);
           }
         }
       }
@@ -269,7 +290,7 @@
     }
 
     function filterPayments() {
-      const search = document.getElementById('searchInput').value.toLowerCase();
+      const search = document.getElementById('searchInput').value.toLowerCase().trim();
       const type = document.getElementById('typeFilter').value;
       const startDate = document.getElementById('startDateFilter').value;
       const endDate = document.getElementById('endDateFilter').value;
@@ -278,23 +299,29 @@
       const status = document.getElementById('statusFilter').value;
       const remit = document.getElementById('remitFilter').value;
 
-      return allPayments.filter(p => {
-        const { boat, passengerName } = getPaymentBoatAndPassenger(p);
-        const pType = getPaymentType(p);
+      if (startDate && endDate && startDate > endDate) {
+        return [];
+      }
 
-        if (search && !passengerName.toLowerCase().includes(search) && !(p.reference_no && p.reference_no.toLowerCase().includes(search))) return false;
-        if (type && pType !== type) return false;
-        const pDate = ui.localDateStr(p.created_at);
-        if (startDate && pDate < startDate) return false;
-        if (endDate && pDate > endDate) return false;
-        if (boatId && boat.id !== boatId) return false;
-        if (method && p.method !== method) return false;
-        if (status && p.status !== status) return false;
-        if (remit === 'remitted' && !p.remittance_id) return false;
-        if (remit === 'unremitted' && p.remittance_id) return false;
+      return allPayments
+        .filter(p => {
+          const { boat, passengerName } = getPaymentBoatAndPassenger(p);
+          const pType = getPaymentType(p);
 
-        return true;
-      });
+          if (search && !passengerName.toLowerCase().includes(search) && !(p.reference_no && String(p.reference_no).toLowerCase().includes(search))) return false;
+          if (type && pType !== type) return false;
+          const pDate = ui.localDateStr(p.created_at);
+          if (startDate && (!pDate || pDate < startDate)) return false;
+          if (endDate && (!pDate || pDate > endDate)) return false;
+          if (boatId && boat.id !== boatId) return false;
+          if (method && p.method !== method) return false;
+          if (status && p.status !== status) return false;
+          if (remit === 'remitted' && !p.remittance_id) return false;
+          if (remit === 'unremitted' && p.remittance_id) return false;
+
+          return true;
+        })
+        .sort((a, b) => (ui.parsePhtMs(b.created_at) || 0) - (ui.parsePhtMs(a.created_at) || 0));
     }
 
     function statusBadgeClass(status) {
@@ -307,7 +334,7 @@
     function openPaymentModal(p) {
       const { boat, passengerName } = getPaymentBoatAndPassenger(p);
       const type = getPaymentType(p);
-      const timeStr = new Date(p.created_at).toLocaleString([], { dateStyle: 'full', timeStyle: 'medium' });
+      const timeStr = ui.formatDisplayDateTime(p.created_at, { dateStyle: 'full', timeStyle: 'medium' });
 
       const body = document.getElementById('paymentModalBody');
       body.innerHTML = `
@@ -318,7 +345,7 @@
           </div>
           <div class="detail-row">
             <span class="detail-label">Date / Time</span>
-            <span class="detail-value">${timeStr}</span>
+            <span class="detail-value">${esc(timeStr)}</span>
           </div>
           <div class="detail-row">
             <span class="detail-label">Transaction Type</span>
@@ -338,7 +365,7 @@
           </div>
           <div class="detail-row">
             <span class="detail-label">Amount</span>
-            <span class="detail-value" style="font-weight: 700; color: var(--primary);">₱${(p.amount || 0).toFixed(2)}</span>
+            <span class="detail-value" style="font-weight: 700; color: var(--primary);">₱${(Number(p.amount) || 0).toFixed(2)}</span>
           </div>
           <div class="detail-row">
             <span class="detail-label">Reference No.</span>
@@ -354,7 +381,7 @@
           </div>
           <div class="detail-row">
             <span class="detail-label">Recorded By</span>
-            <span class="detail-value">${esc(p.recorded_by || '-')}</span>
+            <span class="detail-value">${esc(resolveRecorderName(p.recorded_by))}</span>
           </div>
         </div>
       `;
@@ -366,24 +393,28 @@
     document.getElementById('closePaymentModalBtn').onclick = () => paymentDialog.close();
 
     function renderAll() {
-      const filtered = filterPayments();
-
-      // Statistics: Paid payments in the selected date range only. The written
-      // intent is that these four cards follow the date filters; type, method,
-      // status and search narrow the table and CSV instead.
       const statStartDate = document.getElementById('startDateFilter').value;
       const statEndDate = document.getElementById('endDateFilter').value;
-      const statPayments = allPayments.filter(p => {
-        const pDate = ui.localDateStr(p.created_at);
-        if (statStartDate && pDate < statStartDate) return false;
-        if (statEndDate && pDate > statEndDate) return false;
-        return true;
-      });
+      const boatFilterId = document.getElementById('boatFilter').value;
+      const rangeWarn = document.getElementById('dateRangeWarning');
+      const invalidRange = Boolean(statStartDate && statEndDate && statStartDate > statEndDate);
+      rangeWarn.textContent = invalidRange ? 'Start Date cannot be after End Date.' : '';
+
+      const filtered = filterPayments();
+
+      const statPayments = invalidRange
+        ? []
+        : allPayments.filter(p => {
+            const pDate = ui.localDateStr(p.created_at);
+            if (statStartDate && (!pDate || pDate < statStartDate)) return false;
+            if (statEndDate && (!pDate || pDate > statEndDate)) return false;
+            return true;
+          });
 
       let totalCash = 0, totalGcash = 0, totalRemitted = 0, totalUnremitted = 0;
       statPayments.forEach(p => {
         if (p.status === 'Paid') {
-          const amt = p.amount || 0;
+          const amt = Number(p.amount) || 0;
           if (p.method === 'Cash') totalCash += amt;
           if (p.method === 'GCash') totalGcash += amt;
           if (p.remittance_id) totalRemitted += amt;
@@ -396,13 +427,10 @@
       document.getElementById('statRemitted').textContent = `₱${totalRemitted.toFixed(2)}`;
       document.getElementById('statUnremitted').textContent = `₱${totalUnremitted.toFixed(2)}`;
 
-      // Per-Vessel Summary: include ALL verified boats (with zero totals if no payments)
-      // This prevents boats from disappearing when they have no transactions in the period.
+      // Per-Vessel Summary: respect boatFilter when selected; otherwise show all verified boats.
       const vesselMap = {};
-
-      // Pre-populate with all verified boats
       allBoats
-        .filter(b => b.registration_status === 'Verified')
+        .filter(b => b.registration_status === 'Verified' && (!boatFilterId || b.id === boatFilterId))
         .forEach(b => {
           vesselMap[b.id] = { name: b.name, total: 0, cash: 0, gcash: 0, remitted: 0, unremitted: 0 };
         });
@@ -410,11 +438,12 @@
       filtered.forEach(p => {
         const { boat } = getPaymentBoatAndPassenger(p);
         const bId = boat.id || 'unknown';
+        if (boatFilterId && bId !== boatFilterId) return;
         if (!vesselMap[bId]) {
           vesselMap[bId] = { name: boat.name, total: 0, cash: 0, gcash: 0, remitted: 0, unremitted: 0 };
         }
         if (p.status === 'Paid') {
-          const amt = p.amount || 0;
+          const amt = Number(p.amount) || 0;
           vesselMap[bId].total += amt;
           if (p.method === 'Cash') vesselMap[bId].cash += amt;
           if (p.method === 'GCash') vesselMap[bId].gcash += amt;
@@ -436,8 +465,8 @@
               <td data-label="Total Collected">₱${v.total.toFixed(2)}</td>
               <td data-label="Cash">₱${v.cash.toFixed(2)}</td>
               <td data-label="GCash">₱${v.gcash.toFixed(2)}</td>
-              <td data-label="Remitted" style="color: var(--success);">₱${v.remitted.toFixed(2)}</td>
-              <td data-label="Unremitted" style="color: var(--warning);">₱${v.unremitted.toFixed(2)}</td>
+              <td data-label="Remitted" class="text-success">₱${v.remitted.toFixed(2)}</td>
+              <td data-label="Unremitted" class="text-warning">₱${v.unremitted.toFixed(2)}</td>
             </tr>
           `;
         }).join('');
@@ -446,51 +475,52 @@
       // Payments Table
       const perPage = 25;
       const pagination = paginate(filtered, currentPage, perPage);
+      currentPage = pagination.currentPage;
       const tbody = document.getElementById('paymentsTableBody');
       if (pagination.items.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="9" class="table-message">No payments found matching filters.</td></tr>';
+        tbody.innerHTML = `<tr><td colspan="9" class="table-message">${invalidRange ? 'Adjust the date range so Start Date is on or before End Date.' : 'No payments found matching filters.'}</td></tr>`;
       } else {
         tbody.innerHTML = pagination.items.map(p => {
           const { boat, passengerName } = getPaymentBoatAndPassenger(p);
-          const timeStr = new Date(p.created_at).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' });
+          const timeStr = ui.formatDisplayDateTime(p.created_at, { dateStyle: 'short', timeStyle: 'short' });
           const statusBadge = statusBadgeClass(p.status);
 
           return `
-            <tr style="cursor: pointer;" data-id="${p.id}" class="payment-row" tabindex="0" role="button" aria-label="View payment details for ${esc(passengerName)}">
-              <td data-label="Date / Time">${timeStr}</td>
+            <tr style="cursor: pointer;" data-id="${esc(p.id)}" class="payment-row" tabindex="0" role="button" aria-label="View payment details for ${esc(passengerName)}">
+              <td data-label="Date / Time">${esc(timeStr)}</td>
               <td data-label="Type">${getPaymentTypeBadge(getPaymentType(p))}</td>
               <td data-label="Boat"><strong>${esc(boat.name)}</strong></td>
               <td data-label="Passenger">${esc(passengerName)}</td>
-              <td data-label="Method"><span class="badge" style="background: #e2e8f0; color: #334155;">${esc(p.method)}</span></td>
-              <td data-label="Amount">₱${(p.amount || 0).toFixed(2)}</td>
+              <td data-label="Method"><span class="badge badge-neutral">${esc(p.method)}</span></td>
+              <td data-label="Amount">₱${(Number(p.amount) || 0).toFixed(2)}</td>
               <td data-label="Ref #">${esc(p.reference_no || '-')}</td>
               <td data-label="Status"><span class="badge ${statusBadge}">${esc(p.status)}</span></td>
               <td data-label="Remittance">${p.remittance_id ? '<span class="badge badge-verified">Remitted</span>' : '<span class="badge badge-pending">Not Remitted</span>'}</td>
             </tr>
           `;
         }).join('');
-
-        document.querySelectorAll('.payment-row').forEach(row => {
-          const openRow = () => {
-            const id = row.getAttribute('data-id');
-            const p = allPayments.find(x => x.id === id);
-            if (p) openPaymentModal(p);
-          };
-          row.onclick = openRow;
-          row.onkeydown = (e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              openRow();
-            }
-          };
-        });
       }
 
-      // Pagination
       updatePagination('#paginationContainer', pagination);
     }
 
-    // Filter event listeners
+    // Delegated row click/keyboard handlers
+    const paymentsTableBody = document.getElementById('paymentsTableBody');
+    const openRowFromEvent = (target) => {
+      const row = target.closest('.payment-row');
+      if (!row) return;
+      const p = allPayments.find(x => x.id === row.dataset.id);
+      if (p) openPaymentModal(p);
+    };
+    paymentsTableBody.addEventListener('click', (e) => openRowFromEvent(e.target));
+    paymentsTableBody.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const row = e.target.closest('.payment-row');
+      if (!row) return;
+      e.preventDefault();
+      openRowFromEvent(row);
+    });
+
     ['searchInput', 'typeFilter', 'startDateFilter', 'endDateFilter', 'boatFilter', 'methodFilter', 'statusFilter', 'remitFilter'].forEach(id => {
       const el = document.getElementById(id);
       if (el) el.addEventListener('input', () => {
@@ -519,23 +549,21 @@
         const { boat, passengerName } = getPaymentBoatAndPassenger(p);
         return {
           'Payment ID': p.id,
-          'Date/Time': new Date(p.created_at).toLocaleString(),
+          'Date/Time': ui.formatDisplayDateTime(p.created_at, { dateStyle: 'short', timeStyle: 'short' }),
           'Type': getPaymentType(p),
           'Boat': boat.name,
           'Passenger': passengerName,
           'Method': p.method,
-          'Amount': p.amount,
+          'Amount': Number(p.amount) || 0,
           'Reference': p.reference_no || '',
           'Status': p.status,
           'Remittance': p.remittance_id ? 'Remitted' : 'Not Remitted',
-          'Recorded By': p.recorded_by || ''
+          'Recorded By': resolveRecorderName(p.recorded_by)
         };
       });
       exportToCSV('port_manager_payments.csv', rows);
     };
 
-    // Payments are reviewed daily: default the range to today (PHT); clearing a
-    // bound removes it so older transactions stay reachable.
     const todayStr = ui.localDateStr();
     document.getElementById('startDateFilter').value = todayStr;
     document.getElementById('endDateFilter').value = todayStr;

@@ -8,15 +8,13 @@
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
-<style>
-    /* Departure Approval responsive fixes */
+  <style>
     @media (max-width: 640px) {
       .approval-trip-card { flex-direction: column; align-items: stretch; gap: 1rem; }
       .approval-trip-main { min-width: 0; }
       .approval-trip-actions { width: 100%; justify-content: stretch; }
       .approval-trip-actions .btn { flex: 1; justify-content: center; }
     }
-
     @media (max-width: 480px) {
       .admin-header { padding: 0.75rem 1rem; }
       .admin-content { padding: 1rem; }
@@ -29,7 +27,7 @@
 </head>
 <body class="admin-layout manager-portal">
 
-  <aside id="sidebarContainer"></aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
@@ -41,7 +39,7 @@
 
     <div class="admin-content">
       <div id="approvalList" style="display: flex; flex-direction: column; gap: 0.75rem;">
-        <p style="color: var(--text-muted);">Loading trips...</p>
+        <p class="text-muted">Loading trips...</p>
       </div>
     </div>
   </div>
@@ -58,8 +56,8 @@
           <input type="hidden" id="holdRemarksTripId">
           <p id="holdRemarksSummary" class="form-hint"></p>
           <div class="form-group">
-            <label class="form-label">Coast Guard Hold Reason (required)</label>
-            <textarea id="holdRemarksInput" class="form-control" rows="3" placeholder="e.g. Weather advisory, safety inspection pending, coast guard order..."></textarea>
+            <label class="form-label" for="holdRemarksInput">Coast Guard Hold Reason (required)</label>
+            <textarea id="holdRemarksInput" class="form-control" rows="3" required placeholder="e.g. Weather advisory, safety inspection pending, coast guard order..."></textarea>
           </div>
           <div id="holdRemarksError" class="error-text"></div>
         </div>
@@ -84,7 +82,7 @@
           <p id="approvalSummary" class="form-hint"></p>
           <div id="approvalEvidence"></div>
           <div class="form-group">
-            <label class="form-label" id="approvalRemarksLabel">Remarks</label>
+            <label class="form-label" id="approvalRemarksLabel" for="approvalRemarks">Remarks</label>
             <textarea id="approvalRemarks" class="form-control" rows="4"></textarea>
           </div>
           <div id="approvalError" class="error-text"></div>
@@ -106,7 +104,6 @@
     const session = await auth.requireAuth(['port_manager']);
     if (!session) throw new Error('Unauthorized');
 
-    // Mount shared sidebar
     await ManagerSidebar.mount({ activePage: 'departure-approval' });
 
     const esc = ui.escapeHtml;
@@ -118,171 +115,207 @@
 
     const latest = (list, field) => list
       .slice()
-      .sort((a, b) => new Date(b[field]) - new Date(a[field]))[0] || null;
+      .sort((a, b) => (ui.parsePhtMs(b[field]) || 0) - (ui.parsePhtMs(a[field]) || 0))[0] || null;
 
-    const classificationColor = c =>
-      c === 'Not Advisable' ? 'var(--danger)' : c === 'Caution' ? 'var(--warning)' : c === 'Safe' ? 'var(--success)' : 'var(--text-muted)';
+    const classificationTextClass = (c) => {
+      if (c === 'Not Advisable') return 'text-danger';
+      if (c === 'Caution') return 'text-warning';
+      if (c === 'Safe') return 'text-success';
+      return 'text-muted';
+    };
+
+    const classificationBadgeClass = (c) => {
+      if (c === 'Not Advisable') return 'badge-not-advisable';
+      if (c === 'Caution') return 'badge-caution';
+      if (c === 'Safe') return 'badge-safe';
+      return 'badge-neutral';
+    };
+
+    const isOfflineScan = (scan) => Boolean(
+      scan?.ai_payload?.forecast?.is_offline ||
+      scan?.ai_payload?.forecast?.source === 'Weather Unavailable' ||
+      scan?.ai_payload?.forecast?.source === 'Offline sample'
+    );
+
+    const requiresOverrideJustification = (scan, insp) =>
+      !scan || scan.classification !== 'Safe' || isOfflineScan(scan) || !insp || insp.overall !== 'Passed';
 
     async function render() {
       // Prevent background 5s refresh from replacing evidence while modal is open
       if (activeTripId) return;
 
-      const [trips, routes, terminals, approvals, scans, inspections, boats] = await Promise.all([
-        api.trips.list(), api.routes.list(), api.terminals.list(),
-        api.departureApprovals.list(), api.riskScans.list(), api.inspections.list(), api.boats.list()
-      ]);
       const list = document.getElementById('approvalList');
-      evidenceByTrip = {};
+      try {
+        const [trips, routes, terminals, approvals, scans, inspections, boats] = await Promise.all([
+          api.trips.list(), api.routes.list(), api.terminals.list(),
+          api.departureApprovals.list(), api.riskScans.list(), api.inspections.list(), api.boats.list()
+        ]);
+        evidenceByTrip = {};
 
-      // Today's list is the action queue (Scheduled today + any Held trip awaiting
-      // release); older/future dates stay viewable through the filter, read-only.
-      const today = ui.localDateStr();
-      const selectedDate =
-        document.getElementById('approvalDateFilter').value || today;
-      const readOnly = selectedDate !== today;
-      const pending = trips
-        .filter(t => {
-          if (readOnly) {
-            return t.departure_time && ui.localDateStr(t.departure_time) === selectedDate;
-          }
-          // Held trips remain actionable regardless of departure date (they await
-          // release/approval), while Scheduled trips are limited to today's departures.
-          if (t.trip_status === 'Held') return true;
-          return t.trip_status === 'Scheduled' && ui.localDateStr(t.departure_time) === today;
-        })
-        .sort((a, b) => new Date(a.departure_time) - new Date(b.departure_time));
-      if (!pending.length) {
-        const emptyCopy = readOnly
-          ? 'No trips recorded for this date.'
-          : 'No trips departing today are awaiting departure approval.';
-        list.innerHTML = `<div style="text-align: center; padding: 3rem; color: var(--text-muted); font-size: 1.1rem;"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" style="margin-bottom: 1rem; opacity: 0.5;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg><br>${emptyCopy}</div>`;
-        return;
-      }
+        // Today's list is the action queue (Scheduled today + any Held trip awaiting
+        // release); older/future dates stay viewable through the filter, read-only.
+        const today = ui.localDateStr();
+        const selectedDate = document.getElementById('approvalDateFilter').value || today;
+        const readOnly = selectedDate !== today;
+        const pending = trips
+          .filter(t => {
+            if (readOnly) {
+              return t.departure_time && ui.localDateStr(t.departure_time) === selectedDate;
+            }
+            if (t.trip_status === 'Held') return true;
+            return t.trip_status === 'Scheduled' && ui.localDateStr(t.departure_time) === today;
+          })
+          .sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
 
-      list.innerHTML = pending.map(trip => {
-        const route = routes.find(r => r.id === trip.route_id);
-        // Departure is recorded at the route's origin terminal (not the first terminal in the list).
-        const origin = terminals.find(t => t.id === route?.origin_terminal_id);
-        const dest = terminals.find(t => t.id === route?.destination_terminal_id);
-        const boat = boats.find(b => b.id === trip.boat_id);
-        const latestDecision = latest(approvals.filter(a => a.trip_id === trip.id), 'recorded_at');
-        // Evidence must belong to this trip's current vessel, otherwise a boat change
-        // would show (and re-approve with) the previous boat's scan/inspection.
-        const scan = latest(scans.filter(s => s.trip_id === trip.id && s.boat_id === trip.boat_id), 'scanned_at');
-        // Only a pre-departure inspection is relevant to clearing the trip.
-        const insp = latest(
-          inspections.filter(i =>
-            i.trip_id === trip.id &&
-            i.boat_id === trip.boat_id &&
-            i.inspection_type === 'Pre-departure'),
-          'inspected_at'
-        );
+        if (!pending.length) {
+          const emptyCopy = readOnly
+            ? 'No trips recorded for this date.'
+            : 'No trips departing today are awaiting departure approval.';
+          list.innerHTML = `<div style="text-align: center; padding: 3rem; color: var(--text-muted); font-size: 1.1rem;"><svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true" style="margin-bottom: 1rem; opacity: 0.5;"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg><br>${emptyCopy}</div>`;
+          return;
+        }
 
-        const decision = latestDecision?.decision || 'Pending';
-        // Mark Departed needs an approval for the current schedule revision; a schedule
-        // edit or hold bumps approval_revision and invalidates the old clearance.
-        const approvalCurrent = !!latestDecision && decision === 'Approved'
-          && (latestDecision.trip_revision || 0) === (trip.approval_revision || 0);
-        const approvalExpired = !!latestDecision && decision === 'Approved' && !approvalCurrent;
-        const canDepart = trip.trip_status === 'Scheduled' && approvalCurrent;
-        const isHeld = decision === 'Held' && trip.trip_status === 'Held';
-        // Suspension is a hard block: never clear or depart a suspended boat.
-        const suspended = !!boat && boat.boat_status !== 'Active';
-        const suspensionNote = trip.held_by_boat_suspension && trip.held_reason
-          ? trip.held_reason
-          : 'reactivate the boat first';
-        const missingOrigin = !origin;
-        const missingDest = !dest;
-        const terminalWarning = missingOrigin || missingDest;
-        // The trip-status badge already says "Held"; repeating the coast-guard
-        // decision badge with the same word is just noise. Keep it when the two
-        // actually differ, or when there is an expiry warning to show.
-        const showDecisionBadge = decision !== trip.trip_status || approvalExpired;
+        list.innerHTML = pending.map(trip => {
+          const route = routes.find(r => r.id === trip.route_id);
+          const origin = terminals.find(t => t.id === route?.origin_terminal_id);
+          const dest = terminals.find(t => t.id === route?.destination_terminal_id);
+          const boat = boats.find(b => b.id === trip.boat_id);
+          const latestDecision = latest(approvals.filter(a => a.trip_id === trip.id), 'recorded_at');
+          const scan = latest(scans.filter(s => s.trip_id === trip.id && s.boat_id === trip.boat_id), 'scanned_at');
+          const insp = latest(
+            inspections.filter(i =>
+              i.trip_id === trip.id &&
+              i.boat_id === trip.boat_id &&
+              i.inspection_type === 'Pre-departure'),
+            'inspected_at'
+          );
 
-        evidenceByTrip[trip.id] = { trip, route, origin, dest, boat, scan, insp, decision, approvalCurrent, isHeld, latestDecision };
+          const decision = latestDecision?.decision || 'Pending';
+          const approvalCurrent = !!latestDecision && decision === 'Approved'
+            && (latestDecision.trip_revision || 0) === (trip.approval_revision || 0);
+          const approvalExpired = !!latestDecision && decision === 'Approved' && !approvalCurrent;
+          const isTripToday = ui.localDateStr(trip.departure_time) === today;
+          const actionableStatus = trip.trip_status === 'Scheduled' || trip.trip_status === 'Held';
+          const canDepart = trip.trip_status === 'Scheduled' && approvalCurrent && isTripToday;
+          const isHeld = decision === 'Held' && trip.trip_status === 'Held';
+          const suspended = !!boat && boat.boat_status !== 'Active';
+          const suspensionNote = trip.held_by_boat_suspension && trip.held_reason
+            ? trip.held_reason
+            : 'reactivate the boat first';
+          const missingOrigin = !origin;
+          const missingDest = !dest;
+          const terminalWarning = missingOrigin || missingDest;
+          const showDecisionBadge = decision !== trip.trip_status || approvalExpired;
+          const needsReschedule = !readOnly && !isTripToday && trip.trip_status === 'Held';
+          const canApprove = !readOnly && isTripToday && actionableStatus && origin && !terminalWarning && !approvalCurrent && !suspended;
+          const canHold = !readOnly && isTripToday && actionableStatus && origin && !terminalWarning && !isHeld;
 
-        return `
-        <div class="card" style="padding: 1.25rem; margin-bottom: 0.75rem;">
-          <div style="display: flex; justify-content: space-between; gap: 1rem; align-items: flex-start; flex-wrap: wrap;">
-            <div style="flex: 1; min-width: 280px;">
+          const approveTitle = suspended
+            ? 'Cannot approve: boat is suspended'
+            : terminalWarning
+              ? 'Cannot approve: route terminal missing'
+              : needsReschedule
+                ? 'Reschedule this held trip to today (PHT) before approving'
+                : '';
+
+          evidenceByTrip[trip.id] = { trip, route, origin, dest, boat, scan, insp, decision, approvalCurrent, isHeld, latestDecision, suspended };
+
+          return `
+          <div class="card approval-trip-card">
+            <div class="approval-trip-main">
               <div style="display: flex; gap: 0.5rem; margin-bottom: 0.5rem; flex-wrap: wrap;">
-                <span class="badge badge-${esc(String(trip.trip_status).toLowerCase())}" style="font-size: 0.75rem; padding: 0.2rem 0.5rem;">${esc(trip.trip_status)}</span>
-                ${showDecisionBadge ? `<span class="badge badge-${esc(String(decision).toLowerCase())}" style="font-size: 0.75rem; padding: 0.2rem 0.5rem;">${esc(decision)} ${approvalExpired ? '(approval expired for this schedule)' : ''}</span>` : ''}
-                ${terminalWarning ? `<span class="badge" style="background:#fef3c7; color:#92400e; font-size: 0.7rem; padding: 0.15rem 0.4rem;">⚠ Terminal${missingOrigin ? ' origin' : ''}${missingDest ? ' destination' : ''} missing</span>` : ''}
-                ${suspended ? `<span class="badge" style="background:#fee2e2; color:#991b1b; font-size: 0.7rem; padding: 0.15rem 0.4rem;">⛔ Boat ${esc(boat.boat_status)} — ${esc(suspensionNote)}</span>` : ''}
+                <span class="badge badge-${esc(String(trip.trip_status || '').toLowerCase())}">${esc(trip.trip_status)}</span>
+                ${showDecisionBadge ? `<span class="badge badge-${esc(String(decision).toLowerCase())}">${esc(decision)}${approvalExpired ? ' (approval expired for this schedule)' : ''}</span>` : ''}
+                ${terminalWarning ? `<span class="badge badge-warning">Terminal${missingOrigin ? ' origin' : ''}${missingDest ? ' destination' : ''} missing</span>` : ''}
+                ${suspended ? `<span class="badge badge-danger">Boat ${esc(boat.boat_status)} — ${esc(suspensionNote)}</span>` : ''}
+                ${needsReschedule ? '<span class="badge badge-warning">Departure date is not today — reschedule to approve</span>' : ''}
               </div>
               <h3 style="margin: 0 0 0.25rem 0; font-size: 1.1rem; color: var(--primary);">
                 ${esc(boat?.name || 'Unknown vessel')}
               </h3>
               <p style="font-size: 0.95rem; margin-bottom: 0.5rem; color: var(--text-main);">
                 <strong>${esc(origin?.name || 'Unknown origin')}</strong> &rarr; <strong>${esc(dest?.name || 'Unknown destination')}</strong>
-                <span style="color: var(--text-muted); margin-left: 0.5rem;">&middot; ${new Date(trip.departure_time).toLocaleString()}</span>
+                <span class="text-muted" style="margin-left: 0.5rem;">&middot; ${esc(ui.formatDisplayDateTime(trip.departure_time, { dateStyle: 'short', timeStyle: 'short' }))}</span>
               </p>
               <div style="display: flex; flex-direction: column; gap: 0.25rem; font-size: 0.85rem;">
-                <div style="display: flex; align-items: center; gap: 0.5rem;">
-                  <span style="color: var(--text-muted); min-width: 100px;">Coast Guard:</span>
+                <div class="approval-evidence-row">
+                  <span class="approval-evidence-label">Coast Guard:</span>
                   <span>${latestDecision
                     ? `${esc(latestDecision.decision)} by ${esc(latestDecision.recorded_by || '-')} (${esc(latestDecision.coast_guard_name || 'n/a')})`
                     : 'No record yet'}</span>
                 </div>
-                <div style="display: flex; align-items: center; gap: 0.5rem;">
-                  <span style="color: var(--text-muted); min-width: 100px;">Risk Scan:</span>
-                  <span style="color: ${classificationColor(scan?.classification)}; font-weight: 600;">
+                <div class="approval-evidence-row">
+                  <span class="approval-evidence-label">Risk Scan:</span>
+                  <span class="${classificationTextClass(scan?.classification)}" style="font-weight: 600;">
                     ${scan
-                      ? `${esc(scan.classification)} by ${esc(scan.scanned_by || '-')} at ${new Date(scan.scanned_at).toLocaleString()}`
+                      ? `${esc(scan.classification)}${isOfflineScan(scan) ? ' (offline weather)' : ''} by ${esc(scan.scanned_by || '-')} at ${esc(ui.formatDisplayDateTime(scan.scanned_at, { dateStyle: 'short', timeStyle: 'short' }))}`
                       : 'None on record'}</span>
                 </div>
-                <div style="display: flex; align-items: center; gap: 0.5rem;">
-                  <span style="color: var(--text-muted); min-width: 100px;">Inspection:</span>
-                  <span style="color: ${!insp || insp.overall !== 'Passed' ? 'var(--danger)' : 'var(--text-muted)'}; font-weight: 600;">
+                <div class="approval-evidence-row">
+                  <span class="approval-evidence-label">Inspection:</span>
+                  <span class="${!insp || insp.overall !== 'Passed' ? 'text-danger' : 'text-muted'}" style="font-weight: 600;">
                     ${insp
-                      ? `${esc(insp.overall)} by ${esc(insp.inspected_by || '-')} at ${new Date(insp.inspected_at).toLocaleString()}`
+                      ? `${esc(insp.overall)} by ${esc(insp.inspected_by || '-')} at ${esc(ui.formatDisplayDateTime(insp.inspected_at, { dateStyle: 'short', timeStyle: 'short' }))}`
                       : 'None on record'}</span>
                 </div>
               </div>
             </div>
-            <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: flex-start; padding-top: 0.25rem;">
-              <button class="btn btn-primary approve" data-trip="${esc(trip.id)}" ${!readOnly && origin && !terminalWarning && !approvalCurrent && !suspended ? '' : 'disabled'} style="padding: 0.5rem 1rem; font-size: 0.9rem;" ${suspended ? 'title="Cannot approve: boat is suspended"' : terminalWarning ? 'title="Cannot approve: route terminal missing"' : ''}>
+            <div class="approval-trip-actions">
+              <button type="button" class="btn btn-primary btn-sm approve" data-trip="${esc(trip.id)}" ${canApprove ? '' : 'disabled'} ${approveTitle ? `title="${esc(approveTitle)}"` : ''}>
                 ${approvalCurrent ? 'Approved' : 'Approve'}
               </button>
-              <button class="btn btn-danger hold" data-trip="${esc(trip.id)}" ${!readOnly && origin && !terminalWarning && !isHeld ? '' : 'disabled'} style="padding: 0.5rem 1rem; font-size: 0.9rem;" ${terminalWarning ? 'title="Cannot hold: route terminal missing"' : ''}>
+              <button type="button" class="btn btn-danger btn-sm hold" data-trip="${esc(trip.id)}" ${canHold ? '' : 'disabled'} ${terminalWarning ? 'title="Cannot hold: route terminal missing"' : ''}>
                 ${isHeld ? 'Held' : 'Hold'}
               </button>
-              <button class="btn btn-outline depart" data-trip="${esc(trip.id)}" ${!readOnly && canDepart && !terminalWarning && !suspended ? '' : 'disabled'} style="padding: 0.5rem 1rem; font-size: 0.9rem;" ${suspended ? 'title="Cannot depart: boat is suspended"' : terminalWarning ? 'title="Cannot depart: route terminal missing"' : ''}>
+              <button type="button" class="btn btn-outline btn-sm depart" data-trip="${esc(trip.id)}" ${!readOnly && canDepart && !terminalWarning && !suspended ? '' : 'disabled'} ${suspended ? 'title="Cannot depart: boat is suspended"' : terminalWarning ? 'title="Cannot depart: route terminal missing"' : ''}>
                 Mark Departed
               </button>
+              ${needsReschedule ? `<a href="/manager/trip-schedule.html?boat=${encodeURIComponent(trip.boat_id || '')}" class="btn btn-outline btn-sm">Reschedule</a>` : ''}
             </div>
-          </div>
-        </div>`;
-      }).join('');
+          </div>`;
+        }).join('');
+      } catch (err) {
+        list.innerHTML = `<div class="text-danger" style="padding: 2rem; text-align: center;">Error loading trips: ${esc(err?.message || 'Unknown error')}</div>`;
+        ui.showToast('Failed to load departure approvals.', 'error');
+      }
+    }
 
-      list.querySelectorAll('.approve').forEach(b => b.onclick = () => openApprovalModal(b.dataset.trip));
+    // Delegated card actions
+    document.getElementById('approvalList').addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-trip]');
+      if (!btn || btn.disabled) return;
+      const tripId = btn.dataset.trip;
 
-      list.querySelectorAll('.hold').forEach(b => b.onclick = () => {
-        const ev = evidenceByTrip[b.dataset.trip];
+      if (btn.classList.contains('approve')) {
+        openApprovalModal(tripId);
+      } else if (btn.classList.contains('hold')) {
+        const ev = evidenceByTrip[tripId];
         if (!ev) return;
         if (ev.isHeld || (ev.trip.trip_status === 'Held' && ev.decision === 'Held')) {
           ui.showToast('Trip is already held.', 'warning');
           return;
         }
-        openHoldRemarksModal(b.dataset.trip);
-      });
-
-      list.querySelectorAll('.depart').forEach(b => b.onclick = async () => {
-        b.disabled = true;
-        try {
-          await api.trips.markDeparted(b.dataset.trip);
-          ui.showToast('Trip marked as departed.', 'success');
-          render();
-        } catch (err) {
-          ui.showToast(err.message, 'error');
-          b.disabled = false;
-        }
-      });
-    }
+        openHoldRemarksModal(tripId);
+      } else if (btn.classList.contains('depart')) {
+        const ev = evidenceByTrip[tripId];
+        const vesselName = ev?.boat?.name || 'this vessel';
+        ui.confirm(`Mark "${vesselName}" as Departed? This confirms the vessel has left the terminal.`, async () => {
+          btn.disabled = true;
+          btn.classList.add('is-loading');
+          try {
+            await api.trips.markDeparted(tripId);
+            ui.showToast('Trip marked as departed.', 'success');
+            await render();
+          } catch (err) {
+            ui.showToast(err?.message || 'Failed to mark trip departed.', 'error');
+            btn.disabled = false;
+            btn.classList.remove('is-loading');
+          }
+        });
+      }
+    });
 
     const approvalModal = document.getElementById('approvalModal');
-    // Shared modal helper wires Escape, backdrop close, focus trap and focus restore.
     const approvalDialog = ui.modal(approvalModal, {
       onClose: () => {
         activeTripId = null;
@@ -293,7 +326,6 @@
     document.getElementById('closeApprovalModalBtn').onclick = () => approvalDialog.close();
     document.getElementById('cancelApprovalBtn').onclick = () => approvalDialog.close();
 
-    // Hold Remarks Modal
     let holdTarget = null;
     const holdRemarksModal = document.getElementById('holdRemarksModal');
     const holdRemarksDialog = ui.modal(holdRemarksModal, {
@@ -311,7 +343,7 @@
         `<strong>${esc(ev.boat?.name || 'Vessel')}</strong> &middot; ` +
         `Scan: <strong>${ev.scan ? esc(ev.scan.classification) : 'None'}</strong> &middot; ` +
         `Inspection: <strong>${ev.insp ? esc(ev.insp.overall) : 'None'}</strong>` +
-        `${!ev.origin || !ev.dest ? `<br><span style="color:#92400e; font-size:0.85rem;">⚠ ${!ev.origin ? 'Origin terminal missing' : ''}${!ev.dest ? ' Destination terminal missing' : ''}</span>` : ''}`;
+        `${!ev.origin || !ev.dest ? `<br><span class="text-warning" style="font-size:0.85rem;">${!ev.origin ? 'Origin terminal missing' : ''}${!ev.dest ? ' Destination terminal missing' : ''}</span>` : ''}`;
       document.getElementById('holdRemarksInput').value = '';
       document.getElementById('holdRemarksError').textContent = '';
       holdRemarksDialog.open();
@@ -327,11 +359,21 @@
       const { ev } = holdTarget;
       const submitBtn = document.querySelector('#holdRemarksForm button[type="submit"]');
       try {
-        if (submitBtn) submitBtn.disabled = true;
-        const curApprovals = await api.departureApprovals.listByTrip(ev.trip.id);
+        if (submitBtn) {
+          submitBtn.disabled = true;
+          submitBtn.classList.add('is-loading');
+        }
+        const [curApprovals, freshTrips] = await Promise.all([
+          api.departureApprovals.listByTrip(ev.trip.id),
+          api.trips.list()
+        ]);
         const curLatest = latest(curApprovals, 'recorded_at');
-        const curTrip = (await api.trips.list()).find(t => t.id === ev.trip.id);
-        if (curLatest?.decision === 'Held' && curTrip?.trip_status === 'Held') {
+        const curTrip = freshTrips.find(t => t.id === ev.trip.id);
+        if (!curTrip || !['Scheduled', 'Held'].includes(curTrip.trip_status)) {
+          errBox.textContent = `Cannot hold a ${curTrip ? curTrip.trip_status : 'missing'} trip.`;
+          return;
+        }
+        if (curLatest?.decision === 'Held' && curTrip.trip_status === 'Held') {
           ui.showToast('Trip is already held.', 'warning');
           holdRemarksDialog.close();
           render();
@@ -350,34 +392,41 @@
           recorded_by: session.full_name,
           recorded_at: new Date().toISOString()
         });
-        // The departure approval record above drives the trip to Held status
-        // (single source of truth); no duplicate updateStatus call here.
         ui.showToast('Trip held.', 'success');
         holdRemarksDialog.close();
         render();
       } catch (err) {
-        errBox.textContent = err.message;
+        errBox.textContent = err?.message || 'Failed to hold trip.';
       } finally {
-        if (submitBtn) submitBtn.disabled = false;
+        if (submitBtn) {
+          submitBtn.disabled = false;
+          submitBtn.classList.remove('is-loading');
+        }
       }
     };
 
     function openApprovalModal(tripId) {
       const ev = evidenceByTrip[tripId];
       if (!ev) return;
-      // The action queue is today-only (PHT); a ?trip= deep link must not turn
-      // a past or future trip into an approvable record.
+
       if (ui.localDateStr(ev.trip.departure_time) !== ui.localDateStr()) {
         ui.showToast("Departure approvals can only be recorded on the trip's departure day (PHT). This trip is view-only.", 'warning');
+        return;
+      }
+      if (!['Scheduled', 'Held'].includes(ev.trip.trip_status)) {
+        ui.showToast(`Cannot record departure approval for a ${ev.trip.trip_status} trip.`, 'warning');
+        return;
+      }
+      if (ev.boat && ev.boat.boat_status !== 'Active') {
+        ui.showToast(`Cannot approve departure: boat is ${ev.boat.boat_status}. Reactivate the boat first.`, 'warning');
         return;
       }
       if (ev.approvalCurrent) {
         ui.showToast('Trip has already been approved for this schedule.', 'warning');
         return;
       }
+
       activeTripId = tripId;
-      // Freeze the exact evidence the approver inspects in the modal so submit
-      // records only this evidence, even if background state changes.
       activeEvidence = {
         trip: { ...ev.trip },
         origin: ev.origin ? { ...ev.origin } : null,
@@ -389,57 +438,58 @@
         approvalCurrent: ev.approvalCurrent
       };
       const { trip, origin, dest, boat, scan, insp } = activeEvidence;
-      const needsJudgement = !scan || scan.classification !== 'Safe' || !insp || insp.overall !== 'Passed';
+      const needsJudgement = requiresOverrideJustification(scan, insp);
+      const offlineWeather = isOfflineScan(scan);
       const failedItems = (insp?.items || []).filter(i => i.result === 'Fail');
       terminalMissing = !origin || !dest;
 
       document.getElementById('approvalTripId').value = tripId;
       document.getElementById('approvalSummary').innerHTML = `
-        <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem;">
-          <span class="badge badge-${esc(String(trip.trip_status).toLowerCase())}" style="font-size: 0.8rem; padding: 0.3rem 0.75rem;">${esc(trip.trip_status)}</span>
+        <div style="display: flex; align-items: center; gap: 0.75rem; margin-bottom: 0.5rem; flex-wrap: wrap;">
+          <span class="badge badge-${esc(String(trip.trip_status || '').toLowerCase())}">${esc(trip.trip_status)}</span>
           <strong style="font-size: 1.1rem; color: var(--primary);">${esc(boat?.name || 'Vessel')}</strong>
         </div>
         <div style="font-size: 1rem; color: var(--text-main);">
           ${esc(origin?.name || 'Origin')} &rarr; ${esc(dest?.name || 'Destination')}
         </div>
-        <div style="font-size: 0.9rem; color: var(--text-muted); margin-top: 0.25rem;">
-          Departure: ${new Date(trip.departure_time).toLocaleString()} &middot; Status: ${esc(trip.trip_status)}
+        <div class="text-sm text-muted" style="margin-top: 0.25rem;">
+          Departure: ${esc(ui.formatDisplayDateTime(trip.departure_time, { dateStyle: 'short', timeStyle: 'short' }))} &middot; Status: ${esc(trip.trip_status)}
         </div>
-        ${terminalMissing ? `<div style="margin-top: 0.5rem; padding: 0.5rem; background:#fef3c7; color:#92400e; border-radius:4px; font-weight:600;">⚠ ${!origin ? 'Origin terminal missing' : ''}${!dest ? ' Destination terminal missing' : ''} — cannot record approval until fixed in Admin → Terminals/Routes</div>` : ''}`;
+        ${terminalMissing ? `<div class="alert-warning">${!origin ? 'Origin terminal missing' : ''}${!dest ? ' Destination terminal missing' : ''} — cannot record approval until fixed in Admin &rarr; Terminals/Routes</div>` : ''}`;
 
       document.getElementById('approvalEvidence').innerHTML = `
         ${needsJudgement
-          ? '<p style="color: var(--danger); font-size: 0.9rem; margin: 0 0 1rem; padding: 0.75rem; background: #fef2f2; border-radius: 6px; font-weight: 600;">The latest scan or inspection is not a clean Safe / Passed result. The coast guard still decides, so record the reason for clearing this trip.</p>'
+          ? `<p style="color: var(--danger); font-size: 0.9rem; margin: 0 0 1rem; padding: 0.75rem; background: #fef2f2; border-radius: 6px; font-weight: 600;">${offlineWeather ? 'The latest risk scan ran without live weather data. ' : ''}The latest scan or inspection is not a clean Safe / Passed result. The coast guard still decides, so record the reason for clearing this trip.</p>`
           : ''}
         <div class="table-container" style="font-size: 0.95rem;">
-          <table style="width: 100%;">
+          <table class="approval-evidence-table">
             <tr>
-              <td style="width: 35%; padding: 0.75rem 1rem;"><strong>Risk scan</strong></td>
-              <td style="padding: 0.75rem 1rem;">${scan
-                ? `<span class="badge" style="background: ${classificationColor(scan.classification)}; color: white; padding: 0.3rem 0.75rem; font-size: 0.85rem;">${esc(scan.classification)}</span>
-                   <span style="margin-left: 0.5rem;">${esc(scan.scanned_by || '-')} &middot; ${new Date(scan.scanned_at).toLocaleString()}</span>`
-                : '<span style="color: var(--danger); font-weight: 600;">No scan on record</span>'}</td>
+              <td><strong>Risk scan</strong></td>
+              <td>${scan
+                ? `<span class="badge ${classificationBadgeClass(scan.classification)}">${esc(scan.classification)}</span>${offlineWeather ? ' <span class="badge badge-warning">Offline weather</span>' : ''}
+                   <span style="margin-left: 0.5rem;">${esc(scan.scanned_by || '-')} &middot; ${esc(ui.formatDisplayDateTime(scan.scanned_at, { dateStyle: 'short', timeStyle: 'short' }))}</span>`
+                : '<span class="text-danger" style="font-weight: 600;">No scan on record</span>'}</td>
             </tr>
             ${scan ? `<tr>
-              <td style="padding: 0.75rem 1rem;"><strong>Load / Capacity</strong></td>
-              <td style="padding: 0.75rem 1rem;">${Number(scan.total_load_kg || 0).toFixed(1)} / ${esc(scan.max_load_kg ?? '-')} kg &middot;
+              <td><strong>Load / Capacity</strong></td>
+              <td>${Number(scan.total_load_kg || 0).toFixed(1)} / ${esc(scan.max_load_kg ?? '-')} kg &middot;
                   ${esc(scan.passenger_count ?? '-')} / ${esc(scan.passenger_capacity ?? '-')} pax</td>
             </tr>` : ''}
             <tr>
-              <td style="padding: 0.75rem 1rem;"><strong>Pre-departure inspection</strong></td>
-              <td style="padding: 0.75rem 1rem;">${insp
-                ? `<strong style="color: ${insp.overall === 'Passed' ? 'var(--success)' : 'var(--danger)'}; font-size: 1rem;">${esc(insp.overall)}</strong>
-                   by ${esc(insp.inspected_by || '-')} &middot; ${new Date(insp.inspected_at).toLocaleString()}`
-                : '<span style="color: var(--danger); font-weight: 600;">None on record</span>'}</td>
+              <td><strong>Pre-departure inspection</strong></td>
+              <td>${insp
+                ? `<strong class="${insp.overall === 'Passed' ? 'text-success' : 'text-danger'}">${esc(insp.overall)}</strong>
+                   by ${esc(insp.inspected_by || '-')} &middot; ${esc(ui.formatDisplayDateTime(insp.inspected_at, { dateStyle: 'short', timeStyle: 'short' }))}`
+                : '<span class="text-danger" style="font-weight: 600;">None on record</span>'}</td>
             </tr>
             ${failedItems.length ? `<tr>
-              <td style="padding: 0.75rem 1rem;"><strong>Failed items</strong></td>
-              <td style="padding: 0.75rem 1rem; color: var(--danger);">${failedItems.map(i => esc(i.item) + (i.note ? ` (${esc(i.note)})` : '')).join('<br>')}</td>
+              <td><strong>Failed items</strong></td>
+              <td class="text-danger">${failedItems.map(i => esc(i.item) + (i.note ? ` (${esc(i.note)})` : '')).join('<br>')}</td>
             </tr>` : ''}
           </table>
         </div>`;
 
-      document.getElementById('approvalRemarksLabel').innerHTML = needsJudgement
+      document.getElementById('approvalRemarksLabel').textContent = needsJudgement
         ? 'Justification for clearing (required, at least 10 characters)'
         : 'Remarks';
       document.getElementById('approvalRemarks').value = '';
@@ -457,7 +507,7 @@
       if (terminalMissing) { errBox.textContent = 'Cannot approve: route has missing terminal(s). Fix in Admin → Terminals/Routes.'; return; }
 
       const remarks = document.getElementById('approvalRemarks').value.trim();
-      const needsJudgement = !ev.scan || ev.scan.classification !== 'Safe' || !ev.insp || ev.insp.overall !== 'Passed';
+      const needsJudgement = requiresOverrideJustification(ev.scan, ev.insp);
       if (needsJudgement && remarks.length < 10) {
         errBox.textContent = 'Record at least 10 characters explaining why this trip is cleared despite the advisory.';
         return;
@@ -465,30 +515,60 @@
 
       const btn = document.getElementById('recordApprovalBtn');
       btn.disabled = true;
+      btn.classList.add('is-loading');
       try {
-        const curApprovals = await api.departureApprovals.listByTrip(ev.trip.id);
-        const curLatest = latest(curApprovals, 'recorded_at');
-        const curTrip = (await api.trips.list()).find(t => t.id === ev.trip.id);
-        const curRev = curTrip ? (curTrip.approval_revision || 0) : 0;
+        const [curApprovals, freshTrips, freshBoats, freshInspections, freshScans] = await Promise.all([
+          api.departureApprovals.listByTrip(ev.trip.id),
+          api.trips.list(),
+          api.boats.list(),
+          api.inspections.list(),
+          api.riskScans.list()
+        ]);
 
-        // The modal froze the evidence it opened with. If a re-inspection landed while
-        // it was open, that frozen evidence is stale and must not be recorded.
+        const curTrip = freshTrips.find(t => t.id === ev.trip.id);
+        if (!curTrip) {
+          errBox.textContent = 'This trip no longer exists. Close and reload.';
+          return;
+        }
+        if (!['Scheduled', 'Held'].includes(curTrip.trip_status)) {
+          errBox.textContent = `This trip is now ${curTrip.trip_status} and can no longer be approved.`;
+          return;
+        }
+        const curRev = curTrip.approval_revision || 0;
+        if (curTrip.boat_id !== ev.trip.boat_id || curRev !== (ev.trip.approval_revision || 0)) {
+          errBox.textContent = 'Trip schedule or assigned vessel changed while this window was open. Close and reopen to review the latest details.';
+          return;
+        }
+        const curBoat = freshBoats.find(b => b.id === curTrip.boat_id);
+        if (curBoat && curBoat.boat_status !== 'Active') {
+          errBox.textContent = `Cannot approve: boat is now ${curBoat.boat_status}.`;
+          return;
+        }
+
         const freshInsp = latest(
-          (await api.inspections.list()).filter(i =>
+          freshInspections.filter(i =>
             i.trip_id === ev.trip.id &&
-            i.boat_id === ev.trip.boat_id &&
+            i.boat_id === curTrip.boat_id &&
             i.inspection_type === 'Pre-departure'),
           'inspected_at'
         );
         if ((freshInsp?.id || null) !== (ev.insp?.id || null)) {
           errBox.textContent = 'A new pre-departure inspection was submitted while this window was open. Close and reopen to review the latest evidence.';
-          btn.disabled = false;
           return;
         }
 
+        const freshScan = latest(
+          freshScans.filter(s => s.trip_id === ev.trip.id && s.boat_id === curTrip.boat_id),
+          'scanned_at'
+        );
+        if ((freshScan?.id || null) !== (ev.scan?.id || null)) {
+          errBox.textContent = 'A new risk scan was recorded while this window was open. Close and reopen to review the latest evidence.';
+          return;
+        }
+
+        const curLatest = latest(curApprovals, 'recorded_at');
         if (curLatest?.decision === 'Approved' && (curLatest.trip_revision || 0) === curRev) {
           errBox.textContent = 'Trip has already been approved for this schedule.';
-          btn.disabled = false;
           return;
         }
 
@@ -505,19 +585,20 @@
           recorded_by: session.full_name,
           recorded_at: new Date().toISOString()
         });
-        if (ev.trip.trip_status === 'Held') {
-          // Clearing a held trip must return it to Scheduled, otherwise it can never depart.
+        // Check live curTrip.trip_status (not frozen ev.trip) so a newly held trip is released and a Departed trip is never reverted.
+        if (curTrip.trip_status === 'Held') {
           await api.trips.updateStatus(ev.trip.id, 'Scheduled', null);
         }
         ui.showToast('Trip approved.', 'success');
         approvalDialog.close();
       } catch (err) {
-        errBox.textContent = err.message;
+        errBox.textContent = err?.message || 'Failed to record approval.';
+      } finally {
         btn.disabled = false;
+        btn.classList.remove('is-loading');
       }
     };
 
-    // Action queue defaults to today (PHT); other dates are view-only history.
     document.getElementById('approvalDateFilter').value = ui.localDateStr();
     document.getElementById('approvalDateFilter').onchange = () => render();
 
@@ -531,46 +612,33 @@
         if (evidenceByTrip[tripParam]) {
           openApprovalModal(tripParam);
         } else {
-          // Trip not in today's list (past/future). Load evidence on-demand.
           try {
-            const [trips, routes, terminals, approvals, scans, inspections, boats] = await Promise.all([
-              api.trips.list(), api.routes.list(), api.terminals.list(),
-              api.departureApprovals.list(), api.riskScans.list(), api.inspections.list(), api.boats.list()
-            ]);
+            const trips = await api.trips.list();
             const trip = trips.find(t => t.id === tripParam);
             if (!trip) {
               ui.showToast('Trip not found.', 'error');
             } else {
-              // Build evidence for this trip
-              const route = routes.find(r => r.id === trip.route_id);
-              const origin = terminals.find(t => t.id === route?.origin_terminal_id);
-              const dest = terminals.find(t => t.id === route?.destination_terminal_id);
-              const boat = boats.find(b => b.id === trip.boat_id);
-              const latestDecision = approvals
-                .filter(a => a.trip_id === trip.id)
-                .sort((a, b) => new Date(b.recorded_at) - new Date(a.recorded_at))[0];
-              const scan = (scans.filter(s => s.trip_id === trip.id && s.boat_id === trip.boat_id))
-                .sort((a, b) => new Date(b.scanned_at) - new Date(a.scanned_at))[0] || null;
-              const insp = (inspections.filter(i =>
-                i.trip_id === trip.id && i.boat_id === trip.boat_id && i.inspection_type === 'Pre-departure'))
-                .sort((a, b) => new Date(b.inspected_at) - new Date(a.inspected_at))[0] || null;
-              const decision = latestDecision?.decision || 'Pending';
-              const approvalCurrent = !!latestDecision && decision === 'Approved'
-                && (latestDecision.trip_revision || 0) === (trip.approval_revision || 0);
-              evidenceByTrip[trip.id] = { trip, route, origin, dest, boat, scan, insp, decision, approvalCurrent, isHeld: decision === 'Held' && trip.trip_status === 'Held', latestDecision };
-              ui.showToast(`Loaded trip ${tripParam} (not in today's departures).`, 'info');
-              openApprovalModal(tripParam);
+              const tripDate = ui.localDateStr(trip.departure_time);
+              const today = ui.localDateStr();
+              if (tripDate && tripDate !== today) {
+                // Switch the date filter so the manager can view the non-today trip read-only without a dead-end.
+                document.getElementById('approvalDateFilter').value = tripDate;
+                await render();
+                ui.showToast("Departure approvals can only be recorded on the trip's departure day (PHT). Showing trip in view-only mode.", 'info');
+              } else {
+                // Today's trip not in action queue (e.g., already Departed, Arrived, or Cancelled).
+                ui.showToast(`Trip is ${trip.trip_status} and cannot be approved.`, 'warning');
+              }
             }
           } catch (err) {
-            ui.showToast('Failed to load trip: ' + err.message, 'error');
+            ui.showToast('Failed to load trip: ' + (err?.message || 'Unknown error'), 'error');
           }
         }
       }
 
       ui.setupSync(render);
     } catch (err) {
-      document.getElementById('approvalList').innerHTML = `<div style="color: var(--danger); padding: 2rem; text-align: center; font-size: 1rem;">Error loading trips: ${esc(err.message)}</div>`;
-      console.error('Departure Approval render error:', err);
+      document.getElementById('approvalList').innerHTML = `<div class="text-danger" style="padding: 2rem; text-align: center; font-size: 1rem;">Error loading trips: ${esc(err?.message || 'Unknown error')}</div>`;
     }
   </script>
 </body>

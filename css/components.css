@@ -1273,6 +1273,9 @@ tr:last-child td {
 .modal-sm {
   max-width: 400px;
 }
+.modal-md {
+  max-width: 560px;
+}
 .modal-lg {
   max-width: 800px;
 }
@@ -1337,6 +1340,7 @@ tr:last-child td {
 @media (max-width: 640px) {
   .modal,
   .modal-sm,
+  .modal-md,
   .modal-lg {
     max-width: calc(100vw - 2rem);
     margin: 0 1rem;
@@ -1419,6 +1423,7 @@ tr:last-child td {
 @media (max-width: 480px) {
   .modal,
   .modal-sm,
+  .modal-md,
   .modal-lg { max-width: calc(100vw - 1rem); margin: 0 0.5rem; }
   .modal-header { padding: 1rem; }
   .modal-body { padding: 1rem; }
@@ -1464,6 +1469,85 @@ tr:last-child td {
   text-align: right;
   font-weight: 500;
   word-break: break-word;
+}
+@media (max-width: 640px) {
+  .detail-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+  }
+  .detail-row dt,
+  .detail-row .detail-label {
+    white-space: normal;
+  }
+  .detail-row dd,
+  .detail-row .detail-value {
+    text-align: left;
+  }
+}
+
+/* Manager portal shared responsive grids & tables */
+.weather-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 1rem;
+}
+.weather-metrics-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+@media (max-width: 480px) {
+  .weather-metrics-grid {
+    grid-template-columns: 1fr;
+  }
+}
+.profile-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
+  gap: 1.5rem;
+  align-items: start;
+}
+.summary-notice {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin: -1.25rem 0 1.25rem;
+}
+.approval-evidence-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.approval-evidence-table td {
+  padding: 0.75rem 1rem;
+  vertical-align: top;
+}
+.approval-evidence-table td:first-child {
+  width: 35%;
+}
+@media (max-width: 480px) {
+  .approval-evidence-table,
+  .approval-evidence-table tbody,
+  .approval-evidence-table tr,
+  .approval-evidence-table td {
+    display: block;
+    width: 100%;
+  }
+  .approval-evidence-table tr {
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--border);
+  }
+  .approval-evidence-table tr:last-child {
+    border-bottom: none;
+  }
+  .approval-evidence-table td {
+    padding: 0.15rem 0;
+  }
+  .approval-evidence-table td:first-child {
+    width: 100%;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+  }
 }
 
 .modal-footer {

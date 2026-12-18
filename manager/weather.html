@@ -8,19 +8,13 @@
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
-<style>
-    /* Weather responsive fixes */
+  <style>
     @media (max-width: 640px) {
-      #weatherGrid { grid-template-columns: 1fr; }
       .admin-content { padding: 1rem; }
     }
-
     @media (max-width: 480px) {
       .card { padding: 1rem; }
-      .weather-card-header { min-height: auto; }
-      .weather-card-title { font-size: 1rem; }
     }
-
     @media (max-height: 480px) and (orientation: landscape) {
       .card { padding: 0.75rem; }
     }
@@ -28,17 +22,17 @@
 </head>
 <body class="admin-layout manager-portal">
 
-  <aside id="sidebarContainer"></aside>
+  <div id="sidebarContainer"></div>
 
   <div class="admin-main">
     <header class="admin-header">
       <h2>Weather Monitoring</h2>
-      <button id="refreshAllBtn" class="btn btn-primary">Refresh</button>
+      <button type="button" id="refreshAllBtn" class="btn btn-primary">Refresh</button>
     </header>
 
     <div class="admin-content">
-      <div id="weatherGrid" class="grid" style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem;">
-        <p style="color: var(--text-muted);">Loading weather...</p>
+      <div id="weatherGrid" class="weather-grid">
+        <p class="text-muted">Loading weather...</p>
       </div>
     </div>
   </div>
@@ -53,98 +47,173 @@
     const session = await auth.requireAuth(['port_manager']);
     if (!session) throw new Error('Unauthorized');
 
-    // Mount shared sidebar
     await ManagerSidebar.mount({ activePage: 'weather' });
 
     const esc = ui.escapeHtml;
-    const fmt = v => (v === undefined || v === null || v === '' ? '-' : v);
+    const fmt = (v, suffix = '') => (v === undefined || v === null || v === '' ? '-' : `${esc(v)}${suffix}`);
 
-    async function loadWeather(force = false) {
-      const terminals = await api.terminals.list();
-      const grid = document.getElementById('weatherGrid');
-      grid.innerHTML = '';
+    let isLoading = false;
 
-      if (terminals.length === 0) {
-        grid.innerHTML = '<p style="color: var(--text-muted); grid-column: 1/-1;">No terminals configured.</p>';
-        return;
+    function pickBestHour(rec) {
+      const hourly = Array.isArray(rec?.hourly) ? rec.hourly : [];
+      if (hourly.length === 0) {
+        return rec && typeof rec === 'object' ? rec : null;
       }
-
-      for (const term of terminals) {
-        const card = document.createElement('div');
-        card.className = 'card';
-        card.style.cssText = 'padding: 1.25rem;';
-        if (!term.lat || !term.lng) {
-          card.innerHTML = `
-            <h3 style="margin-bottom: 0.5rem;">${esc(term.name)}</h3>
-            <p style="color: var(--danger);">Missing coordinates — cannot fetch weather.</p>
-          `;
-          grid.appendChild(card);
-          continue;
-        }
-
-        card.innerHTML = `
-          <h3 style="margin-bottom: 0.75rem;">${esc(term.name)}</h3>
-          <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 0.75rem;">Lat: ${term.lat}, Lng: ${term.lng}</p>
-          <div id="weather-${esc(term.id)}" style="font-size: 0.9rem; color: var(--text-muted);">Loading...</div>
-        `;
-        grid.appendChild(card);
-      }
-
-      // Initial load for all terminals
-      for (const term of terminals) {
-        if (!term.lat || !term.lng) continue;
-        try {
-          const rec = await weatherService.fetchForTerminal(term, null, { force });
-          const container = document.getElementById(`weather-${term.id}`);
-          if (container) container.innerHTML = formatWeather(rec);
-        } catch (err) {
-          const container = document.getElementById(`weather-${term.id}`);
-          if (container) container.innerHTML = `<span style="color: var(--danger);">${esc(err.message)}</span>`;
-        }
-      }
-    }
-
-    function formatWeather(rec) {
-      const hourly = rec.hourly || [];
-      const now = new Date();
+      const nowMs = Date.now();
       let best = hourly[0];
       let bestDiff = Infinity;
       for (const h of hourly) {
-        const diff = Math.abs(new Date(h.for_time).getTime() - now.getTime());
+        const ms = ui.parsePhtMs(h?.for_time);
+        const diff = Number.isFinite(ms) ? Math.abs(ms - nowMs) : Infinity;
         if (diff < bestDiff) {
           bestDiff = diff;
           best = h;
         }
       }
+      return best || rec;
+    }
+
+    function formatWeather(rec) {
+      const best = pickBestHour(rec);
+      if (!best) {
+        return '<p class="text-danger">Weather forecast data is unavailable.</p>';
+      }
+      const isOffline = Boolean(rec?.is_offline || rec?.source === 'Weather Unavailable' || rec?.source === 'Offline sample');
+      const offlineNotice = isOffline
+        ? '<div class="alert-warning" style="margin: 0 0 0.75rem; font-size: 0.85rem;">Live weather feed unavailable — manual Coast Guard check required.</div>'
+        : '';
+
       return `
-        <div style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.5rem; margin-bottom: 0.5rem;">
-          <div><strong>Temp:</strong> ${fmt(best.temperature_c)}°C</div>
-          <div><strong>Wind:</strong> ${fmt(best.wind_speed_kmh)} km/h</div>
-          <div><strong>Gust:</strong> ${fmt(best.wind_gust_kmh)} km/h</div>
-          <div><strong>Precip:</strong> ${fmt(best.precipitation_mm)} mm (${fmt(best.precipitation_probability)}%)</div>
-          <div><strong>Vis:</strong> ${fmt(best.visibility_m)} m</div>
+        ${offlineNotice}
+        <div class="weather-metrics-grid">
+          <div><strong>Temp:</strong> ${fmt(best.temperature_c, '°C')}</div>
+          <div><strong>Wind:</strong> ${fmt(best.wind_speed_kmh, ' km/h')}</div>
+          <div><strong>Gust:</strong> ${fmt(best.wind_gust_kmh, ' km/h')}</div>
+          <div><strong>Precip:</strong> ${fmt(best.precipitation_mm, ' mm')} (${fmt(best.precipitation_probability, '%')})</div>
+          <div><strong>Vis:</strong> ${fmt(best.visibility_m, ' m')}</div>
           <div><strong>Code:</strong> ${fmt(best.weather_code)}</div>
-          <div><strong>For:</strong> ${new Date(best.for_time).toLocaleString()}</div>
-          <div><strong>Source:</strong> ${esc(rec.source)}</div>
+          <div><strong>For:</strong> ${esc(ui.formatDisplayDateTime(best.for_time, { dateStyle: 'short', timeStyle: 'short' }))}</div>
+          <div><strong>Source:</strong> ${esc(rec?.source || 'Unknown')}</div>
         </div>
       `;
     }
 
+    function ensureTerminalCard(grid, term) {
+      let card = grid.querySelector(`[data-term-card="${CSS.escape(String(term.id))}"]`);
+      const hasCoords = term.lat !== null && term.lat !== undefined && term.lat !== '' &&
+        term.lng !== null && term.lng !== undefined && term.lng !== '' &&
+        Number.isFinite(Number(term.lat)) && Number.isFinite(Number(term.lng));
+
+      if (!card) {
+        card = document.createElement('div');
+        card.className = 'card';
+        card.dataset.termCard = term.id;
+        grid.appendChild(card);
+      }
+
+      if (!hasCoords) {
+        card.innerHTML = `
+          <h3 style="margin-bottom: 0.5rem;">${esc(term.name)}</h3>
+          <p class="text-danger">Missing coordinates — cannot fetch weather.</p>
+        `;
+        return null;
+      }
+
+      let body = card.querySelector('.weather-card-body');
+      if (!body) {
+        card.innerHTML = `
+          <h3 style="margin-bottom: 0.5rem;">${esc(term.name)}</h3>
+          <p class="text-muted text-sm" style="margin-bottom: 0.75rem;">Lat: ${esc(term.lat)}, Lng: ${esc(term.lng)}</p>
+          <div class="weather-card-body text-sm text-muted">Loading...</div>
+        `;
+        body = card.querySelector('.weather-card-body');
+      } else {
+        const heading = card.querySelector('h3');
+        if (heading) heading.textContent = term.name;
+      }
+      return body;
+    }
+
+    async function loadWeather(force = false) {
+      if (isLoading) return { skipped: true };
+      isLoading = true;
+      const grid = document.getElementById('weatherGrid');
+      const summary = { live: 0, offline: 0, errors: 0, total: 0 };
+
+      try {
+        const terminals = await api.terminals.list();
+        if (terminals.length === 0) {
+          grid.innerHTML = '<p class="text-muted" style="grid-column: 1/-1;">No terminals configured.</p>';
+          return summary;
+        }
+
+        // Remove placeholder or cards for deleted terminals without wiping live cards.
+        const activeIds = new Set(terminals.map(t => String(t.id)));
+        Array.from(grid.children).forEach(child => {
+          const cid = child.dataset?.termCard;
+          if (!cid || !activeIds.has(cid)) child.remove();
+        });
+
+        const fetchJobs = [];
+        for (const term of terminals) {
+          const body = ensureTerminalCard(grid, term);
+          if (!body) continue;
+          summary.total++;
+          fetchJobs.push(
+            weatherService.fetchForTerminal(term, null, { force })
+              .then(rec => {
+                body.classList.remove('text-muted');
+                body.innerHTML = formatWeather(rec);
+                const isOffline = Boolean(rec?.is_offline || rec?.source === 'Weather Unavailable' || rec?.source === 'Offline sample');
+                if (isOffline) summary.offline++;
+                else summary.live++;
+              })
+              .catch(err => {
+                summary.errors++;
+                body.innerHTML = `<span class="text-danger">${esc(err?.message || 'Failed to fetch weather.')}</span>`;
+              })
+          );
+        }
+
+        await Promise.allSettled(fetchJobs);
+        return summary;
+      } catch (err) {
+        summary.errors++;
+        grid.innerHTML = `<p class="text-danger" style="grid-column: 1/-1;">Failed to load terminals: ${esc(err?.message || 'Unknown error')}</p>`;
+        if (force) throw err;
+        return summary;
+      } finally {
+        isLoading = false;
+      }
+    }
+
     document.getElementById('refreshAllBtn').onclick = async () => {
       const btn = document.getElementById('refreshAllBtn');
+      if (btn.disabled) return;
       btn.disabled = true;
+      btn.classList.add('is-loading');
       try {
-        await loadWeather(true);
-        ui.showToast('Weather data refreshed.', 'success');
+        const result = await loadWeather(true);
+        if (result?.skipped) return;
+        if (result.total === 0) {
+          ui.showToast('No terminals with coordinates to refresh.', 'info');
+        } else if (result.errors > 0 && result.live === 0) {
+          ui.showToast('Unable to refresh weather data.', 'error');
+        } else if (result.offline > 0 || result.errors > 0) {
+          ui.showToast('Live weather feed unavailable for one or more terminals.', 'warning');
+        } else {
+          ui.showToast('Weather data refreshed.', 'success');
+        }
       } catch (err) {
-        ui.showToast(err.message, 'error');
+        ui.showToast(err?.message || 'Failed to refresh weather.', 'error');
       } finally {
         btn.disabled = false;
+        btn.classList.remove('is-loading');
       }
     };
 
     loadWeather();
-    ui.setupSync(loadWeather);
+    ui.setupSync(() => loadWeather(false));
   </script>
 </body>
 </html>
