@@ -225,12 +225,7 @@
       editFileInput.value = '';
     };
 
-    const readFileAsDataURL = (file) => new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
-      reader.readAsDataURL(file);
-    });
+    const readFileAsDataURL = (file) => ui.prepareUploadDocument(file);
 
     function openDocumentBlob(doc) {
       const match = SAFE_DOC_DATA_URL_RE.exec(String(doc?.data_url || ''));

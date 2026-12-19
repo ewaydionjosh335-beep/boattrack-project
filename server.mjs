@@ -191,7 +191,91 @@ function persistState(changedKey, changedValue) {
 
 // ---- Server-side authentication & authorization for /api/state ----
 const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+const INTERNAL_STATE_KEYS = new Set(['_sessions', '_server_secret', 'session']);
 const sessions = new Map(); // token -> { token, user_id, role, full_name, expires_at }
+
+// Persisted signing secret for QR signatures (uses env var if set, otherwise persisted in state).
+let SERVER_SIGNING_SECRET = (process.env.SESSION_SECRET || process.env.QR_SIGNING_SECRET || '').trim();
+if (!SERVER_SIGNING_SECRET) {
+  if (typeof state._server_secret === 'string' && state._server_secret.length >= 32) {
+    SERVER_SIGNING_SECRET = state._server_secret;
+  } else {
+    SERVER_SIGNING_SECRET = crypto.randomBytes(32).toString('hex');
+    state._server_secret = SERVER_SIGNING_SECRET;
+    persistState('_server_secret', SERVER_SIGNING_SECRET).catch(() => {});
+  }
+}
+
+// Hydrate persisted sessions on startup so Render restarts do not log everyone out.
+(function loadPersistedSessions() {
+  try {
+    const raw = state._sessions;
+    if (!raw) return;
+    const list = JSON.parse(raw);
+    if (!Array.isArray(list)) return;
+    const now = Date.now();
+    for (const s of list) {
+      if (s && typeof s.token === 'string' && s.user_id && Date.parse(s.expires_at) > now) {
+        sessions.set(s.token, s);
+      }
+    }
+  } catch {
+    // Ignore malformed persisted session payload.
+  }
+})();
+
+function persistSessions() {
+  const now = Date.now();
+  const active = [];
+  for (const [tok, s] of sessions) {
+    if (Date.parse(s.expires_at) <= now) {
+      sessions.delete(tok);
+    } else {
+      active.push(s);
+    }
+  }
+  state._sessions = JSON.stringify(active);
+  return persistState('_sessions', state._sessions);
+}
+
+// Sliding-window login rate limiter (10 failed attempts per 15 minutes per IP + identifier).
+const LOGIN_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_MAX_FAILURES = 10;
+const loginFailures = new Map(); // key -> number[] timestamps
+
+function getClientIp(req) {
+  const fwd = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
+  return fwd || req.socket?.remoteAddress || 'unknown';
+}
+
+function checkLoginRateLimit(req, identifier) {
+  const key = `${getClientIp(req)}|${identifier}`;
+  const now = Date.now();
+  const recent = (loginFailures.get(key) || []).filter(ts => now - ts < LOGIN_WINDOW_MS);
+  if (recent.length > 0) loginFailures.set(key, recent);
+  else loginFailures.delete(key);
+  if (recent.length >= LOGIN_MAX_FAILURES) {
+    const retryAfterSec = Math.max(1, Math.ceil((LOGIN_WINDOW_MS - (now - recent[0])) / 1000));
+    return { blocked: true, retryAfterSec };
+  }
+  return { blocked: false, key };
+}
+
+function recordLoginFailure(key) {
+  const now = Date.now();
+  const recent = (loginFailures.get(key) || []).filter(ts => now - ts < LOGIN_WINDOW_MS);
+  recent.push(now);
+  loginFailures.set(key, recent);
+  if (loginFailures.size > 5000) {
+    for (const [k, list] of loginFailures) {
+      if (!list.some(ts => now - ts < LOGIN_WINDOW_MS)) loginFailures.delete(k);
+    }
+  }
+}
+
+function clearLoginFailures(key) {
+  loginFailures.delete(key);
+}
 
 const ALLOWED_STATE_KEYS = new Set([
   'users', 'passengers', 'boats', 'boat_documents', 'terminals',
@@ -298,6 +382,7 @@ function createServerSession(user) {
     expires_at: new Date(now + SESSION_TTL_MS).toISOString()
   };
   sessions.set(token, session);
+  persistSessions().catch(() => {});
   return session;
 }
 
@@ -329,16 +414,163 @@ function getRequestSession(req) {
   return session;
 }
 
-function buildSanitizedState() {
+function computeQrSignature(passengerId, fullName, weightKg) {
+  const msg = `${String(passengerId || '')}|${String(fullName || '')}|${Number(weightKg) || 65}`;
+  return crypto.createHmac('sha256', SERVER_SIGNING_SECRET).update(msg).digest('hex').slice(0, 24);
+}
+
+function buildSignedQrPayload(passenger) {
+  const weight = Number(passenger?.weight_kg);
+  const resolvedWeight = Number.isFinite(weight) && weight > 0 ? weight : 65;
+  return JSON.stringify({
+    passenger_id: passenger.id,
+    full_name: passenger.full_name || '',
+    weight_kg: resolvedWeight,
+    sig: computeQrSignature(passenger.id, passenger.full_name || '', resolvedWeight)
+  });
+}
+
+function attachSignedQr(passenger) {
+  if (!passenger || typeof passenger !== 'object' || !passenger.id) return passenger;
+  return { ...passenger, qr_code: buildSignedQrPayload(passenger) };
+}
+
+function verifyPassengerQrPayload(rawPayload) {
+  let data;
+  try {
+    data = typeof rawPayload === 'string' ? JSON.parse(rawPayload) : rawPayload;
+  } catch {
+    return { valid: false, error: 'QR payload is not valid JSON.' };
+  }
+  if (!data || typeof data.passenger_id !== 'string' || !data.passenger_id) {
+    return { valid: false, error: 'QR payload is missing passenger_id.' };
+  }
+  const passengers = parseStateArray('passengers');
+  const passenger = passengers.find(p => p && p.id === data.passenger_id);
+  if (!passenger) {
+    return { valid: false, error: 'Passenger ID not found in database.' };
+  }
+  if (typeof data.sig !== 'string' || !data.sig) {
+    return { valid: false, error: 'QR code is missing a valid security signature.' };
+  }
+  const expectedSig = computeQrSignature(
+    passenger.id,
+    passenger.full_name || '',
+    Number.isFinite(Number(passenger.weight_kg)) && Number(passenger.weight_kg) > 0 ? Number(passenger.weight_kg) : 65
+  );
+  const a = Buffer.from(data.sig, 'utf8');
+  const b = Buffer.from(expectedSig, 'utf8');
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return { valid: false, error: 'QR code signature is invalid or tampered.' };
+  }
+  return { valid: true, passenger_id: passenger.id, passenger: attachSignedQr(passenger) };
+}
+
+function getPassengerIdForUser(userId) {
+  const psg = parseStateArray('passengers').find(p => p && p.user_id === userId);
+  return psg ? psg.id : null;
+}
+
+function buildSanitizedState(session = null) {
   const out = {};
+  const isPassenger = session?.role === 'passenger';
+  const myPassengerId = isPassenger ? getPassengerIdForUser(session.user_id) : null;
+  const myBookingIds = isPassenger
+    ? new Set(
+        parseStateArray('bookings')
+          .filter(b => b && ((myPassengerId && b.passenger_id === myPassengerId) || b.user_id === session.user_id))
+          .map(b => b.id)
+      )
+    : null;
+
   for (const [key, raw] of Object.entries(state)) {
-    if (key === 'session') continue;
+    if (INTERNAL_STATE_KEYS.has(key)) continue;
+
     if (key === 'users') {
       const users = parseStateArray('users').map(redactUser);
-      out.users = JSON.stringify(users);
-    } else {
-      out[key] = raw;
+      out.users = JSON.stringify(isPassenger ? users.filter(u => u && u.id === session.user_id) : users);
+      continue;
     }
+
+    if (key === 'passengers') {
+      const passengers = parseStateArray('passengers').map(attachSignedQr);
+      out.passengers = JSON.stringify(
+        isPassenger ? passengers.filter(p => p && p.user_id === session.user_id) : passengers
+      );
+      continue;
+    }
+
+    if (isPassenger) {
+      if (key === 'remittances' || key === 'boat_documents' || key === 'crew_applications' || key === 'crew_attendance') {
+        out[key] = '[]';
+        continue;
+      }
+      if (key === 'bookings') {
+        const scoped = parseStateArray('bookings')
+          .filter(b => b && (myBookingIds.has(b.id) || b.status === 'Approved' || b.status === 'Paid'))
+          .map(b => {
+            if (myBookingIds.has(b.id)) return b;
+            // Anonymized seat/cargo capacity stub (zero PII) so book-trip.html computes remaining seats.
+            return {
+              id: b.id,
+              trip_id: b.trip_id,
+              status: b.status,
+              booking_type: b.booking_type,
+              passenger_count: b.passenger_count,
+              cargo_weight_kg: b.cargo_weight_kg,
+              _redacted: true
+            };
+          });
+        out.bookings = JSON.stringify(scoped);
+        continue;
+      }
+      if (key === 'manifests') {
+        const scoped = parseStateArray('manifests').map(m => {
+          if (!m) return m;
+          const isMine = (myPassengerId && m.passenger_id === myPassengerId) || (m.booking_id && myBookingIds.has(m.booking_id));
+          if (isMine) return m;
+          return {
+            id: m.id,
+            trip_id: m.trip_id,
+            booking_id: m.booking_id || null,
+            _redacted: true
+          };
+        });
+        out.manifests = JSON.stringify(scoped);
+        continue;
+      }
+      if (key === 'payments') {
+        const scoped = parseStateArray('payments').filter(p => p && myBookingIds.has(p.booking_id));
+        out.payments = JSON.stringify(scoped);
+        continue;
+      }
+      if (key === 'etickets') {
+        const scoped = parseStateArray('etickets').filter(e => e && myBookingIds.has(e.booking_id));
+        out.etickets = JSON.stringify(scoped);
+        continue;
+      }
+      if (key === 'alerts') {
+        const scoped = parseStateArray('alerts').filter(
+          a => a && (a.user_id === session.user_id || (myPassengerId && a.passenger_id === myPassengerId))
+        );
+        out.alerts = JSON.stringify(scoped);
+        continue;
+      }
+      if (key === 'notifications') {
+        const scoped = parseStateArray('notifications').filter(
+          n => n && (!n.user_id || n.user_id === session.user_id)
+        );
+        out.notifications = JSON.stringify(scoped);
+        continue;
+      }
+      if (key === 'audit_logs') {
+        const scoped = parseStateArray('audit_logs').filter(l => l && l.user_id === session.user_id);
+        out.audit_logs = JSON.stringify(scoped);
+        continue;
+      }
+    }
+
+    out[key] = raw;
   }
   return out;
 }
@@ -373,9 +605,7 @@ function mergeUsersWrite(session, rawIncoming) {
 
   // Non-admin callers may only update their own full_name/contact, or
   // (for boat_owner / boat_operator) the contact of crew assigned to their own boats.
-  if (incoming.length !== existing.length) {
-    return { error: 'Forbidden: only administrators may add or remove users.', status: 403 };
-  }
+  // Supports both scoped subsets (e.g. passenger receiving only their own user) and full lists.
   const allowedCrewUserIds = new Set();
   if (session.role === 'boat_owner' || session.role === 'boat_operator') {
     const myBoatIds = new Set(
@@ -389,7 +619,7 @@ function mergeUsersWrite(session, rawIncoming) {
   }
 
   const protectedFields = ['role', 'status', 'email', 'username', 'must_change_password', 'cluster'];
-  const merged = [];
+  const updatesById = new Map();
   for (const item of incoming) {
     if (!item || !item.id || !existingById.has(item.id)) {
       return { error: 'Forbidden: cannot add or replace users.', status: 403 };
@@ -409,15 +639,182 @@ function mergeUsersWrite(session, rawIncoming) {
       return { error: 'Forbidden: you can only change your own name.', status: 403 };
     }
     if (contactChanged && item.id !== session.user_id && !allowedCrewUserIds.has(item.id)) {
-      return { error: 'Forbidden: you cannot edit another user\'s contact.', status: 403 };
+      return { error: "Forbidden: you cannot edit another user's contact.", status: 403 };
     }
-    merged.push({
+    updatesById.set(item.id, {
       ...prev,
       ...(item.id === session.user_id && item.full_name !== undefined ? { full_name: item.full_name } : {}),
       ...((item.id === session.user_id || allowedCrewUserIds.has(item.id)) && item.contact !== undefined ? { contact: item.contact } : {})
     });
   }
+  const merged = existing.map(prev => (prev && updatesById.has(prev.id) ? updatesById.get(prev.id) : prev));
   return { value: JSON.stringify(merged) };
+}
+
+function mergeAuditLogsWrite(session, rawIncoming) {
+  let incoming;
+  try {
+    incoming = JSON.parse(rawIncoming);
+  } catch {
+    return { error: 'Invalid audit_logs payload', status: 400 };
+  }
+  if (!Array.isArray(incoming)) {
+    return { error: 'audit_logs payload must be an array', status: 400 };
+  }
+  if (session.role === 'administrator') {
+    return { value: JSON.stringify(incoming.slice(-10000)) };
+  }
+  // Non-admins are append-only: existing logs cannot be modified or deleted.
+  const existing = parseStateArray('audit_logs');
+  const existingIds = new Set(existing.filter(l => l && l.id).map(l => l.id));
+  const merged = [...existing];
+  for (const entry of incoming) {
+    if (!entry || typeof entry !== 'object' || !entry.id || existingIds.has(entry.id)) continue;
+    existingIds.add(entry.id);
+    merged.push({
+      ...entry,
+      user_id: session.user_id,
+      user_role: session.role,
+      user_name: session.full_name
+    });
+  }
+  if (merged.length > 10000) merged.splice(0, merged.length - 10000);
+  return { value: JSON.stringify(merged) };
+}
+
+function mergePassengerScopedWrite(session, key, rawIncoming) {
+  let incoming;
+  try {
+    incoming = JSON.parse(rawIncoming);
+  } catch {
+    return { error: `Invalid ${key} payload`, status: 400 };
+  }
+  if (!Array.isArray(incoming)) {
+    return { error: `${key} payload must be an array`, status: 400 };
+  }
+  const existing = parseStateArray(key);
+  const existingById = new Map(existing.filter(x => x && x.id).map(x => [x.id, x]));
+  const myPassengerId = getPassengerIdForUser(session.user_id);
+
+  if (key === 'passengers') {
+    const updates = new Map();
+    for (const item of incoming) {
+      if (!item || !item.id || item._redacted) continue;
+      const prev = existingById.get(item.id);
+      if (!prev) {
+        if (item.user_id !== session.user_id) {
+          return { error: 'Forbidden: cannot create passenger profile for another user.', status: 403 };
+        }
+        updates.set(item.id, attachSignedQr(item));
+      } else {
+        if (prev.user_id !== session.user_id) continue;
+        updates.set(item.id, attachSignedQr({
+          ...prev,
+          full_name: item.full_name ?? prev.full_name,
+          weight_kg: item.weight_kg ?? prev.weight_kg,
+          contact: item.contact ?? prev.contact
+        }));
+      }
+    }
+    const merged = existing.map(p => (p && updates.has(p.id) ? updates.get(p.id) : p));
+    for (const [id, rec] of updates) {
+      if (!existingById.has(id)) merged.push(rec);
+    }
+    return { value: JSON.stringify(merged) };
+  }
+
+  if (key === 'bookings') {
+    const updates = new Map();
+    for (const item of incoming) {
+      if (!item || !item.id || item._redacted) continue;
+      const prev = existingById.get(item.id);
+      if (!prev) {
+        if (myPassengerId && item.passenger_id !== myPassengerId) {
+          return { error: 'Forbidden: cannot create booking for another passenger.', status: 403 };
+        }
+        const initialStatus = item.status || 'Reviewing';
+        if (initialStatus !== 'Reviewing' && initialStatus !== 'Pending') {
+          return { error: 'Forbidden: new passenger bookings must start in Reviewing status.', status: 403 };
+        }
+        updates.set(item.id, { ...item, status: initialStatus });
+      } else {
+        const ownsPrev = (myPassengerId && prev.passenger_id === myPassengerId) || prev.user_id === session.user_id;
+        if (!ownsPrev) continue;
+        if (item.passenger_id && item.passenger_id !== prev.passenger_id) {
+          return { error: 'Forbidden: cannot reassign booking ownership.', status: 403 };
+        }
+        if (item.status !== prev.status) {
+          const allowedTransition =
+            (item.status === 'Cancelled' && (prev.status === 'Reviewing' || prev.status === 'Pending' || prev.status === 'Approved')) ||
+            (item.status === 'Paid' && prev.status === 'Approved');
+          if (!allowedTransition) {
+            return { error: `Forbidden: invalid booking status transition (${prev.status} -> ${item.status}).`, status: 403 };
+          }
+        }
+        updates.set(item.id, {
+          ...prev,
+          ...item,
+          passenger_id: prev.passenger_id,
+          amount_due: prev.amount_due
+        });
+      }
+    }
+    const merged = existing.map(b => (b && updates.has(b.id) ? updates.get(b.id) : b));
+    for (const [id, rec] of updates) {
+      if (!existingById.has(id)) merged.push(rec);
+    }
+    return { value: JSON.stringify(merged) };
+  }
+
+  if (key === 'payments' || key === 'etickets') {
+    const myBookingsById = new Map(
+      parseStateArray('bookings')
+        .filter(b => b && ((myPassengerId && b.passenger_id === myPassengerId) || b.user_id === session.user_id))
+        .map(b => [b.id, b])
+    );
+    const updates = new Map();
+    for (const item of incoming) {
+      if (!item || !item.id || item._redacted) continue;
+      const booking = myBookingsById.get(item.booking_id);
+      if (!booking) {
+        if (existingById.has(item.id)) continue;
+        return { error: `Forbidden: cannot write ${key} for another passenger's booking.`, status: 403 };
+      }
+      if (key === 'payments' && item.status === 'Paid' && booking.status !== 'Approved' && booking.status !== 'Paid') {
+        return { error: 'Forbidden: booking must be Approved before recording a Paid payment.', status: 403 };
+      }
+      updates.set(item.id, item);
+    }
+    const merged = existing.map(r => (r && updates.has(r.id) ? updates.get(r.id) : r));
+    for (const [id, rec] of updates) {
+      if (!existingById.has(id)) merged.push(rec);
+    }
+    return { value: JSON.stringify(merged) };
+  }
+
+  if (key === 'alerts' || key === 'notifications') {
+    const updates = new Map();
+    for (const item of incoming) {
+      if (!item || !item.id || item._redacted) continue;
+      const prev = existingById.get(item.id);
+      if (prev) {
+        const ownsPrev = prev.user_id === session.user_id || (myPassengerId && prev.passenger_id === myPassengerId);
+        if (!ownsPrev) continue;
+      }
+      if (key === 'alerts') {
+        updates.set(item.id, { ...item, user_id: session.user_id });
+      } else {
+        updates.set(item.id, item);
+      }
+    }
+    const merged = existing.map(r => (r && updates.has(r.id) ? updates.get(r.id) : r));
+    for (const [id, rec] of updates) {
+      if (!existingById.has(id)) merged.push(rec);
+    }
+    return { value: JSON.stringify(merged) };
+  }
+
+  return { value: rawIncoming };
 }
 
 function appendServerAudit(session, action, targetType, targetId, details = {}) {
@@ -532,9 +929,24 @@ function buildPublicSchedules() {
   };
 }
 
+function securityHeaders(req = null) {
+  const headers = {
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'strict-origin-when-cross-origin',
+    'Permissions-Policy': 'microphone=(), payment=()'
+  };
+  const isHttps = req?.headers?.['x-forwarded-proto'] === 'https' || req?.socket?.encrypted;
+  if (isHttps) {
+    headers['Strict-Transport-Security'] = 'max-age=31536000; includeSubDomains';
+  }
+  return headers;
+}
+
 function sendJson(res, code, body, req = null, extraHeaders = {}) {
   const payload = JSON.stringify(body);
   res.writeHead(code, {
+    ...securityHeaders(req),
     'Content-Type': 'application/json; charset=utf-8',
     'Content-Length': Buffer.byteLength(payload),
     'Cache-Control': 'no-store',
@@ -647,6 +1059,16 @@ const server = http.createServer(async (req, res) => {
       if (!body) return;
       const identifier = String(body.identifier || '').trim().toLowerCase();
       const password = String(body.password ?? '');
+      const rateLimit = checkLoginRateLimit(req, identifier);
+      if (rateLimit.blocked) {
+        return sendJson(
+          res,
+          429,
+          { error: 'Too many failed login attempts. Please wait before trying again.' },
+          req,
+          { 'Retry-After': String(rateLimit.retryAfterSec) }
+        );
+      }
       const users = parseStateArray('users');
       const user = users.find(u =>
         u && (
@@ -654,7 +1076,10 @@ const server = http.createServer(async (req, res) => {
           String(u.username || '').trim().toLowerCase() === identifier
         )
       );
-      if (!user) return sendJson(res, 401, { error: 'Invalid email/username or password.' }, req);
+      if (!user) {
+        recordLoginFailure(rateLimit.key);
+        return sendJson(res, 401, { error: 'Invalid email/username or password.' }, req);
+      }
       if (user.status === 'Suspended') {
         return sendJson(res, 403, { error: 'Account is suspended. Please contact administrator.' }, req);
       }
@@ -662,8 +1087,10 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 403, { error: 'Account is not active.' }, req);
       }
       if (!verifyPasswordNode(password, user.password_hash, user.password_salt)) {
+        recordLoginFailure(rateLimit.key);
         return sendJson(res, 401, { error: 'Invalid email/username or password.' }, req);
       }
+      clearLoginFailures(rateLimit.key);
       const session = createServerSession(user);
       try {
         await appendServerAudit(session, 'LOGIN', 'user', user.id, { identifier });
@@ -685,6 +1112,15 @@ const server = http.createServer(async (req, res) => {
       const rawPassword = String(body.password ?? body.password_hash ?? '');
       if (!fullName || !email || !username || !rawPassword) {
         return sendJson(res, 400, { error: 'Full name, email, username, and password are required.' }, req);
+      }
+      if (fullName.length > 120 || email.length > 254 || username.length > 60) {
+        return sendJson(res, 400, { error: 'One or more registration fields exceed maximum length.' }, req);
+      }
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        return sendJson(res, 400, { error: 'Please enter a valid email address.' }, req);
+      }
+      if (rawPassword.length < 8 || !/[a-zA-Z]/.test(rawPassword) || !/[0-9]/.test(rawPassword)) {
+        return sendJson(res, 400, { error: 'Password must be at least 8 characters long and contain at least one letter and one number.' }, req);
       }
       const users = parseStateArray('users');
       const emailLower = email.toLowerCase();
@@ -718,11 +1154,7 @@ const server = http.createServer(async (req, res) => {
         weight_kg: resolvedWeight,
         created_at: new Date().toISOString()
       };
-      passenger.qr_code = JSON.stringify({
-        passenger_id: passenger.id,
-        full_name: passenger.full_name,
-        weight_kg: passenger.weight_kg
-      });
+      passenger.qr_code = buildSignedQrPayload(passenger);
       const prevUsers = state.users;
       const prevPassengers = state.passengers;
       users.push(newUser);
@@ -743,7 +1175,10 @@ const server = http.createServer(async (req, res) => {
     if (urlPath === '/api/auth/logout') {
       if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' }, req);
       const current = getRequestSession(req);
-      if (current) sessions.delete(current.token);
+      if (current) {
+        sessions.delete(current.token);
+        persistSessions().catch(() => {});
+      }
       return sendJson(res, 200, { ok: true }, req, {
         'Set-Cookie': buildSessionCookie(req, '', 0)
       });
@@ -764,8 +1199,8 @@ const server = http.createServer(async (req, res) => {
       if (target.status !== 'Active') {
         return sendJson(res, 400, { error: 'Cannot impersonate an inactive or suspended user.' }, req);
       }
-      const nextSession = createServerSession(target);
       sessions.delete(current.token);
+      const nextSession = createServerSession(target);
       try {
         await appendServerAudit(current, 'IMPERSONATE', 'user', target.id, { targetRole: target.role });
       } catch {}
@@ -811,13 +1246,29 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 200, { user: redactUser(users[idx]) }, req);
     }
 
+    if (urlPath === '/api/qr/verify') {
+      if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' }, req);
+      const session = getRequestSession(req);
+      if (!session) return sendJson(res, 401, { error: 'Unauthorized: login required.' }, req);
+      if (!['administrator', 'receptionist', 'crew'].includes(session.role)) {
+        return sendJson(res, 403, { error: 'Forbidden: staff role required to verify QR codes.' }, req);
+      }
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const result = verifyPassengerQrPayload(body.payload);
+      if (!result.valid) {
+        return sendJson(res, 400, { valid: false, error: result.error }, req);
+      }
+      return sendJson(res, 200, { valid: true, passenger_id: result.passenger_id, passenger: result.passenger }, req);
+    }
+
     if (urlPath === '/api/state') {
       const session = getRequestSession(req);
       if (!session) {
         return sendJson(res, 401, { error: 'Unauthorized: login required.' }, req);
       }
       if (req.method === 'GET' || req.method === 'HEAD') {
-        return sendJson(res, 200, buildSanitizedState(), req);
+        return sendJson(res, 200, buildSanitizedState(session), req);
       }
       if (req.method === 'PUT') {
         const parsed = await readJsonBody(req, res);
@@ -831,10 +1282,24 @@ const server = http.createServer(async (req, res) => {
           const result = mergeUsersWrite(session, value);
           if (result.error) return sendJson(res, result.status, { error: result.error }, req);
           valueToStore = result.value;
+        } else if (key === 'audit_logs') {
+          const result = mergeAuditLogsWrite(session, value);
+          if (result.error) return sendJson(res, result.status, { error: result.error }, req);
+          valueToStore = result.value;
         } else {
           const allowedRoles = WRITE_ROLES_BY_KEY[key];
           if (allowedRoles && !allowedRoles.includes(session.role)) {
             return sendJson(res, 403, { error: `Forbidden: ${session.role} cannot write ${key}.` }, req);
+          }
+          if (session.role === 'passenger' && ['passengers', 'bookings', 'payments', 'etickets', 'alerts', 'notifications'].includes(key)) {
+            const result = mergePassengerScopedWrite(session, key, value);
+            if (result.error) return sendJson(res, result.status, { error: result.error }, req);
+            valueToStore = result.value;
+          } else if (key === 'passengers') {
+            try {
+              const arr = JSON.parse(value);
+              if (Array.isArray(arr)) valueToStore = JSON.stringify(arr.map(attachSignedQr));
+            } catch {}
           }
         }
         const hadKey = Object.prototype.hasOwnProperty.call(state, key);
@@ -847,7 +1312,8 @@ const server = http.createServer(async (req, res) => {
           else delete state[key];
           return sendJson(res, 503, { error: 'Failed to persist state.' }, req);
         }
-        return sendJson(res, 200, { ok: true }, req);
+        const scoped = buildSanitizedState(session);
+        return sendJson(res, 200, { ok: true, synced_value: scoped[key] ?? valueToStore }, req);
       }
       return sendJson(res, 405, { error: 'Method not allowed' }, req);
     }
@@ -884,6 +1350,7 @@ const server = http.createServer(async (req, res) => {
     }
 
     res.writeHead(200, {
+      ...securityHeaders(req),
       'Content-Type': MIME[path.extname(abs).toLowerCase()] || 'application/octet-stream',
       'Content-Length': fileBuffer.length,
       'Cache-Control': 'no-store'

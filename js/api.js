@@ -361,6 +361,7 @@ async function syncFlushOne(key, raw, overwrite) {
   const settle = (ms) => new Promise(resolve => setTimeout(resolve, ms));
   for (let attempt = 0; attempt < 6; attempt++) {
     const baseBefore = syncBaseGet(key);
+    let serverSynced = null;
     try {
       const res = await fetch(SYNC_URL, {
         method: 'PUT',
@@ -369,9 +370,14 @@ async function syncFlushOne(key, raw, overwrite) {
         body: JSON.stringify({ key, value: raw })
       });
       if (!res.ok) return;
+      const body = await res.json().catch(() => null);
+      if (body && typeof body.synced_value === 'string') {
+        serverSynced = body.synced_value;
+      }
     } catch {
       return; // No backend reachable - stay on pure localStorage.
     }
+    if (serverSynced !== null) raw = serverSynced;
     syncWriteSeq++;
 
     let check = null;
@@ -482,6 +488,37 @@ export const api = {
     const raw = JSON.stringify(val);
     localStorage.setItem(key, raw);
     if (typeof window !== 'undefined') syncPush(key, raw);
+  },
+
+  qr: {
+    async verify(payload) {
+      let parsed;
+      try {
+        parsed = typeof payload === 'string' ? JSON.parse(payload) : payload;
+      } catch {
+        throw new Error('QR payload is not valid JSON.');
+      }
+      if (!parsed || typeof parsed.passenger_id !== 'string' || !parsed.passenger_id) {
+        throw new Error('QR payload is missing passenger_id.');
+      }
+      if (hasHttpOrigin() && getValidLocalSession()) {
+        const res = await fetch('/api/qr/verify', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: syncHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ payload: typeof payload === 'string' ? payload : JSON.stringify(payload) })
+        });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok || !body.valid) {
+          throw new Error(body.error || 'QR code signature verification failed.');
+        }
+        return body;
+      }
+      const passengers = api._get('passengers') || [];
+      const found = passengers.find(p => p && p.id === parsed.passenger_id);
+      if (!found) throw new Error('Passenger ID not found in database.');
+      return { valid: true, passenger_id: found.id, passenger: found };
+    }
   },
 
   _broadcastAlertsChanged() {

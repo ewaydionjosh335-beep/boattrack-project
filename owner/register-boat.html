@@ -112,12 +112,7 @@
       fileInput.value = '';
     };
 
-    const readFileAsDataURL = (file) => new Promise((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(reader.result);
-      reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
-      reader.readAsDataURL(file);
-    });
+    const readFileAsDataURL = (file) => ui.prepareUploadDocument(file);
 
     form.onsubmit = async (e) => {
       e.preventDefault();

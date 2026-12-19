@@ -462,16 +462,16 @@
     };
 
     // Process typed/scanned QR payload
-    document.getElementById('processQrBtn').onclick = () => {
+    document.getElementById('processQrBtn').onclick = async () => {
       const val = document.getElementById('qrInputBox').value.trim();
       if (!val) {
         ui.showToast('Please enter or scan a QR payload.', 'warning');
         return;
       }
       try {
-        const data = JSON.parse(val);
-        const pId = data.passenger_id;
-        const found = allPassengers.find(p => p.id === pId);
+        const verified = await api.qr.verify(val);
+        const pId = verified.passenger_id;
+        const found = allPassengers.find(p => p.id === pId) || verified.passenger;
         if (!found) {
           throw new Error('Passenger ID not found in database.');
         }

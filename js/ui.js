@@ -263,4 +263,53 @@ export const ui = {
     });
   },
 
+  async prepareUploadDocument(file, { maxWidth = 1280, quality = 0.72, maxBytes = 400 * 1024 } = {}) {
+    if (!file) throw new Error('No file selected.');
+    const allowedMimes = new Set(['image/jpeg', 'image/png', 'image/webp', 'application/pdf']);
+    const mime = String(file.type || '').toLowerCase();
+    if (!allowedMimes.has(mime)) {
+      throw new Error(`Unsupported file type for "${file.name}". Only JPG, PNG, WebP, or PDF files are allowed.`);
+    }
+
+    const readAsDataUrl = (blob) => new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error(`Could not read ${file.name}.`));
+      reader.readAsDataURL(blob);
+    });
+
+    if (mime === 'application/pdf') {
+      if (file.size > maxBytes) {
+        throw new Error(`"${file.name}" is too large (${Math.ceil(file.size / 1024)} KB). Maximum PDF size is ${Math.floor(maxBytes / 1024)} KB.`);
+      }
+      return readAsDataUrl(file);
+    }
+
+    const rawUrl = await readAsDataUrl(file);
+    const img = await new Promise((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error(`Could not decode image "${file.name}".`));
+      el.src = rawUrl;
+    });
+
+    const scale = Math.min(1, maxWidth / Math.max(img.width || 1, img.height || 1));
+    const width = Math.max(1, Math.round((img.width || 1) * scale));
+    const height = Math.max(1, Math.round((img.height || 1) * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, width, height);
+
+    let out = canvas.toDataURL('image/jpeg', quality);
+    if (out.length * 0.75 > maxBytes) {
+      out = canvas.toDataURL('image/jpeg', 0.52);
+    }
+    if (out.length * 0.75 > maxBytes) {
+      throw new Error(`"${file.name}" is still too large after compression. Please use a smaller image (under ${Math.floor(maxBytes / 1024)} KB).`);
+    }
+    return out;
+  }
+
   };
