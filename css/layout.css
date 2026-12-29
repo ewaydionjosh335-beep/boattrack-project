@@ -356,7 +356,7 @@
 
 /* Headers with filter bars: on phones the title keeps the first row beside the
    hamburger and the filter controls get their own full-width row below.
-   Action buttons (.btn / .page-header-actions) remain inline beside the title. */
+   Single action buttons remain inline beside the title at every phone width. */
 @media (max-width: 640px) {
   .admin-header:has(> .header-filters) {
     flex-wrap: wrap;
@@ -373,6 +373,24 @@
     flex: 1 1 100%;
     min-width: 0;
     max-width: none;
+  }
+}
+
+/* On very narrow phones (<=420px), headers with 2+ action buttons keep the
+   title readable beside the hamburger and place the buttons side-by-side cleanly
+   below so neither the title nor the buttons get squished or overflow. */
+@media (max-width: 420px) {
+  .admin-header:has(> .page-header-actions .btn:nth-child(2)) {
+    flex-wrap: wrap;
+  }
+  .admin-header:has(> .page-header-actions .btn:nth-child(2)) > .page-header-actions {
+    flex: 0 0 100%;
+    width: 100%;
+    justify-content: stretch;
+  }
+  .admin-header:has(> .page-header-actions .btn:nth-child(2)) > .page-header-actions .btn {
+    flex: 1 1 0%;
+    justify-content: center;
   }
 }
 
