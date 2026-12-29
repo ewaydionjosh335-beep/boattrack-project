@@ -1,0 +1,25 @@
+{
+  "name": "BoatTrack — Binangonan Port",
+  "short_name": "BoatTrack",
+  "description": "Binangonan Port live vessel schedules, QR ticketing, and maritime safety monitoring across Laguna de Bay.",
+  "start_url": "/index.html",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "theme_color": "#0d1b2a",
+  "background_color": "#0d1b2a",
+  "icons": [
+    {
+      "src": "/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,458 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Audit Logs - BoatTrack Admin</title>
+    <link rel="stylesheet" href="/css/tokens.css" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/css/layout.css" />
+    <style>
+      .audit-filter-grid {
+        display: grid;
+        grid-template-columns: 2fr 1fr 1fr 1fr auto;
+        gap: 0.75rem;
+        align-items: end;
+      }
+      .audit-summary-cell {
+        font-size: 0.85rem;
+        color: var(--text-muted);
+        max-width: 340px;
+        overflow-wrap: anywhere;
+      }
+      @media (max-width: 1100px) {
+        .audit-filter-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+      @media (max-width: 640px) {
+        .audit-filter-grid {
+          grid-template-columns: 1fr;
+        }
+        .audit-filter-grid .btn {
+          width: 100%;
+          min-height: 44px;
+        }
+      }
+    </style>
+  </head>
+  <body class="admin-layout admin-portal">
+    <!-- SIDEBAR -->
+    <div id="sidebarContainer"></div>
+
+    <!-- MAIN -->
+    <div class="admin-main">
+      <header class="admin-header">
+        <h2>Audit Logs</h2>
+        <div class="page-header-actions">
+          <button type="button" id="refreshBtn" class="btn btn-outline btn-sm">Refresh</button>
+          <button type="button" id="exportCsvBtn" class="btn btn-primary btn-sm">Export CSV</button>
+        </div>
+      </header>
+
+      <div class="admin-content">
+        <div class="stats-grid">
+          <div class="stat-card">
+            <h4>Events Today (PHT)</h4>
+            <div class="val" id="statToday">0</div>
+          </div>
+          <div class="stat-card info">
+            <h4>Auth &amp; Security</h4>
+            <div class="val" id="statAuth">0</div>
+          </div>
+          <div class="stat-card warning">
+            <h4>Vessel &amp; Trip Changes</h4>
+            <div class="val" id="statOps">0</div>
+          </div>
+          <div class="stat-card danger">
+            <h4>SOS &amp; Safety Events</h4>
+            <div class="val" id="statSafety">0</div>
+          </div>
+        </div>
+
+        <div class="card" style="margin-bottom: 1.5rem;">
+          <div class="audit-filter-grid">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="searchInput">Search (User, Action, Target, Details)</label>
+              <input
+                type="text"
+                id="searchInput"
+                class="form-control"
+                placeholder="Search name, vessel, trip ID, or action..."
+              />
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="roleFilter">Role</label>
+              <select id="roleFilter" class="form-control">
+                <option value="">All Roles</option>
+                <option value="administrator">Administrator</option>
+                <option value="port_manager">Port Manager</option>
+                <option value="receptionist">Receptionist</option>
+                <option value="boat_owner">Boat Owner</option>
+                <option value="boat_operator">Boat Operator</option>
+                <option value="crew">Crew</option>
+                <option value="passenger">Passenger</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="categoryFilter">Action Category</label>
+              <select id="categoryFilter" class="form-control">
+                <option value="">All Actions</option>
+                <option value="sos">SOS &amp; Safety</option>
+                <option value="auth">Auth &amp; Security</option>
+                <option value="ops">Vessels &amp; Trips</option>
+                <option value="finance">Bookings, Fares &amp; Payments</option>
+                <option value="other">Other</option>
+              </select>
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label class="form-label" for="dateFilter">Date (PHT)</label>
+              <input type="date" id="dateFilter" class="form-control" aria-label="Filter logs by date" />
+            </div>
+            <button type="button" id="resetFiltersBtn" class="btn btn-outline">Reset</button>
+          </div>
+        </div>
+
+        <div class="table-container table-scroll table-cards">
+          <table>
+            <thead>
+              <tr>
+                <th>Timestamp (PHT)</th>
+                <th>User &amp; Role</th>
+                <th>Action</th>
+                <th>Target</th>
+                <th>Details</th>
+                <th>Inspect</th>
+              </tr>
+            </thead>
+            <tbody id="auditTableBody">
+              <tr>
+                <td colspan="6" class="table-message">Loading audit logs...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="paginationContainer"></div>
+      </div>
+    </div>
+
+    <!-- INSPECT DETAILS MODAL -->
+    <div id="auditDetailModal" class="modal-backdrop" style="display: none;">
+      <div class="modal modal-md">
+        <div class="modal-header">
+          <h3>Audit Log Entry</h3>
+          <button type="button" class="modal-close" id="closeDetailModalBtn" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body" id="auditDetailBody"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="okDetailModalBtn">Close</button>
+        </div>
+      </div>
+    </div>
+
+    <script type="module">
+      import { api } from "/js/api.js";
+      import { ui } from "/js/ui.js";
+      import { initAdminPage } from "/admin/init.js";
+      import {
+        paginate,
+        updatePagination,
+        initPagination,
+        exportToCSV,
+        handleApiError,
+        formatDisplayDate,
+        formatDisplayDateTime,
+        formatRoleLabel,
+        uiLocalDateStr,
+      } from "/admin/common.js";
+
+      await initAdminPage({ activePage: "audit-logs" });
+
+      const esc = ui.escapeHtml;
+      let allLogs = [];
+      let boatsById = new Map();
+      let usersById = new Map();
+      let currentPage = 1;
+      const pageSize = 25;
+
+      const detailModal = document.getElementById("auditDetailModal");
+      const detailDialog = ui.modal(detailModal);
+      document.getElementById("closeDetailModalBtn").onclick = () => detailDialog.close();
+      document.getElementById("okDetailModalBtn").onclick = () => detailDialog.close();
+
+      function classifyCategory(log) {
+        const action = String(log.action || "").toUpperCase();
+        const target = String(log.target_type || "").toLowerCase();
+        if (target === "alert" || target === "inspection" || target === "risk_scan" || action.includes("SOS") || action === "ACKNOWLEDGE") {
+          return "sos";
+        }
+        if (action.includes("LOGIN") || action.includes("PASSWORD") || action.includes("IMPERSONATE") || target === "user") {
+          return "auth";
+        }
+        if (["boat", "boat_document", "trip", "departure_approval", "crew_member", "crew_application", "crew_attendance", "terminal"].includes(target)) {
+          return "ops";
+        }
+        if (["route", "settings", "booking", "payment", "remittance", "manifest", "eticket"].includes(target)) {
+          return "finance";
+        }
+        return "other";
+      }
+
+      function actionPillClass(log) {
+        const action = String(log.action || "").toUpperCase();
+        const cat = classifyCategory(log);
+        if (cat === "sos" || action.includes("DELETE") || action.includes("SUSPEND") || action.includes("REJECT") || action.includes("CANCEL")) {
+          return "audit-action-sos";
+        }
+        if (action.includes("HOLD") || action.includes("IMPERSONATE")) {
+          return "audit-action-warn";
+        }
+        if (action.includes("APPROVE") || action.includes("VERIFY") || action.includes("CREATE") || action.includes("REMIT")) {
+          return "audit-action-ok";
+        }
+        if (action.includes("UPDATE") || action.includes("CHANGE")) {
+          return "audit-action-info";
+        }
+        return "audit-action-neutral";
+      }
+
+      function roleBadgeClass(role) {
+        if (role === "port_manager") return "badge-active";
+        if (role === "crew") return "badge-pending";
+        if (role === "administrator") return "badge-delayed";
+        if (role === "receptionist") return "badge-scheduled";
+        return "badge-neutral";
+      }
+
+      function formatDetailsSummary(log) {
+        const details = log.details;
+        if (!details || typeof details !== "object" || Object.keys(details).length === 0) {
+          return "—";
+        }
+        const parts = [];
+        for (const [k, v] of Object.entries(details)) {
+          if (v === undefined || v === null || v === "") continue;
+          const label = k.replace(/_/g, " ");
+          const val = typeof v === "object" ? JSON.stringify(v) : String(v);
+          parts.push(`${label}: ${val}`);
+          if (parts.length >= 3) break;
+        }
+        const joined = parts.join(" · ");
+        return joined.length > 140 ? joined.slice(0, 137) + "..." : (joined || "—");
+      }
+
+      function resolveTargetHint(log) {
+        const targetType = String(log.target_type || "");
+        const targetId = String(log.target_id || "");
+        if (targetType === "boat" && boatsById.has(targetId)) {
+          return boatsById.get(targetId).name;
+        }
+        if (log.details?.boat_id && boatsById.has(log.details.boat_id)) {
+          return boatsById.get(log.details.boat_id).name;
+        }
+        if (targetType === "user" && usersById.has(targetId)) {
+          return usersById.get(targetId).email || usersById.get(targetId).username || "";
+        }
+        return targetType ? targetType.replace(/_/g, " ") : "";
+      }
+
+      function getFilteredLogs() {
+        const search = document.getElementById("searchInput").value.trim().toLowerCase();
+        const role = document.getElementById("roleFilter").value;
+        const category = document.getElementById("categoryFilter").value;
+        const dateVal = document.getElementById("dateFilter").value;
+
+        return allLogs
+          .filter((log) => {
+            if (!log) return false;
+            if (role && log.user_role !== role) return false;
+            if (category && classifyCategory(log) !== category) return false;
+            if (dateVal && uiLocalDateStr(log.timestamp) !== dateVal) return false;
+            if (search) {
+              const hay = [
+                log.user_name,
+                log.user_role,
+                log.action,
+                log.target_type,
+                log.target_id,
+                resolveTargetHint(log),
+                log.details ? JSON.stringify(log.details) : "",
+              ]
+                .filter(Boolean)
+                .join(" ")
+                .toLowerCase();
+              if (!hay.includes(search)) return false;
+            }
+            return true;
+          })
+          .sort((a, b) => (Date.parse(b.timestamp) || 0) - (Date.parse(a.timestamp) || 0));
+      }
+
+      function renderStats() {
+        const todayStr = uiLocalDateStr();
+        let todayCount = 0;
+        let authCount = 0;
+        let opsCount = 0;
+        let safetyCount = 0;
+
+        for (const log of allLogs) {
+          if (!log) continue;
+          if (uiLocalDateStr(log.timestamp) === todayStr) todayCount++;
+          const cat = classifyCategory(log);
+          if (cat === "auth") authCount++;
+          else if (cat === "ops") opsCount++;
+          else if (cat === "sos") safetyCount++;
+        }
+
+        document.getElementById("statToday").textContent = todayCount;
+        document.getElementById("statAuth").textContent = authCount;
+        document.getElementById("statOps").textContent = opsCount;
+        document.getElementById("statSafety").textContent = safetyCount;
+      }
+
+      function renderTable() {
+        const tbody = document.getElementById("auditTableBody");
+        const filtered = getFilteredLogs();
+        const pagination = paginate(filtered, currentPage, pageSize);
+        currentPage = pagination.currentPage;
+
+        if (pagination.items.length === 0) {
+          tbody.innerHTML = '<tr><td colspan="6" class="table-message">No audit log entries match the current filters.</td></tr>';
+        } else {
+          tbody.innerHTML = pagination.items
+            .map((log) => {
+              const datePart = formatDisplayDate(log.timestamp, { year: "numeric", month: "short", day: "numeric" });
+              const timePart = log.timestamp ? ui.formatDisplayTime(log.timestamp) : "-";
+              const actorName = log.user_name || usersById.get(log.user_id)?.full_name || "Unknown";
+              const roleLabel = formatRoleLabel(log.user_role);
+              const actionText = `${log.action || "EVENT"}`.toUpperCase();
+              const targetId = log.target_id || "-";
+              const targetHint = resolveTargetHint(log);
+              const summary = formatDetailsSummary(log);
+
+              return `
+                <tr>
+                  <td data-label="Timestamp"><strong>${esc(datePart)}</strong><br><span class="text-xs text-muted">${esc(timePart)}</span></td>
+                  <td data-label="User & Role"><strong>${esc(actorName)}</strong><br><span class="badge ${roleBadgeClass(log.user_role)}" style="font-size:0.68rem;">${esc(roleLabel)}</span></td>
+                  <td data-label="Action"><span class="audit-action-pill ${actionPillClass(log)}">${esc(actionText)}</span></td>
+                  <td data-label="Target"><code>${esc(targetId)}</code>${targetHint ? `<br><span class="text-xs text-muted">${esc(targetHint)}</span>` : ""}</td>
+                  <td data-label="Details" class="audit-summary-cell">${esc(summary)}</td>
+                  <td class="cell-action">
+                    <button type="button" class="btn btn-outline btn-sm" data-action="inspect" data-id="${esc(log.id)}">Details</button>
+                  </td>
+                </tr>
+              `;
+            })
+            .join("");
+        }
+
+        updatePagination("#paginationContainer", pagination);
+      }
+
+      function openDetailsModal(id) {
+        const log = allLogs.find((l) => l && l.id === id);
+        if (!log) return;
+        const actorName = log.user_name || usersById.get(log.user_id)?.full_name || "Unknown";
+        const detailsJson = JSON.stringify(log.details || {}, null, 2);
+
+        document.getElementById("auditDetailBody").innerHTML = `
+          <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap:0.75rem; margin-bottom:1rem;">
+            <div>
+              <div class="text-xs text-muted">Audit ID</div>
+              <code>${esc(log.id || "-")}</code>
+            </div>
+            <div>
+              <div class="text-xs text-muted">Timestamp (PHT)</div>
+              <strong>${esc(formatDisplayDateTime(log.timestamp))}</strong>
+            </div>
+            <div>
+              <div class="text-xs text-muted">Performed By</div>
+              <strong>${esc(actorName)}</strong> (${esc(formatRoleLabel(log.user_role))})
+            </div>
+            <div>
+              <div class="text-xs text-muted">Action</div>
+              <span class="audit-action-pill ${actionPillClass(log)}">${esc(String(log.action || "EVENT").toUpperCase())}</span>
+            </div>
+            <div>
+              <div class="text-xs text-muted">Target Type</div>
+              <strong>${esc(log.target_type || "-")}</strong>
+            </div>
+            <div>
+              <div class="text-xs text-muted">Target ID</div>
+              <code>${esc(log.target_id || "-")}</code>
+            </div>
+          </div>
+          <div class="text-xs text-muted" style="margin-bottom:0.35rem;">Recorded Metadata</div>
+          <pre class="audit-details-pre">${esc(detailsJson)}</pre>
+        `;
+        detailDialog.open();
+      }
+
+      async function loadLogs({ silent = false } = {}) {
+        try {
+          const [logs, boats, users] = await Promise.all([
+            api.audit.list(),
+            api.boats.list(),
+            api.users.list(),
+          ]);
+          allLogs = Array.isArray(logs) ? logs : [];
+          boatsById = new Map((boats || []).filter(b => b && b.id).map(b => [b.id, b]));
+          usersById = new Map((users || []).filter(u => u && u.id).map(u => [u.id, u]));
+          renderStats();
+          renderTable();
+        } catch (err) {
+          handleApiError(err, { toast: !silent, fallbackMessage: "Failed to load audit logs." });
+        }
+      }
+
+      initPagination("#paginationContainer", (page) => {
+        currentPage = page;
+        renderTable();
+      });
+
+      document.getElementById("auditTableBody").onclick = (e) => {
+        const btn = e.target.closest('button[data-action="inspect"]');
+        if (btn) openDetailsModal(btn.dataset.id);
+      };
+
+      const resetPageAndRender = () => {
+        currentPage = 1;
+        renderTable();
+      };
+      document.getElementById("searchInput").oninput = resetPageAndRender;
+      document.getElementById("roleFilter").onchange = resetPageAndRender;
+      document.getElementById("categoryFilter").onchange = resetPageAndRender;
+      document.getElementById("dateFilter").onchange = resetPageAndRender;
+
+      document.getElementById("resetFiltersBtn").onclick = () => {
+        document.getElementById("searchInput").value = "";
+        document.getElementById("roleFilter").value = "";
+        document.getElementById("categoryFilter").value = "";
+        document.getElementById("dateFilter").value = "";
+        currentPage = 1;
+        renderTable();
+      };
+
+      document.getElementById("refreshBtn").onclick = () => loadLogs({ silent: false });
+
+      document.getElementById("exportCsvBtn").onclick = () => {
+        const rows = getFilteredLogs().map((log) => ({
+          "Audit ID": log.id || "",
+          "Timestamp (PHT)": formatDisplayDateTime(log.timestamp),
+          "User": log.user_name || usersById.get(log.user_id)?.full_name || "Unknown",
+          "Role": formatRoleLabel(log.user_role),
+          "Action": String(log.action || "").toUpperCase(),
+          "Target Type": log.target_type || "",
+          "Target ID": log.target_id || "",
+          "Details": log.details ? JSON.stringify(log.details) : "",
+        }));
+        exportToCSV(`boattrack_audit_logs_${uiLocalDateStr()}.csv`, rows);
+      };
+
+      await loadLogs();
+      const stopSync = ui.setupSync(() => loadLogs({ silent: true }), 8000);
+      window.addEventListener("pagehide", stopSync, { once: true });
+    </script>
+  </body>
+</html>

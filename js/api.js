@@ -16,7 +16,8 @@ const STORAGE_KEYS = [
   'etickets', 'gps_logs', 'alerts', 'settings', 'session',
   'crew_applications', 'crew_members', 'crew_attendance',
   'remittances', 'notifications', 'inspections', 'payment_gateway',
-  'weather_records', 'risk_scans', 'departure_approvals', 'audit_logs'
+  'weather_records', 'risk_scans', 'departure_approvals', 'audit_logs',
+  'password_reset_requests'
 ];
 
 const NAIVE_ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/;
@@ -2512,14 +2513,126 @@ export const api = {
         amount: Number.isFinite(amount) ? amount : 0.0,
         status, // Pending | Paid | Failed | Refunded
         reference_no: data.reference_no || null,
+        sender_mobile: data.sender_mobile || null,
+        receipt_data_url: data.receipt_data_url || null,
+        receipt_file_name: data.receipt_file_name || null,
+        rejection_reason: data.rejection_reason || null,
+        verified_by: data.verified_by || null,
+        verified_at: data.verified_at || null,
         recorded_by: data.recorded_by || (session.role === 'receptionist' || session.role === 'administrator' ? session.user_id : null),
         remittance_id: session.role === 'passenger' ? null : (data.remittance_id || null), // null until remitted
         created_at: data.created_at || new Date().toISOString()
       };
       payments.push(newPay);
       api._set('payments', payments);
-      logAuditAction(session, 'CREATE', 'payment', newPay.id, { booking_id: newPay.booking_id, manifest_id: newPay.manifest_id, amount: newPay.amount, status: newPay.status });
+      logAuditAction(session, 'CREATE', 'payment', newPay.id, { booking_id: newPay.booking_id, manifest_id: newPay.manifest_id, amount: newPay.amount, status: newPay.status, reference_no: newPay.reference_no });
       return newPay;
+    },
+    async verifyProof(paymentId) {
+      const session = api._requireAnyRole(['receptionist']);
+      const payments = api._get('payments') || [];
+      const idx = payments.findIndex(p => p.id === paymentId);
+      if (idx === -1) throw new Error('Payment record not found.');
+      const pay = payments[idx];
+      if (pay.status === 'Paid') return pay;
+      if (pay.status !== 'Pending') {
+        throw new Error(`Only Pending payment proofs can be verified (current: ${pay.status}).`);
+      }
+
+      const bookings = api._get('bookings') || [];
+      const bIdx = pay.booking_id ? bookings.findIndex(b => b.id === pay.booking_id) : -1;
+      const booking = bIdx >= 0 ? bookings[bIdx] : null;
+      if (booking && ['Cancelled', 'Rejected'].includes(booking.status)) {
+        throw new Error(`Cannot verify payment for a ${booking.status} booking.`);
+      }
+
+      const nowIso = new Date().toISOString();
+      payments[idx] = {
+        ...pay,
+        status: 'Paid',
+        verified_by: session.user_id,
+        verified_at: nowIso,
+        recorded_by: session.user_id,
+        rejection_reason: null
+      };
+      api._set('payments', payments);
+
+      let eticket = null;
+      if (booking) {
+        if (booking.status !== 'Paid') {
+          bookings[bIdx] = { ...booking, status: 'Paid', updated_at: nowIso };
+          api._set('bookings', bookings);
+        }
+        const passengers = api._get('passengers') || [];
+        const psg = passengers.find(p => p.id === booking.passenger_id);
+        const existingTickets = api._get('etickets') || [];
+        eticket = existingTickets.find(e => e.booking_id === booking.id);
+        if (!eticket) {
+          eticket = await api.etickets.create({
+            booking_id: booking.id,
+            ticket_no: api.generateEticketNo(),
+            passenger_name: psg ? psg.full_name : 'Passenger',
+            gcash_ref: pay.reference_no || null
+          });
+        }
+        if (psg && psg.user_id) {
+          await api.notifications.create({
+            user_id: psg.user_id,
+            type: 'Payment',
+            message: `Your GCash payment (Ref: ${pay.reference_no || 'N/A'}) for booking ${booking.id} has been verified! Your official E-Ticket is ready.`,
+            link: `/passenger/eticket.html?booking_id=${encodeURIComponent(booking.id)}`
+          });
+        }
+      }
+
+      logAuditAction(session, 'VERIFY_PAYMENT', 'payment', paymentId, {
+        booking_id: pay.booking_id,
+        reference_no: pay.reference_no,
+        amount: pay.amount
+      });
+      return { payment: payments[idx], eticket };
+    },
+    async rejectProof(paymentId, reason) {
+      const session = api._requireAnyRole(['receptionist']);
+      const cleanReason = String(reason || '').trim();
+      if (!cleanReason) throw new Error('Please provide a reason for rejecting this payment proof.');
+      const payments = api._get('payments') || [];
+      const idx = payments.findIndex(p => p.id === paymentId);
+      if (idx === -1) throw new Error('Payment record not found.');
+      const pay = payments[idx];
+      if (pay.status !== 'Pending') {
+        throw new Error(`Only Pending payment proofs can be rejected (current: ${pay.status}).`);
+      }
+
+      const nowIso = new Date().toISOString();
+      payments[idx] = {
+        ...pay,
+        status: 'Failed',
+        rejection_reason: cleanReason,
+        verified_by: session.user_id,
+        verified_at: nowIso
+      };
+      api._set('payments', payments);
+
+      if (pay.booking_id) {
+        const booking = (api._get('bookings') || []).find(b => b.id === pay.booking_id);
+        const psg = booking ? (api._get('passengers') || []).find(p => p.id === booking.passenger_id) : null;
+        if (psg && psg.user_id) {
+          await api.notifications.create({
+            user_id: psg.user_id,
+            type: 'Payment',
+            message: `Your GCash payment proof for booking ${booking.id} was rejected: ${cleanReason}. Please submit a valid receipt.`,
+            link: `/passenger/payment.html?booking_id=${encodeURIComponent(booking.id)}`
+          });
+        }
+      }
+
+      logAuditAction(session, 'REJECT_PAYMENT', 'payment', paymentId, {
+        booking_id: pay.booking_id,
+        reference_no: pay.reference_no,
+        reason: cleanReason
+      });
+      return payments[idx];
     },
     async update(id, data) {
       // FUTURE: PUT /api/payments/:id
@@ -3286,7 +3399,7 @@ export const api = {
       return newAlert;
     },
     async acknowledge(id, acknowledgedBy = null, csrfToken) {
-      const session = api._requireRole('administrator');
+      const session = api._requireAnyRole(['administrator', 'port_manager']);
       api._requireCSRF(csrfToken);
       const alerts = api._get('alerts') || [];
       const idx = alerts.findIndex(a => a.id === id);
@@ -3301,7 +3414,12 @@ export const api = {
       alerts[idx].acknowledged_at = new Date().toISOString();
       api._set('alerts', alerts);
       api._broadcastAlertsChanged();
-      logAuditAction(session, 'ACKNOWLEDGE', 'alert', id, { oldStatus, newStatus: 'Acknowledged' });
+      logAuditAction(session, 'ACKNOWLEDGE', 'alert', id, {
+        oldStatus,
+        newStatus: 'Acknowledged',
+        boat_id: alerts[idx].boat_id || null,
+        trip_id: alerts[idx].trip_id || null
+      });
       return alerts[idx];
     }
   },
@@ -3310,7 +3428,15 @@ export const api = {
   settings: {
     async get() {
       // FUTURE: GET /api/settings
-      return api._get('settings') || { discount_rate_senior: 20, discount_rate_pwd: 20, discount_rate_student: 20, cargo_rate_per_kg: 2.00 };
+      const defaults = {
+        discount_rate_senior: 20,
+        discount_rate_pwd: 20,
+        discount_rate_student: 20,
+        cargo_rate_per_kg: 2.00,
+        gcash_account_name: 'BOATTRACK BINANGONAN PORT',
+        gcash_account_number: '0917-845-2210'
+      };
+      return { ...defaults, ...(api._get('settings') || {}) };
     },
     async update(data, csrfToken) {
       // FUTURE: PUT /api/settings
@@ -3918,6 +4044,136 @@ export const api = {
   audit: {
     async list() {
       return api._get('audit_logs') || [];
+    }
+  },
+
+  passwordResets: {
+    async request({ identifier, note = '' }) {
+      const cleanId = String(identifier || '').trim();
+      const cleanNote = String(note || '').trim().slice(0, 240);
+      if (!cleanId) throw new Error('Please enter your registered email or username.');
+
+      if (hasHttpOrigin() && typeof fetch === 'function') {
+        try {
+          const res = await fetch('/api/auth/forgot-password', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ identifier: cleanId, note: cleanNote })
+          });
+          const body = await res.json().catch(() => ({}));
+          if (!res.ok) throw new Error(body.error || 'Could not submit reset request.');
+          return body;
+        } catch (err) {
+          if (err && err.name !== 'TypeError' && !/fetch/i.test(err.message)) throw err;
+        }
+      }
+
+      // Local fallback when running statically / isolated tests
+      const idLower = cleanId.toLowerCase();
+      const users = api._get('users') || [];
+      const user = users.find(u =>
+        u && u.status === 'Active' && (
+          String(u.email || '').trim().toLowerCase() === idLower ||
+          String(u.username || '').trim().toLowerCase() === idLower
+        )
+      );
+      if (user) {
+        const list = api._get('password_reset_requests') || [];
+        const existing = list.find(r => r && r.user_id === user.id && r.status === 'Pending');
+        if (existing) {
+          if (cleanNote) existing.note = cleanNote;
+          existing.requested_at = new Date().toISOString();
+        } else {
+          list.push({
+            id: 'pwr_' + Math.random().toString(36).substring(2, 9),
+            user_id: user.id,
+            full_name: user.full_name,
+            username: user.username,
+            email: user.email,
+            role: user.role,
+            note: cleanNote || null,
+            status: 'Pending',
+            requested_at: new Date().toISOString()
+          });
+        }
+        api._set('password_reset_requests', list);
+        logAuditAction({ user_id: user.id, role: user.role, full_name: user.full_name }, 'PASSWORD_RESET_REQUEST', 'user', user.id, { identifier: cleanId });
+      }
+      return {
+        ok: true,
+        message: 'If an active account matches that email or username, a password reset request has been sent to the Port Administrator.'
+      };
+    },
+
+    async list() {
+      api._requireRole('administrator');
+      return api._get('password_reset_requests') || [];
+    },
+
+    async issueTempPassword({ userId, requestId = null }) {
+      const session = api._requireRole('administrator');
+      if (hasHttpOrigin() && typeof fetch === 'function') {
+        try {
+          const res = await fetch('/api/auth/admin-reset-password', {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: syncHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify({ userId, requestId })
+          });
+          if (res.ok) {
+            const body = await res.json();
+            await syncHydrate();
+            return body;
+          } else if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 404) {
+            const errBody = await res.json().catch(() => ({}));
+            throw new Error(errBody.error || 'Failed to issue temporary password.');
+          }
+        } catch (err) {
+          if (err && err.name !== 'TypeError' && !/fetch/i.test(err.message)) throw err;
+        }
+      }
+
+      const users = api._get('users') || [];
+      const idx = users.findIndex(u => u && u.id === userId);
+      if (idx === -1) throw new Error('User not found.');
+      const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+      const digits = '23456789';
+      const alpha = letters + digits;
+      const pick = (pool) => pool[Math.floor(Math.random() * pool.length)];
+      const tempPassword = `BT-${pick(letters)}${pick(digits)}${pick(alpha)}${pick(alpha)}-${pick(digits)}${pick(letters)}${pick(alpha)}${pick(alpha)}`;
+      const { hash, salt } = await hashPasswordServerSide(tempPassword);
+      users[idx] = { ...users[idx], password: null, password_hash: hash, password_salt: salt, must_change_password: true };
+      api._set('users', users);
+
+      const list = api._get('password_reset_requests') || [];
+      const nowIso = new Date().toISOString();
+      list.forEach(r => {
+        if (r && r.status === 'Pending' && (r.user_id === userId || (requestId && r.id === requestId))) {
+          r.status = 'Completed';
+          r.resolved_by = session.user_id;
+          r.resolved_at = nowIso;
+        }
+      });
+      api._set('password_reset_requests', list);
+      logAuditAction(session, 'PASSWORD_RESET_ISSUED', 'user', userId, { target_username: users[idx].username, request_id: requestId });
+      return { ok: true, temporary_password: tempPassword, user: users[idx] };
+    },
+
+    async dismiss(requestId) {
+      const session = api._requireRole('administrator');
+      const list = api._get('password_reset_requests') || [];
+      const idx = list.findIndex(r => r && r.id === requestId);
+      if (idx === -1) throw new Error('Reset request not found.');
+      list[idx] = {
+        ...list[idx],
+        status: 'Dismissed',
+        resolved_by: session.user_id,
+        resolved_at: new Date().toISOString()
+      };
+      api._set('password_reset_requests', list);
+      logAuditAction(session, 'PASSWORD_RESET_DISMISSED', 'user', list[idx].user_id, { request_id: requestId });
+      return list[idx];
     }
   }
 };

@@ -23,6 +23,28 @@
       </header>
 
       <div class="admin-content">
+        <!-- PASSWORD RESET REQUESTS QUEUE (shown when 1+ pending requests or issued temp password exist) -->
+        <div id="resetRequestsCard" class="reset-queue-card" style="display: none;">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; flex-wrap: wrap; margin-bottom: 0.75rem;">
+            <strong id="resetRequestsTitle" style="color: #92400e; font-size: 0.96rem;">Pending Password Reset Requests</strong>
+            <span class="badge badge-held">Action Needed</span>
+          </div>
+          <div id="resetRequestsTableWrap" class="table-container table-scroll table-cards" style="background: #ffffff; box-shadow: none;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Account</th>
+                  <th>Note / Contact</th>
+                  <th>Requested</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="resetRequestsBody"></tbody>
+            </table>
+          </div>
+          <div id="issuedTempPassBanner" class="temp-pass-banner" style="display: none;"></div>
+        </div>
+
         <div class="card filter-card">
           <div class="filter-row">
             <input
@@ -204,6 +226,8 @@
       const session = await initAdminPage({ activePage: "accounts" });
 
       let allUsers = [];
+      let pendingResetRequests = [];
+      let lastIssuedTemp = null;
       let activeAdminCount = 0;
       let currentPage = 1;
       const pageSize = 25;
@@ -221,13 +245,116 @@
         ],
       });
 
+      function renderResetRequests() {
+        const card = document.getElementById("resetRequestsCard");
+        const titleEl = document.getElementById("resetRequestsTitle");
+        const tableWrap = document.getElementById("resetRequestsTableWrap");
+        const tbody = document.getElementById("resetRequestsBody");
+        const banner = document.getElementById("issuedTempPassBanner");
+
+        if (pendingResetRequests.length === 0 && !lastIssuedTemp) {
+          card.style.display = "none";
+          return;
+        }
+        card.style.display = "block";
+        titleEl.textContent = `Pending Password Reset Requests (${pendingResetRequests.length})`;
+
+        if (pendingResetRequests.length === 0) {
+          tableWrap.style.display = "none";
+        } else {
+          tableWrap.style.display = "";
+          tbody.innerHTML = pendingResetRequests
+            .map((r) => `
+              <tr>
+                <td data-label="Account"><strong>${ui.escapeHtml(r.full_name || "User")}</strong><br><span class="text-xs text-muted">${ui.escapeHtml(r.username || "")} · ${ui.escapeHtml(formatRoleLabel(r.role))}</span></td>
+                <td data-label="Note / Contact" class="text-sm">${ui.escapeHtml(r.note || r.email || "—")}</td>
+                <td data-label="Requested" class="text-xs text-muted">${ui.escapeHtml(ui.formatDisplayDateTime(r.requested_at, { dateStyle: "short", timeStyle: "short" }))}</td>
+                <td class="cell-action">
+                  <div class="table-actions">
+                    <button type="button" class="btn btn-primary btn-sm" data-reset-action="issue" data-req-id="${ui.escapeHtml(r.id)}" data-user-id="${ui.escapeHtml(r.user_id)}" data-user-name="${ui.escapeHtml(r.full_name || "User")}">Issue Temp Password</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-reset-action="dismiss" data-req-id="${ui.escapeHtml(r.id)}">Dismiss</button>
+                  </div>
+                </td>
+              </tr>
+            `)
+            .join("");
+        }
+
+        if (lastIssuedTemp) {
+          banner.innerHTML = `
+            <div style="font-size: 0.85rem; color: #065f46;">
+              <strong>Temporary Password Issued for ${ui.escapeHtml(lastIssuedTemp.fullName)}:</strong><br>
+              <code class="temp-pass-code" id="issuedTempCode">${ui.escapeHtml(lastIssuedTemp.tempPassword)}</code>
+              <span class="text-xs text-muted" style="margin-left: 0.4rem;">(Forced password change on next login)</span>
+            </div>
+            <div style="display: flex; gap: 0.4rem;">
+              <button type="button" id="copyTempPassBtn" class="btn btn-success btn-sm">Copy</button>
+              <button type="button" id="clearTempPassBtn" class="btn btn-outline btn-sm">Hide</button>
+            </div>
+          `;
+          banner.style.display = "flex";
+          document.getElementById("copyTempPassBtn").onclick = async () => {
+            try {
+              await navigator.clipboard.writeText(lastIssuedTemp.tempPassword);
+              handleApiSuccess("Temporary password copied to clipboard.");
+            } catch {
+              handleApiSuccess(`Temporary password: ${lastIssuedTemp.tempPassword}`);
+            }
+          };
+          document.getElementById("clearTempPassBtn").onclick = () => {
+            lastIssuedTemp = null;
+            renderResetRequests();
+          };
+        } else {
+          banner.style.display = "none";
+        }
+      }
+
+      document.getElementById("resetRequestsBody").onclick = async (e) => {
+        const btn = e.target.closest("button[data-reset-action]");
+        if (!btn || btn.disabled) return;
+        const { resetAction, reqId, userId, userName } = btn.dataset;
+        if (resetAction === "issue") {
+          btn.disabled = true;
+          btn.classList.add("is-loading");
+          try {
+            const res = await api.passwordResets.issueTempPassword({ userId, requestId: reqId });
+            lastIssuedTemp = { fullName: userName, tempPassword: res.temporary_password };
+            handleApiSuccess(`Temporary password issued for ${userName}.`);
+            await loadAccounts();
+          } catch (err) {
+            handleApiError(err, { fallbackMessage: "Failed to issue temporary password." });
+            btn.disabled = false;
+            btn.classList.remove("is-loading");
+          }
+        } else if (resetAction === "dismiss") {
+          btn.disabled = true;
+          try {
+            await api.passwordResets.dismiss(reqId);
+            handleApiSuccess("Password reset request dismissed.");
+            await loadAccounts();
+          } catch (err) {
+            handleApiError(err, { fallbackMessage: "Failed to dismiss request." });
+            btn.disabled = false;
+          }
+        }
+      };
+
       async function loadAccounts() {
         try {
-          allUsers = await api.users.list();
+          const [users, resetReqs] = await Promise.all([
+            api.users.list(),
+            api.passwordResets.list().catch(() => []),
+          ]);
+          allUsers = users;
+          pendingResetRequests = (resetReqs || [])
+            .filter((r) => r && r.status === "Pending")
+            .sort((a, b) => (Date.parse(b.requested_at) || 0) - (Date.parse(a.requested_at) || 0));
           // Count from the full user list, never from the filtered table view.
           activeAdminCount = allUsers.filter(
             (u) => u.role === "administrator" && u.status === "Active",
           ).length;
+          renderResetRequests();
           renderTable();
           await refreshSosBadge();
         } catch (err) {

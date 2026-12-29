@@ -1,3 +1,44 @@
+if (typeof window !== 'undefined' && typeof document !== 'undefined' && document.head) {
+  const ensureHeadTag = (selector, tagName, attrs) => {
+    if (document.head.querySelector(selector)) return;
+    const el = document.createElement(tagName);
+    for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v);
+    document.head.appendChild(el);
+  };
+  ensureHeadTag('link[rel="icon"]', 'link', {
+    rel: 'icon',
+    type: 'image/png',
+    sizes: '64x64',
+    href: '/assets/favicon-32.png',
+  });
+  ensureHeadTag('link[rel="apple-touch-icon"]', 'link', {
+    rel: 'apple-touch-icon',
+    sizes: '180x180',
+    href: '/assets/apple-touch-icon.png',
+  });
+  ensureHeadTag('link[rel="manifest"]', 'link', {
+    rel: 'manifest',
+    href: '/manifest.webmanifest',
+  });
+  ensureHeadTag('meta[name="theme-color"]', 'meta', {
+    name: 'theme-color',
+    content: '#0d1b2a',
+  });
+  ensureHeadTag('meta[name="apple-mobile-web-app-capable"]', 'meta', {
+    name: 'apple-mobile-web-app-capable',
+    content: 'yes',
+  });
+  ensureHeadTag('meta[name="apple-mobile-web-app-title"]', 'meta', {
+    name: 'apple-mobile-web-app-title',
+    content: 'BoatTrack',
+  });
+  if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }, { once: true });
+  }
+}
+
 export const ui = {
   setupSync(callback, intervalMs = 5000) {
     const intervalId = setInterval(() => {

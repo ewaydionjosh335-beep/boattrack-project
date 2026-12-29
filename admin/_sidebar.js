@@ -24,6 +24,7 @@ const SIDEBAR_HTML = `
     <a href="/admin/manifests.html" data-page="manifests">${icon("manifests")} Manifests</a>
     <a href="/admin/bookings.html" data-page="bookings">${icon("bookings")} Bookings</a>
     <a href="/admin/sos-alerts.html" data-page="sos-alerts" aria-label="SOS Alerts">${icon("sos")} SOS Alerts <span class="badge badge-pending" id="sosBadge" aria-hidden="true" style="display:none">0</span></a>
+    <a href="/admin/audit-logs.html" data-page="audit-logs">${icon("audit")} Audit Logs</a>
     <button type="button" class="sidebar-logout" id="logoutBtn">${icon("logout")} Logout</button>
   </nav>
 </aside>`;

@@ -183,6 +183,12 @@
             : '';
 
           const paidPayment = payments.some(p => p.booking_id === b.id && (p.status === 'Paid' || p.payment_status === 'Paid'));
+          const pendingProof = payments.find(p => p.booking_id === b.id && p.status === 'Pending' && p.method === 'GCash') || null;
+          const rejectedProof = !paidPayment && !pendingProof
+            ? payments
+                .filter(p => p.booking_id === b.id && p.status === 'Failed' && p.rejection_reason)
+                .sort((a, x) => (ui.parsePhtMs(x.verified_at || x.created_at) || 0) - (ui.parsePhtMs(a.verified_at || a.created_at) || 0))[0] || null
+            : null;
           const isEffectivelyPaid = b.status === 'Paid' || paidPayment;
           const tripStatus = trip?.trip_status || 'Scheduled';
           const tripOpenForCancel = !['Departed', 'Arrived'].includes(tripStatus);
@@ -201,6 +207,8 @@
             status: b.status || 'Reviewing',
             review_remarks: b.review_remarks || '',
             isEffectivelyPaid,
+            hasPendingProof: Boolean(pendingProof),
+            rejectedReason: rejectedProof?.rejection_reason || '',
             canCancelUnpaid,
             canCancelPaid,
             tripCanPay: !['Cancelled', 'Departed', 'Arrived'].includes(tripStatus)
@@ -226,8 +234,10 @@
             }
           } else if (row.status === 'Approved' && !row.isEffectivelyPaid) {
             const actions = [];
-            if (row.tripCanPay) {
-              actions.push(`<a href="/passenger/payment.html?booking_id=${encodedId}" class="btn btn-primary btn-sm">Pay</a>`);
+            if (row.hasPendingProof) {
+              actions.push(`<a href="/passenger/payment.html?booking_id=${encodedId}" class="btn btn-outline btn-sm">View Proof</a>`);
+            } else if (row.tripCanPay) {
+              actions.push(`<a href="/passenger/payment.html?booking_id=${encodedId}" class="btn btn-primary btn-sm">${row.rejectedReason ? 'Resubmit Payment' : 'Pay'}</a>`);
             }
             if (row.canCancelUnpaid) {
               actions.push(`<button type="button" class="btn btn-outline btn-sm" data-cancel-id="${esc(row.id)}" data-paid="0">Cancel</button>`);
@@ -246,6 +256,9 @@
           }
 
           const statusSlug = row.status.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'pending';
+          const statusCellHtml = row.status === 'Approved' && row.hasPendingProof
+            ? `<span class="badge badge-verify">Verify GCash</span><br><small class="text-xs text-muted">Awaiting Receptionist</small>`
+            : `<span class="badge badge-${esc(statusSlug)}">${esc(row.status)}</span>${row.rejectedReason ? `<br><small class="text-xs text-danger">Proof rejected</small>` : ''}`;
 
           return `
             <tr>
@@ -259,7 +272,7 @@
                 </div>
               </td>
               <td data-label="Amount">&#8369;${esc(row.amountText)}</td>
-              <td data-label="Status"><span class="badge badge-${esc(statusSlug)}">${esc(row.status)}</span></td>
+              <td data-label="Status">${statusCellHtml}</td>
               <td class="cell-action">${actionHtml}</td>
             </tr>
           `;

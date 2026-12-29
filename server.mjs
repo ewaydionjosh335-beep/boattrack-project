@@ -284,7 +284,7 @@ const ALLOWED_STATE_KEYS = new Set([
   'crew_applications', 'crew_members', 'crew_attendance',
   'remittances', 'notifications', 'inspections', 'payment_gateway',
   'weather_records', 'risk_scans', 'departure_approvals', 'audit_logs',
-  'seeded'
+  'password_reset_requests', 'seeded'
 ]);
 
 const WRITE_ROLES_BY_KEY = {
@@ -309,9 +309,10 @@ const WRITE_ROLES_BY_KEY = {
   passengers: ['administrator', 'receptionist', 'passenger'],
   gps_logs: ['administrator', 'crew'],
   inspections: ['administrator', 'crew', 'port_manager'],
-  alerts: ['administrator', 'crew', 'passenger'],
+  alerts: ['administrator', 'port_manager', 'crew', 'passenger'],
   notifications: ['administrator', 'port_manager', 'receptionist', 'boat_owner', 'boat_operator', 'crew', 'passenger'],
   audit_logs: ['administrator', 'port_manager', 'receptionist', 'boat_owner', 'boat_operator', 'crew', 'passenger'],
+  password_reset_requests: ['administrator'],
   payment_gateway: ['administrator', 'receptionist', 'passenger']
 };
 
@@ -485,6 +486,11 @@ function buildSanitizedState(session = null) {
 
   for (const [key, raw] of Object.entries(state)) {
     if (INTERNAL_STATE_KEYS.has(key)) continue;
+
+    if (key === 'password_reset_requests' && session?.role !== 'administrator') {
+      out.password_reset_requests = '[]';
+      continue;
+    }
 
     if (key === 'users') {
       const users = parseStateArray('users').map(redactUser);
@@ -782,6 +788,11 @@ function mergePassengerScopedWrite(session, key, rawIncoming) {
       }
       if (key === 'payments' && item.status === 'Paid' && booking.status !== 'Approved' && booking.status !== 'Paid') {
         return { error: 'Forbidden: booking must be Approved before recording a Paid payment.', status: 403 };
+      }
+      if (key === 'payments' && item.receipt_data_url) {
+        if (typeof item.receipt_data_url !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(item.receipt_data_url) || item.receipt_data_url.length > 2 * 1024 * 1024) {
+          return { error: 'Invalid payment receipt image format or size (JPG, PNG, WebP under 2MB required).', status: 400 };
+        }
       }
       updates.set(item.id, item);
     }
@@ -1209,6 +1220,140 @@ const server = http.createServer(async (req, res) => {
       });
     }
 
+    if (urlPath === '/api/auth/forgot-password') {
+      if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' }, req);
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const identifier = String(body.identifier || '').trim().toLowerCase();
+      const note = String(body.note || '').trim().slice(0, 240);
+      if (!identifier || identifier.length > 254) {
+        return sendJson(res, 400, { error: 'Please enter your registered email or username.' }, req);
+      }
+      const rateLimit = checkLoginRateLimit(req, `reset|${identifier}`);
+      if (rateLimit.blocked) {
+        return sendJson(
+          res,
+          429,
+          { error: 'Too many reset requests. Please wait a few minutes before trying again.' },
+          req,
+          { 'Retry-After': String(rateLimit.retryAfterSec) }
+        );
+      }
+      recordLoginFailure(rateLimit.key);
+
+      const safeMsg = 'If an active account matches that email or username, a password reset request has been sent to the Port Administrator.';
+      const users = parseStateArray('users');
+      const user = users.find(u =>
+        u && u.status === 'Active' && (
+          String(u.email || '').trim().toLowerCase() === identifier ||
+          String(u.username || '').trim().toLowerCase() === identifier
+        )
+      );
+      if (!user) {
+        return sendJson(res, 200, { ok: true, message: safeMsg }, req);
+      }
+      const requests = parseStateArray('password_reset_requests');
+      const existingPending = requests.find(r => r && r.user_id === user.id && r.status === 'Pending');
+      if (existingPending) {
+        if (note) existingPending.note = note;
+        existingPending.requested_at = new Date().toISOString();
+      } else {
+        requests.push({
+          id: 'pwr_' + crypto.randomBytes(4).toString('hex'),
+          user_id: user.id,
+          full_name: user.full_name,
+          username: user.username,
+          email: user.email,
+          role: user.role,
+          note: note || null,
+          status: 'Pending',
+          requested_at: new Date().toISOString()
+        });
+      }
+      state.password_reset_requests = JSON.stringify(requests);
+      try {
+        await persistState('password_reset_requests', state.password_reset_requests);
+        await appendServerAudit(
+          { user_id: user.id, role: user.role, full_name: user.full_name },
+          'PASSWORD_RESET_REQUEST',
+          'user',
+          user.id,
+          { identifier, note: note || undefined }
+        );
+      } catch {}
+      return sendJson(res, 200, { ok: true, message: safeMsg }, req);
+    }
+
+    if (urlPath === '/api/auth/admin-reset-password') {
+      if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' }, req);
+      const current = getRequestSession(req);
+      if (!current) return sendJson(res, 401, { error: 'Unauthorized: login required.' }, req);
+      if (current.role !== 'administrator') {
+        return sendJson(res, 403, { error: 'Forbidden: administrator only.' }, req);
+      }
+      const body = await readJsonBody(req, res);
+      if (!body) return;
+      const userId = String(body.userId || '').trim();
+      const requestId = body.requestId ? String(body.requestId).trim() : null;
+      const users = parseStateArray('users');
+      const idx = users.findIndex(u => u && u.id === userId);
+      if (idx === -1) return sendJson(res, 404, { error: 'User not found.' }, req);
+
+      const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+      const digits = '23456789';
+      const alphabet = letters + digits;
+      const pick = (pool) => pool[crypto.randomInt(pool.length)];
+      const part1 = pick(letters) + pick(digits) + pick(alphabet) + pick(alphabet);
+      const part2 = pick(digits) + pick(letters) + pick(alphabet) + pick(alphabet);
+      const tempPassword = `BT-${part1}-${part2}`;
+
+      const { hash, salt } = hashPasswordNode(tempPassword);
+      const prevUsers = state.users;
+      const prevReqs = state.password_reset_requests;
+      users[idx] = {
+        ...users[idx],
+        password: null,
+        password_hash: hash,
+        password_salt: salt,
+        must_change_password: true
+      };
+      state.users = JSON.stringify(users);
+
+      const requests = parseStateArray('password_reset_requests');
+      const nowIso = new Date().toISOString();
+      let reqChanged = false;
+      for (const r of requests) {
+        if (!r || r.status !== 'Pending') continue;
+        if (r.user_id === userId || (requestId && r.id === requestId)) {
+          r.status = 'Completed';
+          r.resolved_by = current.user_id;
+          r.resolved_at = nowIso;
+          reqChanged = true;
+        }
+      }
+      if (reqChanged) state.password_reset_requests = JSON.stringify(requests);
+
+      try {
+        await persistState('users', state.users);
+        if (reqChanged) await persistState('password_reset_requests', state.password_reset_requests);
+      } catch {
+        if (prevUsers === undefined) delete state.users; else state.users = prevUsers;
+        if (prevReqs === undefined) delete state.password_reset_requests; else state.password_reset_requests = prevReqs;
+        return sendJson(res, 503, { error: 'Failed to save temporary password.' }, req);
+      }
+      try {
+        await appendServerAudit(current, 'PASSWORD_RESET_ISSUED', 'user', userId, {
+          target_username: users[idx].username,
+          request_id: requestId || undefined
+        });
+      } catch {}
+      return sendJson(res, 200, {
+        ok: true,
+        temporary_password: tempPassword,
+        user: redactUser(users[idx])
+      }, req);
+    }
+
     if (urlPath === '/api/auth/change-password') {
       if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' }, req);
       const current = getRequestSession(req);
@@ -1322,7 +1467,9 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 405, { error: 'Method not allowed' }, req);
     }
 
-    const filePath = urlPath === '/' ? '/index.html' : urlPath;
+    const filePath = urlPath === '/'
+      ? '/index.html'
+      : (urlPath === '/favicon.ico' ? '/assets/favicon-32.png' : urlPath);
     const abs = path.resolve(ROOT, '.' + filePath);
     if (!abs.startsWith(ROOT + path.sep)) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });

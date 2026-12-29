@@ -4,12 +4,16 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>Login / Sign Up - BoatTrack Binangonan</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#0d1b2a">
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
   <link rel="stylesheet" href="/css/layout.css">
-  <!-- QR Code Generator CDN (qrcodejs) -->
-  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
+  <!-- QR Code Generator (local bundle) -->
+  <script src="/js/lib/qrcode.min.js"></script>
   <style>
     body.auth-page {
       background-color: var(--bg-main);
@@ -326,8 +330,11 @@
               <input type="text" id="loginIdentifier" class="form-control" autocomplete="username" required placeholder="you@example.com">
             </div>
             <div class="form-group">
-              <label class="form-label" for="loginPassword">Password</label>
-              <div class="password-field">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem;">
+                <label class="form-label" for="loginPassword" style="margin-bottom: 0;">Password</label>
+                <button type="button" id="openForgotPassBtn" style="background: none; border: none; padding: 0; color: var(--teal); font-size: 0.82rem; font-weight: 600; cursor: pointer;">Forgot Password?</button>
+              </div>
+              <div class="password-field" style="margin-top: 0.35rem;">
                 <input type="password" id="loginPassword" class="form-control" autocomplete="current-password" required placeholder="••••••••">
                 <button type="button" class="password-toggle" id="toggleLoginPass" aria-label="Show password" aria-pressed="false"></button>
               </div>
@@ -390,6 +397,37 @@
         </div>
       </div>
     </main>
+  </div>
+
+  <!-- FORGOT PASSWORD MODAL -->
+  <div id="forgotPasswordModal" class="modal-backdrop" style="display: none;">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3>Request Password Reset</h3>
+        <button type="button" class="modal-close" id="closeForgotModalBtn" aria-label="Close">&times;</button>
+      </div>
+      <form id="forgotPasswordForm">
+        <div class="modal-body">
+          <p class="text-muted text-sm" style="margin-bottom: 1rem;">
+            Enter your registered email or username. The Port Administrator will issue a one-time temporary password for your account.
+          </p>
+          <div class="form-group">
+            <label class="form-label" for="forgotIdentifier">Email or Username</label>
+            <input type="text" id="forgotIdentifier" class="form-control" required placeholder="you@example.com or username">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="forgotNote">Contact Number / Note (Optional)</label>
+            <input type="text" id="forgotNote" class="form-control" maxlength="240" placeholder="e.g. 0917-XXX-XXXX — Forgot old password">
+          </div>
+          <div id="forgotError" class="error-text" role="alert"></div>
+          <div id="forgotSuccess" style="display: none; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; border-radius: var(--radius-sm); padding: 0.75rem; font-size: 0.85rem;"></div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-outline" id="cancelForgotModalBtn">Close</button>
+          <button type="submit" id="submitForgotBtn" class="btn btn-primary">Submit Reset Request</button>
+        </div>
+      </form>
+    </div>
   </div>
 
   <script type="module">
@@ -559,6 +597,56 @@
         errBox.textContent = err?.message || 'Registration failed.';
         signupSubmitBtn.disabled = false;
         signupSubmitBtn.classList.remove('is-loading');
+      }
+    };
+
+    // --- Forgot Password Modal ---
+    const forgotModal = document.getElementById('forgotPasswordModal');
+    const forgotDialog = ui.modal(forgotModal);
+    const forgotForm = document.getElementById('forgotPasswordForm');
+    const forgotIdInput = document.getElementById('forgotIdentifier');
+    const forgotNoteInput = document.getElementById('forgotNote');
+    const forgotErr = document.getElementById('forgotError');
+    const forgotSuccess = document.getElementById('forgotSuccess');
+    const submitForgotBtn = document.getElementById('submitForgotBtn');
+
+    document.getElementById('openForgotPassBtn').onclick = () => {
+      forgotErr.textContent = '';
+      forgotSuccess.style.display = 'none';
+      forgotSuccess.textContent = '';
+      forgotIdInput.value = document.getElementById('loginIdentifier').value.trim();
+      forgotNoteInput.value = '';
+      submitForgotBtn.disabled = false;
+      submitForgotBtn.classList.remove('is-loading');
+      forgotDialog.open();
+      setTimeout(() => forgotIdInput.focus(), 50);
+    };
+    document.getElementById('closeForgotModalBtn').onclick = () => forgotDialog.close();
+    document.getElementById('cancelForgotModalBtn').onclick = () => forgotDialog.close();
+
+    forgotForm.onsubmit = async (e) => {
+      e.preventDefault();
+      if (submitForgotBtn.disabled) return;
+      forgotErr.textContent = '';
+      forgotSuccess.style.display = 'none';
+      const identifier = forgotIdInput.value.trim();
+      const note = forgotNoteInput.value.trim();
+      if (!identifier) {
+        forgotErr.textContent = 'Please enter your registered email or username.';
+        forgotIdInput.focus();
+        return;
+      }
+      submitForgotBtn.disabled = true;
+      submitForgotBtn.classList.add('is-loading');
+      try {
+        const res = await api.passwordResets.request({ identifier, note });
+        forgotSuccess.textContent = res?.message || 'If an active account matches that email or username, a password reset request has been sent to the Port Administrator.';
+        forgotSuccess.style.display = 'block';
+        submitForgotBtn.classList.remove('is-loading');
+      } catch (err) {
+        forgotErr.textContent = err?.message || 'Could not submit reset request.';
+        submitForgotBtn.disabled = false;
+        submitForgotBtn.classList.remove('is-loading');
       }
     };
   </script>

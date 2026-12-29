@@ -44,6 +44,9 @@
     <div class="admin-main">
       <header class="admin-header">
         <h2>Dashboard</h2>
+        <div class="page-header-actions">
+          <button type="button" id="openDailyReportBtn" class="btn btn-primary btn-sm">Print Daily Report</button>
+        </div>
       </header>
 
       <div class="admin-content">
@@ -105,8 +108,11 @@
       import { handleApiError, handleApiSuccess, setupButtonLoading, uiLocalDateStr } from "/admin/common.js";
       import { refreshSosBadge } from "/js/utils/sosBadge.js";
       import { initDashboardMap, simulateGpsMovement } from "/admin/dashboardMap.js";
+      import { openDailyReport } from "/js/utils/dailyReport.js";
 
-      await initAdminPage({ activePage: "dashboard" });
+      const session = await initAdminPage({ activePage: "dashboard" });
+      document.getElementById("openDailyReportBtn").onclick = () =>
+        openDailyReport({ role: "administrator", userName: session.full_name || "Administrator" });
 
       const vesselListEl = document.getElementById("vesselListContainer");
 

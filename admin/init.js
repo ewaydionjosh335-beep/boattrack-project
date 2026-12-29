@@ -5,6 +5,7 @@ import { seedDatabase } from "/js/seed.js";
 import { auth } from "/js/auth.js";
 import { AdminSidebar } from "/admin/_sidebar.js";
 import { refreshSosBadge } from "/js/utils/sosBadge.js";
+import { startSosMonitor } from "/js/utils/sosMonitor.js";
 
 /**
  * Initialize an admin page with shared boilerplate
@@ -29,7 +30,13 @@ export async function initAdminPage({ activePage, onReady }) {
     userName: session.full_name || "Administrator",
   });
 
-  // Refresh SOS badge
+  // Start live SOS monitor (badge + audible alarm + global banner on non-SOS pages)
+  startSosMonitor({
+    role: "administrator",
+    showBanner: activePage !== "sos-alerts",
+  });
+
+  // Refresh SOS badge immediately
   await refreshSosBadge();
 
   // Call optional ready callback

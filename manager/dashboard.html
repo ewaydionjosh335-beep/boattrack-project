@@ -31,6 +31,9 @@
   <div class="admin-main">
     <header class="admin-header">
       <h2>Manager Dashboard</h2>
+      <div class="page-header-actions">
+        <button type="button" id="openDailyReportBtn" class="btn btn-primary btn-sm">Print Daily Report</button>
+      </div>
     </header>
 
     <div class="admin-content">
@@ -59,6 +62,11 @@
           <div class="val text-success" id="statCollections">₱0.00</div>
           <div class="text-sm text-muted" style="margin-top: 0.25rem;">Paid payments recorded today</div>
         </div>
+        <a href="/manager/sos-alerts.html" class="stat-card danger" id="statSosCard" style="text-decoration: none;">
+          <h4>Open SOS Alerts</h4>
+          <div class="val" id="statSos">0</div>
+          <div class="text-sm text-muted" id="statSosSub" style="margin-top: 0.25rem;">All vessels clear</div>
+        </a>
       </div>
 
       <div class="grid-2">
@@ -98,11 +106,15 @@
     import { ui } from '/js/ui.js';
     import { ManagerSidebar } from '/manager/_sidebar.js';
     import { loadService } from '/js/services/loadService.js';
+    import { openDailyReport } from '/js/utils/dailyReport.js';
 
     const session = await auth.requireAuth(['port_manager']);
     if (!session) throw new Error('Unauthorized');
 
     await ManagerSidebar.mount({ activePage: 'dashboard' });
+
+    document.getElementById('openDailyReportBtn').onclick = () =>
+      openDailyReport({ role: 'port_manager', userName: session.full_name || 'Port Manager' });
 
     const esc = ui.escapeHtml;
 
@@ -119,14 +131,15 @@
       const tbody = document.getElementById('todayTripsBody');
       const heldContainer = document.getElementById('heldTripsList');
       try {
-        const [trips, boats, manifests, payments, routes, terminals, bookings] = await Promise.all([
+        const [trips, boats, manifests, payments, routes, terminals, bookings, alerts] = await Promise.all([
           api.trips.list(),
           api.boats.list(),
           api.manifests.list(),
           api.payments.list(),
           api.routes.list(),
           api.terminals.list(),
-          api.bookings.list()
+          api.bookings.list(),
+          api.alerts.list()
         ]);
 
         const todayStr = ui.localDateStr();
@@ -167,6 +180,24 @@
         });
         document.getElementById('statCollections').textContent = `₱${totalColl.toFixed(2)}`;
 
+        const openSosAlerts = (alerts || []).filter(a => (a.status || 'Open') === 'Open');
+        const openSosBoatIds = new Set(openSosAlerts.map(a => a.boat_id).filter(Boolean));
+        const sosCountEl = document.getElementById('statSos');
+        const sosSubEl = document.getElementById('statSosSub');
+        const sosCardEl = document.getElementById('statSosCard');
+        if (sosCountEl) sosCountEl.textContent = openSosAlerts.length;
+        if (sosSubEl) {
+          sosSubEl.textContent = openSosAlerts.length > 0
+            ? 'Immediate response needed — click to view'
+            : 'All vessels clear';
+          sosSubEl.style.color = openSosAlerts.length > 0 ? '#991b1b' : '';
+          sosSubEl.style.fontWeight = openSosAlerts.length > 0 ? '600' : '';
+        }
+        if (sosCardEl) {
+          sosCardEl.style.borderColor = openSosAlerts.length > 0 ? '#fca5a5' : '';
+          sosCardEl.style.background = openSosAlerts.length > 0 ? '#fef2f2' : '';
+        }
+
         if (todayTrips.length === 0) {
           tbody.innerHTML = '<tr><td colspan="5" class="table-message">No trips scheduled for today.</td></tr>';
         } else {
@@ -179,9 +210,12 @@
             const paxCount = loadService.bookedPax(manifests, bookings, t.id);
             const badgeClass = STATUS_BADGE[t.trip_status] || 'badge-neutral';
 
+            const hasSos = openSosBoatIds.has(t.boat_id);
+            const sosTag = hasSos ? ' <span class="badge badge-suspended" style="font-size:0.65rem;">SOS</span>' : '';
+
             return `
-              <tr>
-                <td data-label="Boat" class="cell-stack"><strong>${esc(boat.name)}</strong></td>
+              <tr${hasSos ? ' style="background: #fef2f2;"' : ''}>
+                <td data-label="Boat" class="cell-stack"><strong>${esc(boat.name)}</strong>${sosTag}</td>
                 <td data-label="Route" class="cell-stack">${esc(origin)} &rarr; ${esc(dest)}</td>
                 <td data-label="Departure">${esc(time)}</td>
                 <td data-label="Status"><span class="badge ${badgeClass}">${esc(t.trip_status)}</span></td>

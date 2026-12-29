@@ -1750,3 +1750,492 @@ tr:last-child td {
   from { transform: translateY(100%); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
 }
+
+/* ---- SOS Live Badge, Global Banner, Siren Bar & Map Marker ---- */
+.badge-sos-live {
+  background-color: #dc2626 !important;
+  color: #ffffff !important;
+  border-radius: 999px;
+  padding: 0.15rem 0.5rem;
+  font-size: 0.72rem;
+  font-weight: 700;
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.35);
+  animation: sosBadgePulse 1.4s ease-in-out infinite;
+}
+
+@keyframes sosBadgePulse {
+  0%, 100% { box-shadow: 0 0 0 2px rgba(220, 38, 38, 0.35); }
+  50% { box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.15); }
+}
+
+.global-sos-banner {
+  background: linear-gradient(90deg, #991b1b 0%, #dc2626 55%, #b91c1c 100%);
+  color: #ffffff;
+  padding: 0.7rem 2rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  border-bottom: 2px solid #fca5a5;
+  box-shadow: 0 4px 14px rgba(185, 28, 28, 0.32);
+  position: relative;
+  z-index: 120;
+}
+.global-sos-banner[hidden] {
+  display: none !important;
+}
+.global-sos-banner-main {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  min-width: 0;
+  flex: 1;
+}
+.global-sos-banner-text {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: #ffffff;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.global-sos-banner-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-shrink: 0;
+}
+.sos-pulse-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: #fef08a;
+  color: #7f1d1d;
+  font-weight: 800;
+  font-size: 0.72rem;
+  padding: 0.22rem 0.6rem;
+  border-radius: 999px;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  flex-shrink: 0;
+}
+
+.sos-alarm-bar {
+  background: linear-gradient(135deg, #991b1b 0%, #dc2626 100%);
+  color: #ffffff;
+  border-radius: var(--radius-md);
+  padding: 1rem 1.25rem;
+  margin-bottom: 1.25rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  box-shadow: 0 8px 20px rgba(220, 38, 38, 0.25);
+  border: 1px solid #fca5a5;
+}
+.sos-alarm-bar[hidden] {
+  display: none !important;
+}
+.sos-alarm-bar-info {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+}
+.sos-alarm-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: #fef08a;
+  box-shadow: 0 0 0 6px rgba(254, 240, 138, 0.28);
+  flex-shrink: 0;
+  animation: departingPulse 1.1s ease-in-out infinite;
+}
+.sos-alarm-title {
+  font-weight: 800;
+  font-size: 0.98rem;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+}
+.sos-alarm-sub {
+  font-size: 0.86rem;
+  color: #fee2e2;
+  margin-top: 0.15rem;
+  overflow-wrap: anywhere;
+}
+.sos-alarm-actions {
+  display: flex;
+  gap: 0.5rem;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+.btn-sos-light {
+  background: #ffffff;
+  color: #991b1b !important;
+  border: 1px solid #ffffff;
+  font-weight: 700;
+}
+.btn-sos-light:hover {
+  background: #fef2f2;
+  color: #7f1d1d !important;
+}
+.btn-sos-ghost {
+  background: rgba(255, 255, 255, 0.16);
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.42);
+}
+.btn-sos-ghost:hover {
+  background: rgba(255, 255, 255, 0.26);
+  color: #ffffff !important;
+}
+
+.sos-map-container {
+  position: relative;
+  z-index: 1;
+  height: 300px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+
+.sos-marker-ring {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(220, 38, 38, 0.24);
+  border: 2px solid #dc2626;
+  box-shadow: 0 0 0 6px rgba(220, 38, 38, 0.18);
+  animation: sosBadgePulse 1.4s ease-in-out infinite;
+}
+.sos-marker-core {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: #dc2626;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+}
+
+/* ---- Audit Log Action Pills ---- */
+.audit-action-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.2rem 0.55rem;
+  border-radius: var(--radius-sm);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.audit-action-sos { background: rgba(231, 111, 81, 0.16); color: #b9381d; }
+.audit-action-warn { background: rgba(244, 162, 97, 0.22); color: #8a5600; }
+.audit-action-ok { background: rgba(42, 157, 143, 0.16); color: #196e64; }
+.audit-action-info { background: rgba(0, 119, 182, 0.13); color: #005b8c; }
+.audit-action-neutral { background: #e9ecef; color: #343a40; }
+
+.audit-details-pre {
+  background: var(--bg-main);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0.875rem;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.82rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 280px;
+  overflow: auto;
+}
+
+@media (max-width: 768px) {
+  .global-sos-banner {
+    padding: 0.65rem 1rem;
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .global-sos-banner-text {
+    white-space: normal;
+  }
+  .global-sos-banner-actions {
+    width: 100%;
+  }
+  .global-sos-banner-actions .btn {
+    flex: 1;
+    min-height: 44px;
+  }
+  .sos-alarm-bar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .sos-alarm-actions {
+    width: 100%;
+  }
+  .sos-alarm-actions .btn {
+    flex: 1;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .badge-sos-live,
+  .sos-alarm-dot,
+  .sos-marker-ring {
+    animation: none !important;
+  }
+}
+
+/* ---- Printable Daily Port Operations Report Modal ---- */
+.daily-report-modal {
+  width: 100%;
+  max-width: 960px;
+  max-height: 90dvh;
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  overflow: hidden;
+}
+.daily-report-toolbar {
+  background: var(--bg-main);
+  border-bottom: 1px solid var(--border);
+  padding: 0.85rem 1.25rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.daily-report-toolbar-left {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+.daily-report-toolbar-left input[type="date"] {
+  width: 165px;
+}
+.daily-report-toolbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.daily-report-scroll {
+  overflow-y: auto;
+  flex: 1;
+  min-height: 0;
+}
+.daily-report-paper {
+  padding: 1.5rem 1.75rem;
+  background: #ffffff;
+}
+.daily-report-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  border-bottom: 2px solid var(--primary-dark);
+  padding-bottom: 1rem;
+  margin-bottom: 1.25rem;
+}
+.daily-report-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+}
+.daily-report-logo {
+  width: 52px;
+  height: 52px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  object-fit: contain;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+.daily-report-org {
+  font-weight: 800;
+  font-size: 1.1rem;
+  color: var(--primary-dark);
+}
+.daily-report-subtitle {
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+.daily-report-meta {
+  text-align: right;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+}
+.daily-report-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.35rem;
+}
+.daily-report-kpi {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 0.7rem 0.85rem;
+  background: var(--bg-main);
+}
+.daily-report-kpi .kpi-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+.daily-report-kpi .kpi-val {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: var(--primary);
+  margin-top: 0.2rem;
+  overflow-wrap: anywhere;
+}
+.daily-report-kpi .kpi-sub {
+  font-size: 0.74rem;
+  color: var(--text-muted);
+  margin-top: 0.15rem;
+}
+.daily-report-sig-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2.5rem;
+  margin-top: 2rem;
+  padding-top: 0.5rem;
+}
+.daily-report-sig-line {
+  border-top: 1px solid #334155;
+  margin-top: 2.25rem;
+  padding-top: 0.35rem;
+  font-size: 0.82rem;
+  text-align: center;
+}
+
+@media (max-width: 640px) {
+  .daily-report-paper {
+    padding: 1rem;
+  }
+  .daily-report-meta {
+    text-align: left;
+  }
+  .daily-report-sig-row {
+    grid-template-columns: 1fr;
+    gap: 1.5rem;
+  }
+  .daily-report-toolbar-actions {
+    width: 100%;
+  }
+  .daily-report-toolbar-actions .btn {
+    flex: 1;
+    min-height: 44px;
+  }
+}
+
+@media print {
+  body.printing-daily-report > *:not(#dailyReportModal) {
+    display: none !important;
+  }
+  body.printing-daily-report #dailyReportModal {
+    display: block !important;
+    position: static !important;
+    inset: auto !important;
+    background: #ffffff !important;
+    padding: 0 !important;
+  }
+  body.printing-daily-report .daily-report-modal {
+    max-width: none !important;
+    max-height: none !important;
+    box-shadow: none !important;
+    border: none !important;
+    overflow: visible !important;
+  }
+  body.printing-daily-report .daily-report-scroll {
+    overflow: visible !important;
+  }
+  body.printing-daily-report .daily-report-paper {
+    padding: 0 !important;
+  }
+  body.printing-daily-report .daily-report-kpis {
+    grid-template-columns: repeat(5, 1fr) !important;
+  }
+}
+
+/* ---- GCash Payment Proof & Password Reset Queue Helpers ---- */
+.badge-verify {
+  background-color: #dbeafe;
+  color: #1d4ed8;
+  border: 1px solid #93c5fd;
+}
+.gcash-qr-panel {
+  background: linear-gradient(135deg, #0057d9 0%, #0070f3 100%);
+  color: #ffffff;
+  border-radius: var(--radius-lg);
+  padding: 1.35rem 1.25rem;
+  text-align: center;
+  box-shadow: var(--shadow-md);
+}
+.gcash-qr-frame {
+  background: #ffffff;
+  border-radius: var(--radius-md);
+  padding: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0.85rem 0;
+}
+.gcash-proof-card {
+  background: linear-gradient(180deg, #eff6ff 0%, #ffffff 35%);
+  border: 1.5px solid #93c5fd;
+  border-radius: var(--radius-md);
+  padding: 1rem;
+  margin-bottom: 1.25rem;
+}
+.gcash-receipt-img {
+  display: block;
+  width: 100%;
+  max-height: 260px;
+  object-fit: contain;
+  background: #ffffff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  margin-top: 0.65rem;
+}
+.reset-queue-card {
+  background: #fffbeb;
+  border: 1.5px solid #fcd34d;
+  border-radius: var(--radius-md);
+  padding: 1.1rem 1.25rem;
+  margin-bottom: 1.5rem;
+}
+.temp-pass-banner {
+  background: #ecfdf5;
+  border: 1.5px solid #6ee7b7;
+  border-radius: var(--radius-md);
+  padding: 0.9rem 1rem;
+  margin-top: 1rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+.temp-pass-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 1rem;
+  font-weight: 800;
+  color: var(--primary-dark);
+  background: #ffffff;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid #6ee7b7;
+}

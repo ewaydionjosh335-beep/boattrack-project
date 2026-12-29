@@ -1,0 +1,352 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>SOS Emergency Alerts - BoatTrack Port Manager</title>
+    <link rel="stylesheet" href="/css/tokens.css" />
+    <link rel="stylesheet" href="/css/base.css" />
+    <link rel="stylesheet" href="/css/components.css" />
+    <link rel="stylesheet" href="/css/layout.css" />
+    <link rel="stylesheet" href="/js/lib/leaflet.css" />
+  </head>
+  <body class="admin-layout manager-portal">
+    <!-- SIDEBAR -->
+    <div id="sidebarContainer"></div>
+
+    <!-- MAIN -->
+    <div class="admin-main">
+      <header class="admin-header">
+        <h2 style="color: var(--danger-text);">SOS Emergency Alerts</h2>
+        <div class="header-filters">
+          <input
+            type="date"
+            id="sosDateFilter"
+            class="form-control filter-input"
+            aria-label="Filter alerts by date"
+          />
+          <span class="live-indicator" title="Live updates enabled">
+            <span class="live-dot"></span>Live
+          </span>
+          <button type="button" id="soundToggleBtn" class="btn btn-outline btn-sm">Sound: ON</button>
+          <button type="button" id="pollAlertsBtn" class="btn btn-outline btn-sm">Refresh</button>
+        </div>
+      </header>
+
+      <div class="admin-content">
+        <!-- ACTIVE SIREN CONTROL BAR -->
+        <div id="sosAlarmBar" class="sos-alarm-bar" role="alert" aria-live="assertive" hidden>
+          <div class="sos-alarm-bar-info">
+            <span class="sos-alarm-dot" aria-hidden="true"></span>
+            <div>
+              <div class="sos-alarm-title" id="sosAlarmTitle">ACTIVE SOS SIREN</div>
+              <div class="sos-alarm-sub" id="sosAlarmSub"></div>
+            </div>
+          </div>
+          <div class="sos-alarm-actions">
+            <button type="button" id="muteSirenBtn" class="btn btn-sm btn-sos-light">Mute Siren</button>
+            <button type="button" id="testSoundBtn" class="btn btn-sm btn-sos-ghost">Test Sound</button>
+          </div>
+        </div>
+
+        <!-- LIVE SOS DISTRESS LOCATION MAP -->
+        <div class="card" style="margin-bottom: 1.5rem;">
+          <div class="map-card-header">
+            <h3 style="margin: 0;">SOS Distress Location — Laguna de Bay</h3>
+            <span class="text-xs text-muted">Shows each vessel's latest GPS position (or origin terminal if no GPS log yet)</span>
+          </div>
+          <div id="sosMap" class="sos-map-container"></div>
+        </div>
+
+        <!-- ALERTS TABLE -->
+        <div class="table-container table-scroll table-cards">
+          <table>
+            <thead>
+              <tr>
+                <th>Vessel / Trip</th>
+                <th>Sender &amp; Role</th>
+                <th>Emergency Message</th>
+                <th>Status</th>
+                <th>Time Sent</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="alertsTableBody">
+              <tr>
+                <td colspan="6" class="table-message">Loading alerts...</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div id="paginationContainer"></div>
+      </div>
+    </div>
+
+    <script type="module">
+      import { api, ensureCSRFToken } from "/js/api.js";
+      import { auth } from "/js/auth.js";
+      import { ui } from "/js/ui.js";
+      import { ManagerSidebar } from "/manager/_sidebar.js";
+      import { startSosMonitor } from "/js/utils/sosMonitor.js";
+      import { initSosMap } from "/js/utils/sosMap.js";
+      import {
+        paginate,
+        updatePagination,
+        initPagination,
+        handleApiError,
+        handleApiSuccess,
+        setupButtonLoading,
+        formatDisplayDateTime,
+        formatRoleLabel,
+      } from "/admin/common.js";
+
+      const session = await auth.requireAuth(["port_manager"]);
+      if (!session) throw new Error("Unauthorized");
+
+      await ManagerSidebar.mount({ activePage: "sos-alerts" });
+
+      const esc = ui.escapeHtml;
+      const csrfToken = ensureCSRFToken();
+      const sosMap = initSosMap({ mapElementId: "sosMap" });
+
+      let allAlerts = [];
+      let allBoats = [];
+      let allUsers = [];
+      let allTrips = [];
+      let allRoutes = [];
+      let allTerminals = [];
+      let allGpsLogs = [];
+      let currentPage = 1;
+      const pageSize = 25;
+
+      const soundToggleBtn = document.getElementById("soundToggleBtn");
+      const alarmBar = document.getElementById("sosAlarmBar");
+      const alarmTitle = document.getElementById("sosAlarmTitle");
+      const alarmSub = document.getElementById("sosAlarmSub");
+      const muteSirenBtn = document.getElementById("muteSirenBtn");
+      const testSoundBtn = document.getElementById("testSoundBtn");
+
+      function updateAlarmControls(monitorState) {
+        soundToggleBtn.textContent = monitorState.soundEnabled ? "Sound: ON" : "Sound: OFF";
+        const openCount = monitorState.openAlerts.length;
+        if (openCount === 0) {
+          alarmBar.hidden = true;
+          return;
+        }
+        const latest = monitorState.openAlerts[0];
+        const boat = allBoats.find((b) => b.id === latest.boat_id);
+        const sender = allUsers.find((u) => u.id === latest.sent_by_user_id);
+        const boatName = boat ? boat.name : "Unknown Vessel";
+        const senderName = sender ? sender.full_name : (latest.sender_role || "Crew/Passenger");
+        const timeText = latest.created_at ? ui.formatDisplayTime(latest.created_at) : "";
+
+        alarmTitle.textContent = `ACTIVE SOS SIREN — ${openCount} UNACKNOWLEDGED DISTRESS ALERT${openCount > 1 ? "S" : ""}`;
+        alarmSub.textContent = `${boatName} · Sent by ${latest.sender_role || "Crew"} ${senderName}${timeText ? " at " + timeText : ""}`;
+
+        if (!monitorState.soundEnabled) {
+          muteSirenBtn.textContent = "Enable Sound";
+        } else if (monitorState.muted) {
+          muteSirenBtn.textContent = "Unmute Siren";
+        } else {
+          muteSirenBtn.textContent = "Mute Siren";
+        }
+        alarmBar.hidden = false;
+      }
+
+      const sosMonitor = startSosMonitor({
+        role: "port_manager",
+        showBanner: false,
+        onUpdate: (state) => updateAlarmControls(state),
+      });
+
+      soundToggleBtn.onclick = () => {
+        const enabled = sosMonitor.toggleSound();
+        ui.showToast(enabled ? "SOS alarm sound enabled." : "SOS alarm sound disabled.", "info");
+      };
+      muteSirenBtn.onclick = () => sosMonitor.toggleMute();
+      testSoundBtn.onclick = () => {
+        sosMonitor.testSound();
+        ui.showToast("Testing SOS emergency siren audio...", "info");
+      };
+
+      async function loadAlerts({ silent = false } = {}) {
+        try {
+          const [alerts, boats, users, trips, routes, terminals, gpsLogs] = await Promise.all([
+            api.alerts.list(),
+            api.boats.list(),
+            api.users.list(),
+            api.trips.list(),
+            api.routes.list(),
+            api.terminals.list(),
+            api.gpsLogs.list(),
+          ]);
+          allAlerts = alerts;
+          allBoats = boats;
+          allUsers = users;
+          allTrips = trips;
+          allRoutes = routes;
+          allTerminals = terminals;
+          allGpsLogs = gpsLogs;
+
+          renderTable();
+          if (sosMap) {
+            sosMap.refresh({
+              alerts: getVisibleAlerts(),
+              boats: allBoats,
+              trips: allTrips,
+              routes: allRoutes,
+              terminals: allTerminals,
+              users: allUsers,
+              gpsLogs: allGpsLogs,
+            });
+          }
+          await sosMonitor.refresh({ notifyNew: false });
+          updateAlarmControls(sosMonitor.getState());
+        } catch (err) {
+          handleApiError(err, { toast: !silent, fallbackMessage: "Failed to load SOS alerts." });
+          if (!silent) {
+            document.getElementById("alertsTableBody").innerHTML =
+              '<tr><td colspan="6" class="table-message text-danger">Failed to load emergency alerts. Please refresh.</td></tr>';
+          }
+        }
+      }
+
+      function getVisibleAlerts() {
+        const selectedDate = document.getElementById("sosDateFilter").value;
+        const filtered = selectedDate
+          ? allAlerts.filter(
+              (a) =>
+                (a.status || "Open") === "Open" ||
+                ui.localDateStr(a.created_at) === selectedDate,
+            )
+          : allAlerts.slice();
+
+        return filtered.sort((a, b) => {
+          const aOpen = (a.status || "Open") === "Open";
+          const bOpen = (b.status || "Open") === "Open";
+          if (aOpen !== bOpen) return aOpen ? -1 : 1;
+          return (Date.parse(b.created_at) || 0) - (Date.parse(a.created_at) || 0);
+        });
+      }
+
+      function renderTable() {
+        const tbody = document.getElementById("alertsTableBody");
+        const pagination = paginate(getVisibleAlerts(), currentPage, pageSize);
+
+        if (pagination.items.length === 0) {
+          tbody.innerHTML =
+            '<tr><td colspan="6" class="table-message">No emergency alerts recorded.</td></tr>';
+        } else {
+          tbody.innerHTML = pagination.items
+            .map((a) => {
+              const boat = allBoats.find((b) => b.id === a.boat_id) || { name: "General / Unknown" };
+              const sender = allUsers.find((u) => u.id === a.sent_by_user_id) || { full_name: "Passenger/Crew" };
+              const role = a.sender_role || "Passenger";
+              const status = a.status || "Open";
+              const time = formatDisplayDateTime(a.created_at);
+              const isOpen = status === "Open";
+              const ackUser = allUsers.find((u) => u.id === a.acknowledged_by);
+              const ackRole = ackUser?.role ? ` (${formatRoleLabel(ackUser.role)})` : "";
+              const ackInfo =
+                status === "Acknowledged" && (ackUser || a.acknowledged_at)
+                  ? `<br><small class="text-muted text-xs">by ${esc(ackUser ? ackUser.full_name : "Staff")}${esc(ackRole)}${a.acknowledged_at ? " · " + formatDisplayDateTime(a.acknowledged_at) : ""}</small>`
+                  : "";
+              const tripLine = a.trip_id
+                ? `<br><small class="text-muted text-xs">Trip: ${esc(a.trip_id)}</small>`
+                : "";
+              const rowClass = isOpen ? "alert-row open" : "alert-row";
+
+              return `
+                <tr class="${rowClass}">
+                  <td data-label="Vessel / Trip"><strong>${esc(boat.name)}</strong>${tripLine}</td>
+                  <td data-label="Sender &amp; Role"><strong>${esc(sender.full_name)}</strong><br><span class="badge badge-neutral text-xs">${esc(role)}</span></td>
+                  <td data-label="Message" class="cell-stack"><span class="alert-message ${isOpen ? "open" : ""}">${esc(a.message)}</span></td>
+                  <td data-label="Status"><span class="badge badge-${esc(status.toLowerCase())}">${esc(status)}</span>${ackInfo}</td>
+                  <td data-label="Time Sent">${esc(time)}</td>
+                  <td class="cell-action">
+                    <div class="table-actions">
+                      <button type="button" class="btn btn-outline btn-sm" data-action="locate" data-id="${esc(a.id)}">Locate</button>
+                      ${isOpen ? `<button type="button" class="btn btn-danger btn-sm" data-action="acknowledge" data-id="${esc(a.id)}">Acknowledge</button>` : `<span class="text-sm text-muted">Resolved</span>`}
+                    </div>
+                  </td>
+                </tr>
+              `;
+            })
+            .join("");
+        }
+
+        updatePagination("#paginationContainer", pagination);
+      }
+
+      initPagination("#paginationContainer", (page) => {
+        currentPage = page;
+        renderTable();
+      });
+
+      const acknowledgeAlert = async (id, btn) => {
+        ui.confirm(
+          "Confirm acknowledgement of this SOS distress alert? This action will be recorded in the audit log.",
+          async () => {
+            const resetBtn = setupButtonLoading(btn, "Acknowledging...");
+            try {
+              await api.alerts.acknowledge(id, session.user_id, csrfToken);
+              handleApiSuccess("SOS alert acknowledged and logged.");
+              await loadAlerts({ silent: false });
+            } catch (err) {
+              handleApiError(err);
+              resetBtn();
+            }
+          },
+        );
+      };
+
+      document.getElementById("alertsTableBody").onclick = (e) => {
+        const ackBtn = e.target.closest('button[data-action="acknowledge"]');
+        if (ackBtn) {
+          acknowledgeAlert(ackBtn.dataset.id, ackBtn);
+          return;
+        }
+        const locBtn = e.target.closest('button[data-action="locate"]');
+        if (locBtn && sosMap) {
+          sosMap.focusAlert(locBtn.dataset.id);
+          document.getElementById("sosMap")?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }
+      };
+
+      document.getElementById("pollAlertsBtn").onclick = () => loadAlerts({ silent: false });
+
+      document.getElementById("sosDateFilter").onchange = () => {
+        currentPage = 1;
+        renderTable();
+        if (sosMap) {
+          sosMap.refresh({
+            alerts: getVisibleAlerts(),
+            boats: allBoats,
+            trips: allTrips,
+            routes: allRoutes,
+            terminals: allTerminals,
+            users: allUsers,
+            gpsLogs: allGpsLogs,
+          });
+        }
+      };
+
+      document.getElementById("sosDateFilter").value = ui.localDateStr();
+
+      if (typeof BroadcastChannel !== "undefined") {
+        if (!window.__mgrSosChannel) {
+          window.__mgrSosChannel = new BroadcastChannel("sos-alerts");
+        }
+        window.__mgrSosChannel.onmessage = (e) => {
+          if (e.data === "alerts-changed") {
+            loadAlerts({ silent: true });
+          }
+        };
+      }
+
+      await loadAlerts({ silent: false });
+      const stopSync = ui.setupSync(() => loadAlerts({ silent: true }), 5000);
+      window.addEventListener("pagehide", stopSync, { once: true });
+    </script>
+  </body>
+</html>

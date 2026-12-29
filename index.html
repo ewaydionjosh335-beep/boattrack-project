@@ -4,6 +4,10 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>BoatTrack - Binangonan Port Monitoring & Ticketing</title>
+  <link rel="icon" type="image/png" sizes="64x64" href="/assets/favicon-32.png">
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/apple-touch-icon.png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <meta name="theme-color" content="#0d1b2a">
   <link rel="stylesheet" href="/css/tokens.css">
   <link rel="stylesheet" href="/css/base.css">
   <link rel="stylesheet" href="/css/components.css">
@@ -182,6 +186,7 @@
         </span>
       </a>
       <div class="nav-links">
+        <button type="button" id="installAppBtn" class="btn btn-outline" hidden>Install App</button>
         <a href="/login.html?tab=signup" class="btn btn-outline"><span class="nav-cta-prefix">Passenger </span>Sign Up</a>
         <a href="/login.html" class="btn btn-primary">Login</a>
       </div>
@@ -263,6 +268,9 @@
     import { seedDatabase } from '/js/seed.js';
     import { ui } from '/js/ui.js';
     import { etaService } from '/js/services/etaService.js';
+    import { initInstallButton } from '/js/utils/pwa.js';
+
+    initInstallButton(document.getElementById('installAppBtn'));
 
     // ---- Feature configuration ----
     // Threshold (in minutes) before a scheduled trip automatically displays as "Departing".
