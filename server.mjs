@@ -293,7 +293,7 @@ const WRITE_ROLES_BY_KEY = {
   routes: ['administrator'],
   terminals: ['administrator'],
   boats: ['administrator', 'port_manager', 'boat_owner'],
-  boat_documents: ['administrator', 'port_manager', 'boat_owner'],
+  boat_documents: ['administrator', 'boat_owner'],
   trips: ['administrator', 'port_manager', 'crew'],
   departure_approvals: ['administrator', 'port_manager'],
   risk_scans: ['administrator', 'port_manager'],
@@ -313,7 +313,7 @@ const WRITE_ROLES_BY_KEY = {
   notifications: ['administrator', 'port_manager', 'receptionist', 'boat_owner', 'boat_operator', 'crew', 'passenger'],
   audit_logs: ['administrator', 'port_manager', 'receptionist', 'boat_owner', 'boat_operator', 'crew', 'passenger'],
   password_reset_requests: ['administrator'],
-  payment_gateway: ['administrator', 'receptionist', 'passenger']
+  payment_gateway: ['administrator']
 };
 
 function hashPasswordNode(password, saltHex = null) {
@@ -688,7 +688,10 @@ function mergeAuditLogsWrite(session, rawIncoming) {
   return { value: JSON.stringify(merged) };
 }
 
-function mergePassengerScopedWrite(session, key, rawIncoming) {
+const SAFE_DOC_DATA_URL_RE = /^data:(image\/jpeg|image\/png|image\/webp|application\/pdf);base64,([A-Za-z0-9+/=\s]*)$/i;
+const SAFE_RECEIPT_DATA_URL_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+
+function parseIncomingArray(rawIncoming, key) {
   let incoming;
   try {
     incoming = JSON.parse(rawIncoming);
@@ -698,6 +701,202 @@ function mergePassengerScopedWrite(session, key, rawIncoming) {
   if (!Array.isArray(incoming)) {
     return { error: `${key} payload must be an array`, status: 400 };
   }
+  return { incoming };
+}
+
+function parseStateObject(key) {
+  try {
+    const parsed = JSON.parse(state[key] || '{}');
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function resolveServerDiscountRate(tripId, discountType = 'Adult') {
+  const discountKey = {
+    'Senior': 'senior',
+    'Senior Citizen': 'senior',
+    'PWD': 'pwd',
+    'Student': 'student'
+  }[discountType];
+  if (!discountKey) return 0;
+
+  const settings = parseStateObject('settings');
+  const trip = parseStateArray('trips').find(t => t && t.id === tripId);
+  const route = trip ? parseStateArray('routes').find(r => r && r.id === trip.route_id) : null;
+  const boat = trip ? parseStateArray('boats').find(b => b && b.id === trip.boat_id) : null;
+
+  if (boat?.discount_rates && boat.discount_rates[discountKey] !== undefined) {
+    return Number(boat.discount_rates[discountKey]) || 0;
+  }
+  if (route?.discount_rates && route.discount_rates[discountKey] !== undefined) {
+    return Number(route.discount_rates[discountKey]) || 0;
+  }
+  const globalKey = {
+    senior: 'discount_rate_senior',
+    pwd: 'discount_rate_pwd',
+    student: 'discount_rate_student'
+  }[discountKey];
+  return globalKey && settings[globalKey] !== undefined ? Number(settings[globalKey]) : 20;
+}
+
+function computeServerAmountDue(tripId, bookingType, passengerCount, cargoWeightKg, discountType = 'Adult') {
+  const settings = parseStateObject('settings');
+  const ratePerKg = settings.cargo_rate_per_kg !== undefined ? Number(settings.cargo_rate_per_kg) : 2.00;
+  if (bookingType === 'Cargo') {
+    const weight = parseFloat(cargoWeightKg) || 0;
+    return parseFloat((weight * ratePerKg).toFixed(2));
+  }
+  if (!tripId) return 0;
+  const trip = parseStateArray('trips').find(t => t && t.id === tripId);
+  if (!trip) return 0;
+  const route = parseStateArray('routes').find(r => r && r.id === trip.route_id);
+  const fare = route && route.fare ? parseFloat(route.fare) : 100.00;
+  const count = Math.max(1, parseInt(passengerCount, 10) || 1);
+  const discountRate = resolveServerDiscountRate(tripId, discountType);
+  return parseFloat((fare * count * (100 - discountRate) / 100).toFixed(2));
+}
+
+function getCrewAssignedBoatId(userId) {
+  const matches = parseStateArray('crew_members').filter(m => m && m.user_id === userId);
+  const preferred = matches.find(m => m.boat_id) || matches[0];
+  return preferred ? (preferred.boat_id || null) : null;
+}
+
+function isSameRecord(a, b) {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
+function mergeNotificationsWrite(session, rawIncoming) {
+  const parsed = parseIncomingArray(rawIncoming, 'notifications');
+  if (parsed.error) return parsed;
+  const incoming = parsed.incoming;
+  const existing = parseStateArray('notifications');
+  const existingById = new Map(existing.filter(n => n && n.id).map(n => [n.id, n]));
+  const incomingIds = new Set(incoming.filter(n => n && n.id).map(n => n.id));
+
+  // Non-admins may never delete existing notifications.
+  if (session.role !== 'passenger') {
+    for (const prev of existing) {
+      if (prev && prev.id && !incomingIds.has(prev.id)) {
+        return { error: 'Forbidden: cannot delete notifications.', status: 403 };
+      }
+    }
+  }
+
+  const updates = new Map();
+  for (const item of incoming) {
+    if (!item || typeof item !== 'object' || !item.id || item._redacted) continue;
+    const prev = existingById.get(item.id);
+    if (!prev) {
+      updates.set(item.id, {
+        id: String(item.id),
+        user_id: item.user_id ? String(item.user_id) : null,
+        type: String(item.type || 'System').slice(0, 40),
+        message: String(item.message || '').slice(0, 500),
+        link: item.link ? String(item.link).slice(0, 200) : null,
+        is_read: false,
+        created_at: item.created_at || new Date().toISOString()
+      });
+    } else {
+      if (isSameRecord(item, prev)) continue;
+      // Existing notifications: only the recipient may mark their own notification as read.
+      if (prev.user_id !== session.user_id) {
+        return { error: "Forbidden: cannot modify another user's notification.", status: 403 };
+      }
+      const immutableFields = ['user_id', 'type', 'message', 'link', 'created_at'];
+      for (const f of immutableFields) {
+        if ((item[f] ?? null) !== (prev[f] ?? null)) {
+          return { error: 'Forbidden: cannot alter notification content.', status: 403 };
+        }
+      }
+      updates.set(item.id, { ...prev, is_read: Boolean(item.is_read) });
+    }
+  }
+
+  const merged = existing.map(r => (r && updates.has(r.id) ? updates.get(r.id) : r));
+  for (const [id, rec] of updates) {
+    if (!existingById.has(id)) merged.push(rec);
+  }
+  return { value: JSON.stringify(merged) };
+}
+
+function mergeAlertsWrite(session, rawIncoming) {
+  const parsed = parseIncomingArray(rawIncoming, 'alerts');
+  if (parsed.error) return parsed;
+  const incoming = parsed.incoming;
+  const existing = parseStateArray('alerts');
+  const existingById = new Map(existing.filter(a => a && a.id).map(a => [a.id, a]));
+  const incomingIds = new Set(incoming.filter(a => a && a.id).map(a => a.id));
+
+  if (session.role !== 'passenger') {
+    for (const prev of existing) {
+      if (prev && prev.id && !incomingIds.has(prev.id)) {
+        return { error: 'Forbidden: cannot delete SOS alerts.', status: 403 };
+      }
+    }
+  }
+
+  const updates = new Map();
+  if (session.role === 'port_manager') {
+    for (const item of incoming) {
+      if (!item || typeof item !== 'object' || !item.id) continue;
+      const prev = existingById.get(item.id);
+      if (!prev) {
+        return { error: 'Forbidden: port managers cannot fabricate SOS alerts.', status: 403 };
+      }
+      if (isSameRecord(item, prev)) continue;
+      if (item.status !== 'Acknowledged') {
+        return { error: 'Forbidden: port managers may only acknowledge existing alerts.', status: 403 };
+      }
+      updates.set(item.id, {
+        ...prev,
+        status: 'Acknowledged',
+        acknowledged_by: session.user_id,
+        acknowledged_at: item.acknowledged_at || new Date().toISOString()
+      });
+    }
+  } else {
+    // Crew & Passenger: strictly append-only Open SOS alerts; cannot modify or resolve any existing alert.
+    const crewBoatId = session.role === 'crew' ? getCrewAssignedBoatId(session.user_id) : null;
+    const myPassengerId = session.role === 'passenger' ? getPassengerIdForUser(session.user_id) : null;
+    for (const item of incoming) {
+      if (!item || typeof item !== 'object' || !item.id || item._redacted) continue;
+      const prev = existingById.get(item.id);
+      if (prev) {
+        if (isSameRecord(item, prev)) continue;
+        return { error: `Forbidden: ${session.role} cannot modify or resolve existing SOS alerts.`, status: 403 };
+      }
+      if (session.role === 'crew' && crewBoatId && item.boat_id && item.boat_id !== crewBoatId) {
+        return { error: 'Forbidden: crew can only send SOS alerts for their assigned vessel.', status: 403 };
+      }
+      updates.set(item.id, {
+        ...item,
+        boat_id: session.role === 'crew' ? (crewBoatId || item.boat_id || null) : (item.boat_id || null),
+        user_id: session.user_id,
+        sent_by_user_id: session.user_id,
+        ...(session.role === 'passenger' && myPassengerId ? { passenger_id: myPassengerId } : {}),
+        sender_role: session.role === 'crew' ? 'Crew' : 'Passenger',
+        status: 'Open',
+        acknowledged_at: null,
+        acknowledged_by: null,
+        message: String(item.message || 'SOS Emergency Alert triggered!').slice(0, 500)
+      });
+    }
+  }
+
+  const merged = existing.map(r => (r && updates.has(r.id) ? updates.get(r.id) : r));
+  for (const [id, rec] of updates) {
+    if (!existingById.has(id)) merged.push(rec);
+  }
+  return { value: JSON.stringify(merged) };
+}
+
+function mergePassengerScopedWrite(session, key, rawIncoming) {
+  const parsed = parseIncomingArray(rawIncoming, key);
+  if (parsed.error) return parsed;
+  const incoming = parsed.incoming;
   const existing = parseStateArray(key);
   const existingById = new Map(existing.filter(x => x && x.id).map(x => [x.id, x]));
   const myPassengerId = getPassengerIdForUser(session.user_id);
@@ -711,13 +910,21 @@ function mergePassengerScopedWrite(session, key, rawIncoming) {
         if (item.user_id !== session.user_id) {
           return { error: 'Forbidden: cannot create passenger profile for another user.', status: 403 };
         }
-        updates.set(item.id, attachSignedQr(item));
+        const w = item.weight_kg !== undefined ? Number(item.weight_kg) : 65;
+        if (!Number.isFinite(w) || w < 1 || w > 300) {
+          return { error: 'Invalid passenger weight (must be between 1 and 300 kg).', status: 400 };
+        }
+        updates.set(item.id, attachSignedQr({ ...item, weight_kg: w }));
       } else {
         if (prev.user_id !== session.user_id) continue;
+        const w = item.weight_kg !== undefined ? Number(item.weight_kg) : prev.weight_kg;
+        if (w !== undefined && (!Number.isFinite(w) || w < 1 || w > 300)) {
+          return { error: 'Invalid passenger weight (must be between 1 and 300 kg).', status: 400 };
+        }
         updates.set(item.id, attachSignedQr({
           ...prev,
           full_name: item.full_name ?? prev.full_name,
-          weight_kg: item.weight_kg ?? prev.weight_kg,
+          weight_kg: w ?? prev.weight_kg,
           contact: item.contact ?? prev.contact
         }));
       }
@@ -745,44 +952,75 @@ function mergePassengerScopedWrite(session, key, rawIncoming) {
       if (!item || !item.id || item._redacted) continue;
       const prev = existingById.get(item.id);
       if (!prev) {
-        if (myPassengerId && item.passenger_id !== myPassengerId) {
+        if (!myPassengerId || item.passenger_id !== myPassengerId) {
           return { error: 'Forbidden: cannot create booking for another passenger.', status: 403 };
         }
         const initialStatus = item.status || 'Reviewing';
-        if (initialStatus !== 'Reviewing' && initialStatus !== 'Pending') {
+        if (initialStatus !== 'Reviewing') {
           return { error: 'Forbidden: new passenger bookings must start in Reviewing status.', status: 403 };
         }
-        updates.set(item.id, { ...item, status: initialStatus });
+        const trip = tripsById.get(item.trip_id);
+        if (!trip || trip.trip_status !== 'Scheduled') {
+          return { error: 'Forbidden: bookings can only be created for an existing Scheduled trip.', status: 403 };
+        }
+        const bookingType = item.booking_type === 'Cargo' ? 'Cargo' : 'Passenger';
+        const paxCount = bookingType === 'Cargo' ? 0 : parseInt(item.passenger_count, 10);
+        const cargoKg = bookingType === 'Cargo' ? Number(item.cargo_weight_kg) : 0;
+        if (bookingType === 'Passenger' && (!Number.isInteger(paxCount) || paxCount < 1 || paxCount > 100)) {
+          return { error: 'Invalid passenger count (must be between 1 and 100).', status: 400 };
+        }
+        if (bookingType === 'Cargo' && (!Number.isFinite(cargoKg) || cargoKg <= 0 || cargoKg > 50000)) {
+          return { error: 'Invalid cargo weight (must be greater than 0 kg).', status: 400 };
+        }
+        const allowedDiscounts = new Set(['Adult', 'None', 'Senior', 'Senior Citizen', 'PWD', 'Student']);
+        const discountType = allowedDiscounts.has(item.discount_type) ? item.discount_type : 'Adult';
+        const authoritativeAmount = computeServerAmountDue(item.trip_id, bookingType, paxCount, cargoKg, discountType);
+
+        updates.set(item.id, {
+          ...item,
+          passenger_id: myPassengerId,
+          booking_type: bookingType,
+          passenger_count: paxCount,
+          cargo_weight_kg: cargoKg,
+          discount_type: discountType,
+          status: 'Reviewing',
+          amount_due: authoritativeAmount,
+          reviewed_by: null,
+          reviewed_at: null,
+          review_remarks: ''
+        });
       } else {
         const ownsPrev = (myPassengerId && prev.passenger_id === myPassengerId) || prev.user_id === session.user_id;
         if (!ownsPrev) continue;
+        if (isSameRecord(item, prev)) continue;
         if (item.passenger_id && item.passenger_id !== prev.passenger_id) {
           return { error: 'Forbidden: cannot reassign booking ownership.', status: 403 };
         }
-        if (item.status !== prev.status) {
-          const canCancelFrom = ['Reviewing', 'Pending', 'Approved', 'Paid'].includes(prev.status);
-          if (item.status !== 'Cancelled' || !canCancelFrom) {
-            return { error: `Forbidden: invalid booking status transition (${prev.status} -> ${item.status}).`, status: 403 };
-          }
-          if (manifestedBookingIds.has(prev.id)) {
-            return { error: 'Forbidden: cannot cancel a booking that has already been boarded on the manifest.', status: 403 };
-          }
-          const trip = tripsById.get(prev.trip_id);
-          if (trip && ['Departed', 'Arrived'].includes(trip.trip_status)) {
-            return { error: `Forbidden: cannot cancel a booking on a ${trip.trip_status} trip.`, status: 403 };
-          }
-          if (prev.status === 'Paid' && trip?.departure_time) {
-            const depMs = parsePht(trip.departure_time);
-            if (Number.isFinite(depMs) && depMs <= Date.now()) {
-              return { error: 'Forbidden: paid bookings can only be cancelled before departure.', status: 403 };
-            }
+        // Passengers may ONLY cancel an existing booking; all other fields stay immutable.
+        if (item.status === prev.status) {
+          return { error: 'Forbidden: passengers cannot modify booking details after submission.', status: 403 };
+        }
+        const canCancelFrom = ['Reviewing', 'Pending', 'Approved', 'Paid'].includes(prev.status);
+        if (item.status !== 'Cancelled' || !canCancelFrom) {
+          return { error: `Forbidden: invalid booking status transition (${prev.status} -> ${item.status}).`, status: 403 };
+        }
+        if (manifestedBookingIds.has(prev.id)) {
+          return { error: 'Forbidden: cannot cancel a booking that has already been boarded on the manifest.', status: 403 };
+        }
+        const trip = tripsById.get(prev.trip_id);
+        if (trip && ['Departed', 'Arrived'].includes(trip.trip_status)) {
+          return { error: `Forbidden: cannot cancel a booking on a ${trip.trip_status} trip.`, status: 403 };
+        }
+        if (prev.status === 'Paid' && trip?.departure_time) {
+          const depMs = parsePht(trip.departure_time);
+          if (Number.isFinite(depMs) && depMs <= Date.now()) {
+            return { error: 'Forbidden: paid bookings can only be cancelled before departure.', status: 403 };
           }
         }
         updates.set(item.id, {
           ...prev,
-          ...item,
-          passenger_id: prev.passenger_id,
-          amount_due: prev.amount_due
+          status: 'Cancelled',
+          updated_at: item.updated_at || new Date().toISOString()
         });
       }
     }
@@ -816,7 +1054,7 @@ function mergePassengerScopedWrite(session, key, rawIncoming) {
           return { error: 'Forbidden: booking must be Approved before submitting GCash payment proof.', status: 403 };
         }
         if (item.receipt_data_url) {
-          if (typeof item.receipt_data_url !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(item.receipt_data_url) || item.receipt_data_url.length > 2 * 1024 * 1024) {
+          if (typeof item.receipt_data_url !== 'string' || !SAFE_RECEIPT_DATA_URL_RE.test(item.receipt_data_url) || item.receipt_data_url.length > 2 * 1024 * 1024) {
             return { error: 'Invalid payment receipt image format or size (JPG, PNG, WebP under 2MB required).', status: 400 };
           }
         }
@@ -829,16 +1067,18 @@ function mergePassengerScopedWrite(session, key, rawIncoming) {
           remittance_id: null
         });
       } else {
-        // Passengers may only transition an existing payment to Refunded when cancelling their booking.
-        if (item.status !== prev.status) {
-          const validPassengerRefund = item.status === 'Refunded' && (prev.status === 'Paid' || prev.status === 'Pending');
-          if (!validPassengerRefund) {
-            return { error: `Forbidden: passenger cannot change payment status (${prev.status} -> ${item.status}).`, status: 403 };
-          }
+        if (isSameRecord(item, prev)) continue;
+        // Passengers may ONLY transition an existing payment to Refunded AFTER the linked booking is Cancelled.
+        if (item.status !== 'Refunded' || !['Paid', 'Pending'].includes(prev.status)) {
+          return { error: `Forbidden: passenger cannot change payment status (${prev.status} -> ${item.status}).`, status: 403 };
+        }
+        if (booking.status !== 'Cancelled') {
+          return { error: 'Forbidden: payment can only be marked Refunded after its booking is Cancelled.', status: 403 };
         }
         updates.set(item.id, {
           ...prev,
-          status: item.status === 'Refunded' ? 'Refunded' : prev.status
+          status: 'Refunded',
+          refunded_at: item.refunded_at || new Date().toISOString()
         });
       }
     }
@@ -849,26 +1089,533 @@ function mergePassengerScopedWrite(session, key, rawIncoming) {
     return { value: JSON.stringify(merged) };
   }
 
-  if (key === 'alerts' || key === 'notifications') {
-    const updates = new Map();
-    for (const item of incoming) {
-      if (!item || !item.id || item._redacted) continue;
-      const prev = existingById.get(item.id);
-      if (prev) {
-        const ownsPrev = prev.user_id === session.user_id || (myPassengerId && prev.passenger_id === myPassengerId);
-        if (!ownsPrev) continue;
-      }
-      if (key === 'alerts') {
-        updates.set(item.id, { ...item, user_id: session.user_id });
-      } else {
-        updates.set(item.id, item);
+  return { error: `Forbidden: passenger cannot write ${key}.`, status: 403 };
+}
+
+function mergeStaffScopedWrite(session, key, rawIncoming) {
+  const parsed = parseIncomingArray(rawIncoming, key);
+  if (parsed.error) return parsed;
+  const incoming = parsed.incoming;
+  const existing = parseStateArray(key);
+  const existingById = new Map(existing.filter(x => x && x.id).map(x => [x.id, x]));
+  const incomingIds = new Set(incoming.filter(x => x && x.id).map(x => x.id));
+  const role = session.role;
+
+  // ---- BOATS (boat_owner, port_manager) ----
+  if (key === 'boats') {
+    for (const prev of existing) {
+      if (prev && prev.id && !incomingIds.has(prev.id)) {
+        return { error: `Forbidden: ${role} cannot delete boats.`, status: 403 };
       }
     }
-    const merged = existing.map(r => (r && updates.has(r.id) ? updates.get(r.id) : r));
+    const updates = new Map();
+    for (const item of incoming) {
+      if (!item || !item.id) continue;
+      const prev = existingById.get(item.id);
+      if (!prev) {
+        if (role !== 'boat_owner') {
+          return { error: `Forbidden: ${role} cannot register new boats.`, status: 403 };
+        }
+        updates.set(item.id, {
+          ...item,
+          owner_id: session.user_id,
+          operator_id: null,
+          registration_status: 'Pending',
+          boat_status: 'Active',
+          verified_by: null,
+          remarks: '',
+          home_terminal_id: null,
+          discount_rates: null
+        });
+        continue;
+      }
+      if (isSameRecord(item, prev)) continue;
+      if (role === 'boat_owner') {
+        if (prev.owner_id !== session.user_id) {
+          return { error: "Forbidden: boat owners can only edit their own boats.", status: 403 };
+        }
+        if (!['Pending', 'Rejected'].includes(prev.registration_status)) {
+          return { error: 'Forbidden: verified boats cannot be edited by the owner.', status: 403 };
+        }
+        const protectedBoatFields = ['owner_id', 'operator_id', 'verified_by', 'boat_status', 'home_terminal_id', 'discount_rates', 'registration_type'];
+        for (const f of protectedBoatFields) {
+          if (JSON.stringify(item[f] ?? null) !== JSON.stringify(prev[f] ?? null)) {
+            return { error: `Forbidden: boat owner cannot modify ${f}.`, status: 403 };
+          }
+        }
+        if (item.registration_status !== 'Pending') {
+          return { error: 'Forbidden: boat owner cannot self-verify or alter registration status beyond Pending.', status: 403 };
+        }
+        updates.set(item.id, {
+          ...prev,
+          name: item.name ?? prev.name,
+          boat_type: item.boat_type ?? prev.boat_type,
+          passenger_capacity: item.passenger_capacity ?? prev.passenger_capacity,
+          cargo_capacity: item.cargo_capacity ?? prev.cargo_capacity,
+          max_load_kg: item.max_load_kg ?? prev.max_load_kg,
+          resubmission_count: item.resubmission_count ?? prev.resubmission_count,
+          submitted_at: item.submitted_at ?? prev.submitted_at,
+          registration_status: 'Pending'
+        });
+      } else if (role === 'port_manager') {
+        const immutableForMgr = ['owner_id', 'operator_id', 'registration_status', 'registration_type', 'verified_by', 'home_terminal_id', 'discount_rates', 'name', 'boat_type', 'passenger_capacity', 'cargo_capacity', 'max_load_kg'];
+        for (const f of immutableForMgr) {
+          if (JSON.stringify(item[f] ?? null) !== JSON.stringify(prev[f] ?? null)) {
+            return { error: `Forbidden: port manager cannot modify boat ${f}.`, status: 403 };
+          }
+        }
+        if (!['Active', 'Suspended'].includes(item.boat_status)) {
+          return { error: 'Invalid boat_status (must be Active or Suspended).', status: 400 };
+        }
+        updates.set(item.id, { ...prev, boat_status: item.boat_status });
+      }
+    }
+    const merged = existing.map(b => (b && updates.has(b.id) ? updates.get(b.id) : b));
     for (const [id, rec] of updates) {
       if (!existingById.has(id)) merged.push(rec);
     }
     return { value: JSON.stringify(merged) };
+  }
+
+  // ---- BOAT DOCUMENTS (boat_owner) ----
+  if (key === 'boat_documents' && role === 'boat_owner') {
+    const boatsById = new Map(parseStateArray('boats').filter(b => b && b.id).map(b => [b.id, b]));
+    const canEditBoatDocs = (boatId) => {
+      const b = boatsById.get(boatId);
+      return Boolean(b && b.owner_id === session.user_id && ['Pending', 'Rejected'].includes(b.registration_status));
+    };
+    const deletedIds = new Set();
+    for (const prev of existing) {
+      if (prev && prev.id && !incomingIds.has(prev.id)) {
+        if (!canEditBoatDocs(prev.boat_id)) {
+          return { error: 'Forbidden: cannot delete documents of another owner or a verified boat.', status: 403 };
+        }
+        deletedIds.add(prev.id);
+      }
+    }
+    const updates = new Map();
+    for (const item of incoming) {
+      if (!item || !item.id) continue;
+      const prev = existingById.get(item.id);
+      if (prev) {
+        if (isSameRecord(item, prev)) continue;
+        return { error: 'Forbidden: existing boat documents cannot be altered.', status: 403 };
+      }
+      if (!canEditBoatDocs(item.boat_id)) {
+        return { error: 'Forbidden: can only upload documents for your own Pending/Rejected boats.', status: 403 };
+      }
+      if (item.data_url) {
+        const rawUrl = String(item.data_url);
+        if (!SAFE_DOC_DATA_URL_RE.test(rawUrl) || rawUrl.length > 1.5 * 1024 * 1024) {
+          return { error: 'Invalid document file type or size (JPG, PNG, WebP, or PDF under 1MB required).', status: 400 };
+        }
+      }
+      updates.set(item.id, item);
+    }
+    const merged = existing.filter(d => d && !deletedIds.has(d.id));
+    for (const [id, rec] of updates) {
+      if (!existingById.has(id)) merged.push(rec);
+    }
+    return { value: JSON.stringify(merged) };
+  }
+
+  // ---- CREW MEMBERS (boat_owner, boat_operator, crew) ----
+  if (key === 'crew_members') {
+    for (const prev of existing) {
+      if (prev && prev.id && !incomingIds.has(prev.id)) {
+        return { error: `Forbidden: ${role} cannot delete crew members.`, status: 403 };
+      }
+    }
+    const myBoatIds = new Set(
+      parseStateArray('boats')
+        .filter(b => b && (role === 'boat_owner' ? b.owner_id === session.user_id : b.operator_id === session.user_id))
+        .map(b => b.id)
+    );
+    const updates = new Map();
+    for (const item of incoming) {
+      if (!item || !item.id) continue;
+      const prev = existingById.get(item.id);
+      if (!prev) {
+        return { error: `Forbidden: ${role} cannot create crew members directly.`, status: 403 };
+      }
+      if (isSameRecord(item, prev)) continue;
+      if (role === 'crew') {
+        if (prev.user_id !== session.user_id) {
+          return { error: 'Forbidden: crew can only update their own profile.', status: 403 };
+        }
+        const immutableForCrew = ['user_id', 'boat_id', 'role', 'status'];
+        for (const f of immutableForCrew) {
+          if ((item[f] ?? null) !== (prev[f] ?? null)) {
+            return { error: `Forbidden: crew cannot modify ${f}.`, status: 403 };
+          }
+        }
+        updates.set(item.id, {
+          ...prev,
+          full_name: item.full_name ?? prev.full_name,
+          contact: item.contact ?? prev.contact
+        });
+      } else {
+        if (!myBoatIds.has(prev.boat_id)) {
+          return { error: 'Forbidden: you can only manage crew assigned to your own boats.', status: 403 };
+        }
+        const immutableForMgr = ['user_id', 'boat_id', 'role', 'full_name'];
+        for (const f of immutableForMgr) {
+          if ((item[f] ?? null) !== (prev[f] ?? null)) {
+            return { error: `Forbidden: ${role} cannot modify crew ${f}.`, status: 403 };
+          }
+        }
+        if (item.status !== undefined && !['Active', 'Inactive'].includes(item.status)) {
+          return { error: 'Invalid crew status (must be Active or Inactive).', status: 400 };
+        }
+        updates.set(item.id, {
+          ...prev,
+          ...(item.status !== undefined ? { status: item.status } : {}),
+          ...(item.contact !== undefined ? { contact: item.contact } : {})
+        });
+      }
+    }
+    const merged = existing.map(m => (m && updates.has(m.id) ? updates.get(m.id) : m));
+    return { value: JSON.stringify(merged) };
+  }
+
+  // ---- CREW APPLICATIONS (boat_operator) ----
+  if (key === 'crew_applications' && role === 'boat_operator') {
+    for (const prev of existing) {
+      if (prev && prev.id && !incomingIds.has(prev.id)) {
+        return { error: 'Forbidden: boat operators cannot delete crew applications.', status: 403 };
+      }
+    }
+    const boatsById = new Map(parseStateArray('boats').filter(b => b && b.id).map(b => [b.id, b]));
+    const STAGE_FLOW = ['Requested', 'Form Pending', 'Operator Review', 'Pending Admin Verification'];
+    const updates = new Map();
+    for (const item of incoming) {
+      if (!item || !item.id) continue;
+      const prev = existingById.get(item.id);
+      if (!prev) {
+        const boat = boatsById.get(item.boat_id);
+        if (!boat || boat.operator_id !== session.user_id || boat.registration_status !== 'Verified' || boat.boat_status !== 'Active') {
+          return { error: 'Forbidden: operators can only create crew applications for their Verified Active boats.', status: 403 };
+        }
+        updates.set(item.id, {
+          ...item,
+          applicant_user_id: null,
+          stage: 'Requested',
+          decided_at: null,
+          crew_member_id: null
+        });
+        continue;
+      }
+      if (isSameRecord(item, prev)) continue;
+      const boat = boatsById.get(prev.boat_id);
+      if (!boat || boat.operator_id !== session.user_id) {
+        return { error: 'Forbidden: operators can only update applications for boats they operate.', status: 403 };
+      }
+      if ((item.boat_id ?? null) !== (prev.boat_id ?? null) || (item.applicant_user_id ?? null) !== (prev.applicant_user_id ?? null) || (item.crew_member_id ?? null) !== (prev.crew_member_id ?? null)) {
+        return { error: 'Forbidden: operators cannot reassign application boat, user, or crew record.', status: 403 };
+      }
+      const curIdx = STAGE_FLOW.indexOf(prev.stage);
+      const nextIdx = STAGE_FLOW.indexOf(item.stage);
+      if (curIdx === -1 || nextIdx <= curIdx) {
+        return { error: `Forbidden: operator cannot transition crew application from "${prev.stage}" to "${item.stage}".`, status: 403 };
+      }
+      updates.set(item.id, {
+        ...prev,
+        stage: item.stage,
+        decided_at: item.decided_at || new Date().toISOString(),
+        crew_member_id: null,
+        updated_at: item.updated_at || new Date().toISOString()
+      });
+    }
+    const merged = existing.map(a => (a && updates.has(a.id) ? updates.get(a.id) : a));
+    for (const [id, rec] of updates) {
+      if (!existingById.has(id)) merged.push(rec);
+    }
+    return { value: JSON.stringify(merged) };
+  }
+
+  // ---- CREW ATTENDANCE (boat_operator) ----
+  if (key === 'crew_attendance' && role === 'boat_operator') {
+    const myBoatIds = new Set(parseStateArray('boats').filter(b => b && b.operator_id === session.user_id).map(b => b.id));
+    const myCrewIds = new Set(parseStateArray('crew_members').filter(m => m && myBoatIds.has(m.boat_id)).map(m => m.id));
+    const deletedIds = new Set();
+    for (const prev of existing) {
+      if (prev && prev.id && !incomingIds.has(prev.id)) {
+        if (!myCrewIds.has(prev.crew_member_id)) {
+          return { error: 'Forbidden: cannot delete attendance records for another operator’s crew.', status: 403 };
+        }
+        deletedIds.add(prev.id);
+      }
+    }
+    const updates = new Map();
+    for (const item of incoming) {
+      if (!item || !item.id) continue;
+      const prev = existingById.get(item.id);
+      if (prev && isSameRecord(item, prev)) continue;
+      if (prev && !myCrewIds.has(prev.crew_member_id)) {
+        return { error: 'Forbidden: cannot edit attendance records for another operator’s crew.', status: 403 };
+      }
+      if (!myCrewIds.has(item.crew_member_id)) {
+        return { error: 'Forbidden: can only record attendance for crew on your own boats.', status: 403 };
+      }
+      updates.set(item.id, item);
+    }
+    const merged = existing
+      .filter(r => r && !deletedIds.has(r.id))
+      .map(r => (updates.has(r.id) ? updates.get(r.id) : r));
+    for (const [id, rec] of updates) {
+      if (!existingById.has(id)) merged.push(rec);
+    }
+    return { value: JSON.stringify(merged) };
+  }
+
+  // ---- TRIPS (crew) ----
+  if (key === 'trips' && role === 'crew') {
+    for (const prev of existing) {
+      if (prev && prev.id && !incomingIds.has(prev.id)) {
+        return { error: 'Forbidden: crew cannot delete trips.', status: 403 };
+      }
+    }
+    const myBoatId = getCrewAssignedBoatId(session.user_id);
+    if (!myBoatId) {
+      return { error: 'Forbidden: no vessel is assigned to your crew account.', status: 403 };
+    }
+    const updates = new Map();
+    const immutableTripFields = ['boat_id', 'route_id', 'departure_time', 'eta', 'trip_status', 'required_passengers', 'held_reason', 'held_by_boat_suspension', 'arrived_at'];
+    for (const item of incoming) {
+      if (!item || !item.id) continue;
+      const prev = existingById.get(item.id);
+      if (!prev) {
+        return { error: 'Forbidden: crew cannot create trips.', status: 403 };
+      }
+      if (isSameRecord(item, prev)) continue;
+      if (prev.boat_id !== myBoatId) {
+        return { error: 'Forbidden: crew can only update trips for their assigned vessel.', status: 403 };
+      }
+      for (const f of immutableTripFields) {
+        if (JSON.stringify(item[f] ?? null) !== JSON.stringify(prev[f] ?? null)) {
+          return { error: `Forbidden: crew cannot modify trip ${f}.`, status: 403 };
+        }
+      }
+      const prevRev = Number(prev.approval_revision) || 0;
+      const nextRev = item.approval_revision !== undefined ? Number(item.approval_revision) : prevRev;
+      if (!Number.isInteger(nextRev) || nextRev < prevRev) {
+        return { error: 'Forbidden: invalid approval_revision update.', status: 403 };
+      }
+      updates.set(item.id, {
+        ...prev,
+        departing_announced: Boolean(item.departing_announced),
+        departing_announced_at: item.departing_announced ? (item.departing_announced_at || new Date().toISOString()) : null,
+        approval_revision: nextRev,
+        updated_at: item.updated_at || new Date().toISOString()
+      });
+    }
+    const merged = existing.map(t => (t && updates.has(t.id) ? updates.get(t.id) : t));
+    return { value: JSON.stringify(merged) };
+  }
+
+  // ---- INSPECTIONS (crew, port_manager) ----
+  if (key === 'inspections') {
+    if (role === 'crew') {
+      for (const prev of existing) {
+        if (prev && prev.id && !incomingIds.has(prev.id)) {
+          return { error: 'Forbidden: crew cannot delete inspections.', status: 403 };
+        }
+      }
+      const myBoatId = getCrewAssignedBoatId(session.user_id);
+      if (!myBoatId) {
+        return { error: 'Forbidden: no vessel is assigned to your crew account.', status: 403 };
+      }
+      const tripsById = new Map(parseStateArray('trips').filter(t => t && t.id).map(t => [t.id, t]));
+      const additions = [];
+      for (const item of incoming) {
+        if (!item || !item.id) continue;
+        const prev = existingById.get(item.id);
+        if (prev) {
+          if (isSameRecord(item, prev)) continue;
+          return { error: 'Forbidden: crew cannot edit submitted inspections.', status: 403 };
+        }
+        const trip = item.trip_id ? tripsById.get(item.trip_id) : null;
+        if ((item.boat_id && item.boat_id !== myBoatId) || (trip && trip.boat_id !== myBoatId)) {
+          return { error: 'Forbidden: crew can only submit inspections for their assigned vessel.', status: 403 };
+        }
+        if (item.inspection_type === 'Post-arrival' && item.trip_id) {
+          const dup = existing.some(i => i && i.trip_id === item.trip_id && i.inspection_type === 'Post-arrival');
+          if (dup) {
+            return { error: 'Forbidden: a Post-arrival inspection is already locked for this trip.', status: 403 };
+          }
+        }
+        additions.push({ ...item, boat_id: myBoatId, inspected_by: session.user_id });
+      }
+      return { value: JSON.stringify([...existing, ...additions]) };
+    }
+    if (role === 'port_manager') {
+      // Port manager only cleans up inspections during trips.delete; cannot create or edit inspections.
+      for (const item of incoming) {
+        if (!item || !item.id) continue;
+        const prev = existingById.get(item.id);
+        if (!prev || !isSameRecord(item, prev)) {
+          return { error: 'Forbidden: port manager cannot create or modify crew inspections.', status: 403 };
+        }
+      }
+      return { value: JSON.stringify(incoming) };
+    }
+  }
+
+  // ---- GPS LOGS (crew) ----
+  if (key === 'gps_logs' && role === 'crew') {
+    for (const prev of existing) {
+      if (prev && prev.id && !incomingIds.has(prev.id)) {
+        return { error: 'Forbidden: crew cannot delete GPS logs.', status: 403 };
+      }
+    }
+    const myBoatId = getCrewAssignedBoatId(session.user_id);
+    if (!myBoatId) {
+      return { error: 'Forbidden: no vessel is assigned to your crew account.', status: 403 };
+    }
+    const additions = [];
+    for (const item of incoming) {
+      if (!item || !item.id) continue;
+      const prev = existingById.get(item.id);
+      if (prev) {
+        if (isSameRecord(item, prev)) continue;
+        return { error: 'Forbidden: crew cannot modify existing GPS logs.', status: 403 };
+      }
+      if (item.boat_id !== myBoatId) {
+        return { error: 'Forbidden: crew can only log GPS coordinates for their assigned vessel.', status: 403 };
+      }
+      const lat = Number(item.lat), lng = Number(item.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        return { error: 'Invalid GPS coordinates.', status: 400 };
+      }
+      additions.push({ ...item, boat_id: myBoatId, lat, lng });
+    }
+    return { value: JSON.stringify([...existing, ...additions]) };
+  }
+
+  // ---- RECEPTIONIST FINANCIAL & BOOKING PROTECTIONS ----
+  if (role === 'receptionist') {
+    if (key === 'etickets') {
+      for (const prev of existing) {
+        if (prev && prev.id && !incomingIds.has(prev.id)) {
+          return { error: 'Forbidden: receptionists cannot delete issued e-tickets.', status: 403 };
+        }
+      }
+      for (const item of incoming) {
+        if (!item || !item.id) continue;
+        const prev = existingById.get(item.id);
+        if (prev && !isSameRecord(item, prev)) {
+          return { error: 'Forbidden: issued e-tickets are immutable.', status: 403 };
+        }
+      }
+      return { value: JSON.stringify(incoming) };
+    }
+
+    if (key === 'remittances') {
+      for (const prev of existing) {
+        if (prev && prev.id && !incomingIds.has(prev.id)) {
+          return { error: 'Forbidden: receptionists cannot delete recorded remittances.', status: 403 };
+        }
+      }
+      const immutableRemFields = ['boat_id', 'date', 'total_amount', 'recorded_by', 'remitted_at'];
+      for (const item of incoming) {
+        if (!item || !item.id) continue;
+        const prev = existingById.get(item.id);
+        if (!prev) {
+          const total = Number(item.total_amount);
+          if (!Number.isFinite(total) || total < 0) {
+            return { error: 'Invalid remittance total_amount.', status: 400 };
+          }
+          continue;
+        }
+        if (isSameRecord(item, prev)) continue;
+        for (const f of immutableRemFields) {
+          if (JSON.stringify(item[f] ?? null) !== JSON.stringify(prev[f] ?? null)) {
+            return { error: `Forbidden: cannot tamper with finalized remittance ${f}.`, status: 403 };
+          }
+        }
+      }
+      return { value: JSON.stringify(incoming) };
+    }
+
+    if (key === 'payments') {
+      for (const prev of existing) {
+        if (prev && prev.id && !incomingIds.has(prev.id)) {
+          if (['Paid', 'Refunded'].includes(prev.status) || prev.remittance_id) {
+            return { error: 'Forbidden: receptionists cannot delete Paid, Refunded, or remitted payment records.', status: 403 };
+          }
+        }
+      }
+      for (const item of incoming) {
+        if (!item || !item.id) continue;
+        const prev = existingById.get(item.id);
+        if (!prev) {
+          const amt = Number(item.amount);
+          if (!Number.isFinite(amt) || amt < 0) {
+            return { error: 'Invalid payment amount.', status: 400 };
+          }
+          continue;
+        }
+        if (isSameRecord(item, prev)) continue;
+        if (prev.remittance_id && item.remittance_id !== prev.remittance_id) {
+          return { error: 'Forbidden: payment has already been remitted and cannot be reassigned.', status: 403 };
+        }
+        if (prev.status === 'Paid' || prev.status === 'Refunded') {
+          if (Number(item.amount) !== Number(prev.amount) || item.method !== prev.method) {
+            return { error: 'Forbidden: cannot alter amount or method of a finalized payment.', status: 403 };
+          }
+          if (prev.status === 'Refunded' && item.status !== 'Refunded') {
+            return { error: 'Forbidden: cannot revert a Refunded payment.', status: 403 };
+          }
+          if (prev.status === 'Paid' && !['Paid', 'Refunded'].includes(item.status)) {
+            return { error: `Forbidden: invalid finalized payment status transition (${prev.status} -> ${item.status}).`, status: 403 };
+          }
+        }
+      }
+      return { value: JSON.stringify(incoming) };
+    }
+
+    if (key === 'bookings') {
+      for (const prev of existing) {
+        if (prev && prev.id && !incomingIds.has(prev.id)) {
+          return { error: 'Forbidden: receptionists cannot delete bookings.', status: 403 };
+        }
+      }
+      const updates = new Map();
+      for (const item of incoming) {
+        if (!item || !item.id) continue;
+        const prev = existingById.get(item.id);
+        if (!prev) {
+          updates.set(item.id, item);
+          continue;
+        }
+        if (isSameRecord(item, prev)) continue;
+        if (item.passenger_id !== prev.passenger_id || item.trip_id !== prev.trip_id) {
+          return { error: 'Forbidden: cannot reassign booking passenger or trip.', status: 403 };
+        }
+        if (['Cancelled', 'Rejected'].includes(prev.status) && item.status !== prev.status) {
+          return { error: `Forbidden: cannot reactivate a ${prev.status} booking.`, status: 403 };
+        }
+        const authoritativeAmount = computeServerAmountDue(
+          prev.trip_id,
+          prev.booking_type,
+          prev.passenger_count,
+          prev.cargo_weight_kg,
+          prev.discount_type
+        );
+        updates.set(item.id, {
+          ...prev,
+          ...item,
+          passenger_id: prev.passenger_id,
+          trip_id: prev.trip_id,
+          amount_due: authoritativeAmount > 0 ? authoritativeAmount : prev.amount_due
+        });
+      }
+      const merged = existing.map(b => (b && updates.has(b.id) ? updates.get(b.id) : b));
+      for (const [id, rec] of updates) {
+        if (!existingById.has(id)) merged.push(rec);
+      }
+      return { value: JSON.stringify(merged) };
+    }
   }
 
   return { value: rawIncoming };
@@ -1485,13 +2232,23 @@ const server = http.createServer(async (req, res) => {
           if (allowedRoles && !allowedRoles.includes(session.role)) {
             return sendJson(res, 403, { error: `Forbidden: ${session.role} cannot write ${key}.` }, req);
           }
-          if (session.role === 'passenger' && ['passengers', 'bookings', 'payments', 'etickets', 'alerts', 'notifications'].includes(key)) {
-            const result = mergePassengerScopedWrite(session, key, value);
+          if (session.role !== 'administrator') {
+            let result;
+            if (key === 'notifications') {
+              result = mergeNotificationsWrite(session, value);
+            } else if (key === 'alerts') {
+              result = mergeAlertsWrite(session, value);
+            } else if (session.role === 'passenger') {
+              result = mergePassengerScopedWrite(session, key, value);
+            } else {
+              result = mergeStaffScopedWrite(session, key, value);
+            }
             if (result.error) return sendJson(res, result.status, { error: result.error }, req);
             valueToStore = result.value;
-          } else if (key === 'passengers') {
+          }
+          if (key === 'passengers') {
             try {
-              const arr = JSON.parse(value);
+              const arr = JSON.parse(valueToStore);
               if (Array.isArray(arr)) valueToStore = JSON.stringify(arr.map(attachSignedQr));
             } catch {}
           }

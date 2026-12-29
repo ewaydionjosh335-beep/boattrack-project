@@ -2886,6 +2886,12 @@ export const api = {
       // A paid booking that gets cancelled must not leave money marked as
       // collected; flag its payment as Refunded so totals stop counting it.
       if (status === 'Cancelled') {
+        if (typeof window !== 'undefined' && hasHttpOrigin() && getValidLocalSession()) {
+          const deadline = Date.now() + 5000;
+          while (syncIsPending('bookings') && Date.now() < deadline) {
+            await new Promise(r => setTimeout(r, 20));
+          }
+        }
         const payments = api._get('payments') || [];
         let changed = false;
         for (const p of payments) {
