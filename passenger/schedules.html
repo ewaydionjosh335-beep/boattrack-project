@@ -67,11 +67,10 @@
               <th>Fare</th>
               <th>Seats Remaining</th>
               <th>Status</th>
-              <th>Action</th>
             </tr>
           </thead>
           <tbody id="tripsTableBody">
-            <tr><td colspan="7" class="table-message">Loading trips...</td></tr>
+            <tr><td colspan="6" class="table-message">Loading trips...</td></tr>
           </tbody>
         </table>
       </div>
@@ -150,7 +149,6 @@
           .slice()
           .sort((a, b) => (ui.parsePhtMs(a.departure_time) || 0) - (ui.parsePhtMs(b.departure_time) || 0));
 
-        const nowMs = Date.now();
         const rowsModel = filteredTrips.map(t => {
           const boat = boatMap.get(t.boat_id) || null;
           const route = routeMap.get(t.route_id) || null;
@@ -165,11 +163,6 @@
             ? ui.formatDisplayDateTime(t.departure_time, { dateStyle: 'short', timeStyle: 'short' })
             : 'N/A';
           const status = t.trip_status || 'Scheduled';
-          const boatAvailable = boat &&
-            (!boat.registration_status || boat.registration_status === 'Verified') &&
-            (!boat.boat_status || boat.boat_status === 'Active');
-          const depMs = ui.parsePhtMs(t.departure_time) || 0;
-          const canBook = status === 'Scheduled' && boatAvailable && depMs > nowMs && seatsRemaining > 0;
 
           return {
             id: t.id,
@@ -178,8 +171,7 @@
             depText,
             fareText,
             seatsRemaining,
-            status,
-            canBook
+            status
           };
         });
 
@@ -188,15 +180,12 @@
         lastTableSig = tableSig;
 
         if (rowsModel.length === 0) {
-          tbody.innerHTML = '<tr><td colspan="7" class="table-message">No schedules found.</td></tr>';
+          tbody.innerHTML = '<tr><td colspan="6" class="table-message">No schedules found.</td></tr>';
           return;
         }
 
         tbody.innerHTML = rowsModel.map(row => {
           const statusSlug = row.status.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'scheduled';
-          const actionHtml = row.canBook
-            ? `<a href="/passenger/book-trip.html?trip_id=${encodeURIComponent(row.id)}" class="btn btn-primary btn-sm">Book</a>`
-            : '';
 
           return `
             <tr>
@@ -206,7 +195,6 @@
               <td data-label="Fare">&#8369;${esc(row.fareText)}</td>
               <td data-label="Seats">${row.seatsRemaining > 0 ? row.seatsRemaining : 'Full'}</td>
               <td data-label="Status"><span class="badge badge-${esc(statusSlug)}">${esc(row.status)}</span></td>
-              <td class="cell-action">${actionHtml}</td>
             </tr>
           `;
         }).join('');
@@ -217,7 +205,7 @@
           ui.showToast(err?.message || 'Failed to load schedules.', 'error');
         }
         if (lastTableSig === null) {
-          tbody.innerHTML = `<tr><td colspan="7" class="table-message text-danger">Failed to load schedules: ${esc(err?.message || 'Unknown error')}</td></tr>`;
+          tbody.innerHTML = `<tr><td colspan="6" class="table-message text-danger">Failed to load schedules: ${esc(err?.message || 'Unknown error')}</td></tr>`;
         }
       }
     }
