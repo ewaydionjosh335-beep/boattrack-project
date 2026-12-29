@@ -387,6 +387,29 @@ function createServerSession(user) {
   return session;
 }
 
+function revokeUserSessions(userId, exceptToken = null) {
+  let changed = false;
+  for (const [tok, s] of sessions) {
+    if (s && s.user_id === userId && tok !== exceptToken) {
+      sessions.delete(tok);
+      changed = true;
+    }
+  }
+  if (changed) persistSessions().catch(() => {});
+  return changed;
+}
+
+function getCrewRecordForUser(userId) {
+  const matches = parseStateArray('crew_members').filter(m => m && m.user_id === userId);
+  return matches.find(m => m.boat_id) || matches[0] || null;
+}
+
+function isInactiveCrewUser(user) {
+  if (!user || user.role !== 'crew') return false;
+  const member = getCrewRecordForUser(user.id);
+  return Boolean(member && member.status !== 'Active');
+}
+
 function getRequestSession(req) {
   let token = null;
   const authHeader = req.headers?.authorization || '';
@@ -406,12 +429,14 @@ function getRequestSession(req) {
   }
   const users = parseStateArray('users');
   const user = users.find(u => u && u.id === session.user_id);
-  if (!user || user.status !== 'Active') {
+  if (!user || user.status !== 'Active' || isInactiveCrewUser(user)) {
     sessions.delete(token);
+    persistSessions().catch(() => {});
     return null;
   }
   session.role = user.role;
   session.full_name = user.full_name;
+  session.must_change_password = Boolean(user.must_change_password);
   return session;
 }
 
@@ -472,51 +497,273 @@ function getPassengerIdForUser(userId) {
   return psg ? psg.id : null;
 }
 
+function stripPassengerQr(passenger) {
+  if (!passenger || typeof passenger !== 'object') return passenger;
+  const { qr_code, ...safe } = passenger;
+  return safe;
+}
+
+function stripPaymentReceipt(payment) {
+  if (!payment || typeof payment !== 'object') return payment;
+  const { receipt_data_url, receipt_file_name, sender_mobile, ...safe } = payment;
+  return safe;
+}
+
 function buildSanitizedState(session = null) {
   const out = {};
-  const isPassenger = session?.role === 'passenger';
+  const role = session?.role || null;
+
+  // Forced password change: expose ONLY the caller's own redacted user row so
+  // the client redirects cleanly to /account/change-password.html with zero business data leaked.
+  if (session?.must_change_password) {
+    const me = parseStateArray('users').find(u => u && u.id === session.user_id);
+    return { users: JSON.stringify(me ? [redactUser(me)] : []) };
+  }
+
+  if (role === 'administrator') {
+    for (const [key, raw] of Object.entries(state)) {
+      if (INTERNAL_STATE_KEYS.has(key)) continue;
+      if (key === 'users') {
+        out.users = JSON.stringify(parseStateArray('users').map(redactUser));
+      } else if (key === 'passengers') {
+        out.passengers = JSON.stringify(parseStateArray('passengers').map(attachSignedQr));
+      } else {
+        out[key] = raw;
+      }
+    }
+    return out;
+  }
+
+  const allBoats = parseStateArray('boats');
+  const allCrew = parseStateArray('crew_members');
+  const allTrips = parseStateArray('trips');
+  const allBookings = parseStateArray('bookings');
+  const allManifests = parseStateArray('manifests');
+
+  const isPassenger = role === 'passenger';
   const myPassengerId = isPassenger ? getPassengerIdForUser(session.user_id) : null;
-  const myBookingIds = isPassenger
+  const myPaxBookingIds = isPassenger
     ? new Set(
-        parseStateArray('bookings')
+        allBookings
           .filter(b => b && ((myPassengerId && b.passenger_id === myPassengerId) || b.user_id === session.user_id))
           .map(b => b.id)
       )
     : null;
 
+  const ownerBoatIds = role === 'boat_owner'
+    ? new Set(allBoats.filter(b => b && b.owner_id === session.user_id).map(b => b.id))
+    : null;
+  const operatorBoatIds = role === 'boat_operator'
+    ? new Set(allBoats.filter(b => b && b.operator_id === session.user_id).map(b => b.id))
+    : null;
+  const crewBoatId = role === 'crew' ? getCrewAssignedBoatId(session.user_id) : null;
+  const crewTripIds = role === 'crew'
+    ? new Set(allTrips.filter(t => t && crewBoatId && t.boat_id === crewBoatId).map(t => t.id))
+    : null;
+  const crewManifests = role === 'crew'
+    ? allManifests.filter(m => m && crewTripIds.has(m.trip_id))
+    : null;
+  const crewBookings = role === 'crew'
+    ? allBookings.filter(b => b && crewTripIds.has(b.trip_id))
+    : null;
+  const crewBookingIds = role === 'crew' ? new Set(crewBookings.map(b => b.id)) : null;
+  const crewManifestIds = role === 'crew' ? new Set(crewManifests.map(m => m.id)) : null;
+  const crewPassengerIds = role === 'crew'
+    ? new Set([
+        ...crewManifests.map(m => m.passenger_id).filter(Boolean),
+        ...crewBookings.map(b => b.passenger_id).filter(Boolean)
+      ])
+    : null;
+
+  // Collections hidden from specific non-admin roles (least privilege)
+  const HIDDEN_BY_ROLE = {
+    passenger: new Set(['remittances', 'boat_documents', 'crew_applications', 'crew_attendance', 'audit_logs', 'password_reset_requests', 'payment_gateway']),
+    boat_owner: new Set(['passengers', 'bookings', 'payments', 'etickets', 'manifests', 'remittances', 'alerts', 'crew_applications', 'crew_attendance', 'inspections', 'risk_scans', 'departure_approvals', 'weather_records', 'gps_logs', 'audit_logs', 'password_reset_requests', 'payment_gateway']),
+    boat_operator: new Set(['passengers', 'bookings', 'payments', 'etickets', 'manifests', 'remittances', 'alerts', 'boat_documents', 'inspections', 'risk_scans', 'departure_approvals', 'weather_records', 'gps_logs', 'audit_logs', 'password_reset_requests', 'payment_gateway']),
+    crew: new Set(['boat_documents', 'remittances', 'etickets', 'crew_applications', 'crew_attendance', 'risk_scans', 'departure_approvals', 'weather_records', 'audit_logs', 'password_reset_requests', 'payment_gateway']),
+    receptionist: new Set(['boat_documents', 'alerts', 'inspections', 'risk_scans', 'departure_approvals', 'weather_records', 'gps_logs', 'crew_applications', 'crew_attendance', 'audit_logs', 'password_reset_requests', 'payment_gateway']),
+    port_manager: new Set(['boat_documents', 'etickets', 'crew_applications', 'crew_attendance', 'audit_logs', 'password_reset_requests', 'payment_gateway'])
+  };
+  const hiddenKeys = HIDDEN_BY_ROLE[role] || new Set(['audit_logs', 'password_reset_requests', 'payment_gateway']);
+
   for (const [key, raw] of Object.entries(state)) {
     if (INTERNAL_STATE_KEYS.has(key)) continue;
 
-    if (key === 'password_reset_requests' && session?.role !== 'administrator') {
-      out.password_reset_requests = '[]';
+    if (hiddenKeys.has(key)) {
+      out[key] = '[]';
+      continue;
+    }
+
+    // Notifications: every non-admin only sees their own notifications (plus system broadcasts with user_id=null)
+    if (key === 'notifications') {
+      const scoped = parseStateArray('notifications').filter(
+        n => n && (!n.user_id || n.user_id === session.user_id)
+      );
+      out.notifications = JSON.stringify(scoped);
       continue;
     }
 
     if (key === 'users') {
       const users = parseStateArray('users').map(redactUser);
-      out.users = JSON.stringify(isPassenger ? users.filter(u => u && u.id === session.user_id) : users);
+      if (isPassenger) {
+        out.users = JSON.stringify(users.filter(u => u && u.id === session.user_id));
+      } else if (role === 'boat_owner') {
+        const allowedIds = new Set([session.user_id]);
+        for (const b of allBoats) {
+          if (b && ownerBoatIds.has(b.id) && b.operator_id) allowedIds.add(b.operator_id);
+        }
+        for (const cm of allCrew) {
+          if (cm && ownerBoatIds.has(cm.boat_id) && cm.user_id) allowedIds.add(cm.user_id);
+        }
+        out.users = JSON.stringify(users.filter(u => u && allowedIds.has(u.id)));
+      } else if (role === 'boat_operator') {
+        const allowedIds = new Set([session.user_id]);
+        for (const b of allBoats) {
+          if (b && operatorBoatIds.has(b.id) && b.owner_id) allowedIds.add(b.owner_id);
+        }
+        for (const cm of allCrew) {
+          if (cm && operatorBoatIds.has(cm.boat_id) && cm.user_id) allowedIds.add(cm.user_id);
+        }
+        out.users = JSON.stringify(users.filter(u => u && allowedIds.has(u.id)));
+      } else if (role === 'crew') {
+        const allowedIds = new Set([session.user_id]);
+        for (const cm of allCrew) {
+          if (cm && crewBoatId && cm.boat_id === crewBoatId && cm.user_id) allowedIds.add(cm.user_id);
+        }
+        for (const insp of parseStateArray('inspections')) {
+          if (insp && crewBoatId && insp.boat_id === crewBoatId && insp.inspected_by) allowedIds.add(insp.inspected_by);
+        }
+        out.users = JSON.stringify(users.filter(u => u && allowedIds.has(u.id)));
+      } else {
+        out.users = JSON.stringify(users);
+      }
       continue;
     }
 
     if (key === 'passengers') {
-      const passengers = parseStateArray('passengers').map(attachSignedQr);
-      out.passengers = JSON.stringify(
-        isPassenger ? passengers.filter(p => p && p.user_id === session.user_id) : passengers
+      const passengers = parseStateArray('passengers');
+      if (isPassenger) {
+        out.passengers = JSON.stringify(passengers.filter(p => p && p.user_id === session.user_id).map(attachSignedQr));
+      } else if (role === 'receptionist') {
+        out.passengers = JSON.stringify(passengers.map(attachSignedQr));
+      } else if (role === 'crew') {
+        out.passengers = JSON.stringify(
+          passengers
+            .filter(p => p && crewPassengerIds.has(p.id))
+            .map(p => ({ id: p.id, user_id: p.user_id, full_name: p.full_name, weight_kg: p.weight_kg }))
+        );
+      } else {
+        // port_manager: never expose signed passenger QR payloads
+        out.passengers = JSON.stringify(passengers.map(stripPassengerQr));
+      }
+      continue;
+    }
+
+    if (key === 'boats') {
+      if (role === 'boat_owner') {
+        out.boats = JSON.stringify(allBoats.filter(b => b && ownerBoatIds.has(b.id)));
+      } else if (role === 'boat_operator') {
+        out.boats = JSON.stringify(allBoats.filter(b => b && operatorBoatIds.has(b.id)));
+      } else if (role === 'crew') {
+        out.boats = JSON.stringify(allBoats.filter(b => b && crewBoatId && b.id === crewBoatId));
+      } else {
+        out.boats = raw;
+      }
+      continue;
+    }
+
+    if (key === 'boat_documents' && role === 'boat_owner') {
+      out.boat_documents = JSON.stringify(parseStateArray('boat_documents').filter(d => d && ownerBoatIds.has(d.boat_id)));
+      continue;
+    }
+
+    if (key === 'crew_members') {
+      if (role === 'boat_owner') {
+        out.crew_members = JSON.stringify(allCrew.filter(cm => cm && ownerBoatIds.has(cm.boat_id)));
+      } else if (role === 'boat_operator') {
+        out.crew_members = JSON.stringify(allCrew.filter(cm => cm && operatorBoatIds.has(cm.boat_id)));
+      } else if (role === 'crew') {
+        out.crew_members = JSON.stringify(allCrew.filter(cm => cm && (cm.user_id === session.user_id || (crewBoatId && cm.boat_id === crewBoatId))));
+      } else {
+        out.crew_members = raw;
+      }
+      continue;
+    }
+
+    if (key === 'crew_applications' && role === 'boat_operator') {
+      out.crew_applications = JSON.stringify(parseStateArray('crew_applications').filter(a => a && operatorBoatIds.has(a.boat_id)));
+      continue;
+    }
+
+    if (key === 'crew_attendance' && role === 'boat_operator') {
+      const opCrewIds = new Set(allCrew.filter(cm => cm && operatorBoatIds.has(cm.boat_id)).map(cm => cm.id));
+      out.crew_attendance = JSON.stringify(parseStateArray('crew_attendance').filter(a => a && opCrewIds.has(a.crew_member_id)));
+      continue;
+    }
+
+    if (key === 'trips') {
+      if (role === 'boat_operator') {
+        out.trips = JSON.stringify(allTrips.filter(t => t && operatorBoatIds.has(t.boat_id)));
+      } else if (role === 'crew') {
+        out.trips = JSON.stringify(allTrips.filter(t => t && crewBoatId && t.boat_id === crewBoatId));
+      } else {
+        out.trips = raw;
+      }
+      continue;
+    }
+
+    if (key === 'inspections' && role === 'crew') {
+      out.inspections = JSON.stringify(
+        parseStateArray('inspections').filter(i => i && ((crewBoatId && i.boat_id === crewBoatId) || crewTripIds.has(i.trip_id)))
       );
       continue;
     }
 
-    if (isPassenger) {
-      if (key === 'remittances' || key === 'boat_documents' || key === 'crew_applications' || key === 'crew_attendance') {
-        out[key] = '[]';
-        continue;
+    if (key === 'gps_logs' && role === 'crew') {
+      out.gps_logs = JSON.stringify(parseStateArray('gps_logs').filter(g => g && crewBoatId && g.boat_id === crewBoatId));
+      continue;
+    }
+
+    if (key === 'alerts') {
+      if (isPassenger) {
+        out.alerts = JSON.stringify(
+          parseStateArray('alerts').filter(a => a && (a.user_id === session.user_id || (myPassengerId && a.passenger_id === myPassengerId)))
+        );
+      } else if (role === 'crew') {
+        out.alerts = JSON.stringify(
+          parseStateArray('alerts').filter(a => a && ((crewBoatId && a.boat_id === crewBoatId) || a.sent_by_user_id === session.user_id))
+        );
+      } else {
+        out.alerts = raw;
       }
-      if (key === 'bookings') {
-        const scoped = parseStateArray('bookings')
-          .filter(b => b && (myBookingIds.has(b.id) || b.status === 'Approved' || b.status === 'Paid'))
+      continue;
+    }
+
+    if (key === 'payments') {
+      const payments = parseStateArray('payments');
+      if (isPassenger) {
+        out.payments = JSON.stringify(payments.filter(p => p && myPaxBookingIds.has(p.booking_id)));
+      } else if (role === 'crew') {
+        out.payments = JSON.stringify(
+          payments
+            .filter(p => p && ((p.booking_id && crewBookingIds.has(p.booking_id)) || (p.manifest_id && crewManifestIds.has(p.manifest_id))))
+            .map(p => ({ id: p.id, booking_id: p.booking_id || null, manifest_id: p.manifest_id || null, method: p.method, payment_method: p.payment_method || p.method, status: p.status, payment_status: p.payment_status || p.status }))
+        );
+      } else if (role === 'port_manager') {
+        // Port manager views payment amounts/summaries but never needs passenger GCash receipt screenshots or mobile numbers.
+        out.payments = JSON.stringify(payments.map(stripPaymentReceipt));
+      } else {
+        out.payments = raw;
+      }
+      continue;
+    }
+
+    if (key === 'bookings') {
+      if (isPassenger) {
+        const scoped = allBookings
+          .filter(b => b && (myPaxBookingIds.has(b.id) || b.status === 'Approved' || b.status === 'Paid'))
           .map(b => {
-            if (myBookingIds.has(b.id)) return b;
-            // Anonymized seat/cargo capacity stub (zero PII) so book-trip.html computes remaining seats.
+            if (myPaxBookingIds.has(b.id)) return b;
             return {
               id: b.id,
               trip_id: b.trip_id,
@@ -528,52 +775,34 @@ function buildSanitizedState(session = null) {
             };
           });
         out.bookings = JSON.stringify(scoped);
-        continue;
+      } else if (role === 'crew') {
+        out.bookings = JSON.stringify(crewBookings);
+      } else {
+        out.bookings = raw;
       }
-      if (key === 'manifests') {
-        const scoped = parseStateArray('manifests').map(m => {
+      continue;
+    }
+
+    if (key === 'manifests') {
+      if (isPassenger) {
+        const scoped = allManifests.map(m => {
           if (!m) return m;
-          const isMine = (myPassengerId && m.passenger_id === myPassengerId) || (m.booking_id && myBookingIds.has(m.booking_id));
+          const isMine = (myPassengerId && m.passenger_id === myPassengerId) || (m.booking_id && myPaxBookingIds.has(m.booking_id));
           if (isMine) return m;
-          return {
-            id: m.id,
-            trip_id: m.trip_id,
-            booking_id: m.booking_id || null,
-            _redacted: true
-          };
+          return { id: m.id, trip_id: m.trip_id, booking_id: m.booking_id || null, _redacted: true };
         });
         out.manifests = JSON.stringify(scoped);
-        continue;
+      } else if (role === 'crew') {
+        out.manifests = JSON.stringify(crewManifests);
+      } else {
+        out.manifests = raw;
       }
-      if (key === 'payments') {
-        const scoped = parseStateArray('payments').filter(p => p && myBookingIds.has(p.booking_id));
-        out.payments = JSON.stringify(scoped);
-        continue;
-      }
-      if (key === 'etickets') {
-        const scoped = parseStateArray('etickets').filter(e => e && myBookingIds.has(e.booking_id));
-        out.etickets = JSON.stringify(scoped);
-        continue;
-      }
-      if (key === 'alerts') {
-        const scoped = parseStateArray('alerts').filter(
-          a => a && (a.user_id === session.user_id || (myPassengerId && a.passenger_id === myPassengerId))
-        );
-        out.alerts = JSON.stringify(scoped);
-        continue;
-      }
-      if (key === 'notifications') {
-        const scoped = parseStateArray('notifications').filter(
-          n => n && (!n.user_id || n.user_id === session.user_id)
-        );
-        out.notifications = JSON.stringify(scoped);
-        continue;
-      }
-      if (key === 'audit_logs') {
-        const scoped = parseStateArray('audit_logs').filter(l => l && l.user_id === session.user_id);
-        out.audit_logs = JSON.stringify(scoped);
-        continue;
-      }
+      continue;
+    }
+
+    if (key === 'etickets' && isPassenger) {
+      out.etickets = JSON.stringify(parseStateArray('etickets').filter(e => e && myPaxBookingIds.has(e.booking_id)));
+      continue;
     }
 
     out[key] = raw;
@@ -776,12 +1005,12 @@ function mergeNotificationsWrite(session, rawIncoming) {
   const existingById = new Map(existing.filter(n => n && n.id).map(n => [n.id, n]));
   const incomingIds = new Set(incoming.filter(n => n && n.id).map(n => n.id));
 
-  // Non-admins may never delete existing notifications.
-  if (session.role !== 'passenger') {
-    for (const prev of existing) {
-      if (prev && prev.id && !incomingIds.has(prev.id)) {
-        return { error: 'Forbidden: cannot delete notifications.', status: 403 };
-      }
+  // Non-admins may never delete notifications visible inside their read scope.
+  for (const prev of existing) {
+    if (!prev || !prev.id) continue;
+    const inMyScope = !prev.user_id || prev.user_id === session.user_id;
+    if (inMyScope && !incomingIds.has(prev.id)) {
+      return { error: 'Forbidden: cannot delete notifications.', status: 403 };
     }
   }
 
@@ -830,9 +1059,13 @@ function mergeAlertsWrite(session, rawIncoming) {
   const existingById = new Map(existing.filter(a => a && a.id).map(a => [a.id, a]));
   const incomingIds = new Set(incoming.filter(a => a && a.id).map(a => a.id));
 
+  const crewBoatIdForAlert = session.role === 'crew' ? getCrewAssignedBoatId(session.user_id) : null;
   if (session.role !== 'passenger') {
     for (const prev of existing) {
-      if (prev && prev.id && !incomingIds.has(prev.id)) {
+      if (!prev || !prev.id) continue;
+      const inScope = session.role === 'port_manager'
+        || (session.role === 'crew' && ((crewBoatIdForAlert && prev.boat_id === crewBoatIdForAlert) || prev.sent_by_user_id === session.user_id));
+      if (inScope && !incomingIds.has(prev.id)) {
         return { error: 'Forbidden: cannot delete SOS alerts.', status: 403 };
       }
     }
@@ -1104,7 +1337,9 @@ function mergeStaffScopedWrite(session, key, rawIncoming) {
   // ---- BOATS (boat_owner, port_manager) ----
   if (key === 'boats') {
     for (const prev of existing) {
-      if (prev && prev.id && !incomingIds.has(prev.id)) {
+      if (!prev || !prev.id) continue;
+      const inScope = role === 'port_manager' || (role === 'boat_owner' && prev.owner_id === session.user_id);
+      if (inScope && !incomingIds.has(prev.id)) {
         return { error: `Forbidden: ${role} cannot delete boats.`, status: 403 };
       }
     }
@@ -1186,12 +1421,14 @@ function mergeStaffScopedWrite(session, key, rawIncoming) {
     };
     const deletedIds = new Set();
     for (const prev of existing) {
-      if (prev && prev.id && !incomingIds.has(prev.id)) {
-        if (!canEditBoatDocs(prev.boat_id)) {
-          return { error: 'Forbidden: cannot delete documents of another owner or a verified boat.', status: 403 };
-        }
-        deletedIds.add(prev.id);
+      if (!prev || !prev.id || incomingIds.has(prev.id)) continue;
+      const b = boatsById.get(prev.boat_id);
+      // Out-of-scope docs belonging to other owners are preserved untouched (not returned in GET /api/state).
+      if (!b || b.owner_id !== session.user_id) continue;
+      if (!canEditBoatDocs(prev.boat_id)) {
+        return { error: 'Forbidden: cannot delete documents of a verified boat.', status: 403 };
       }
+      deletedIds.add(prev.id);
     }
     const updates = new Map();
     for (const item of incoming) {
@@ -1221,16 +1458,21 @@ function mergeStaffScopedWrite(session, key, rawIncoming) {
 
   // ---- CREW MEMBERS (boat_owner, boat_operator, crew) ----
   if (key === 'crew_members') {
-    for (const prev of existing) {
-      if (prev && prev.id && !incomingIds.has(prev.id)) {
-        return { error: `Forbidden: ${role} cannot delete crew members.`, status: 403 };
-      }
-    }
     const myBoatIds = new Set(
       parseStateArray('boats')
         .filter(b => b && (role === 'boat_owner' ? b.owner_id === session.user_id : b.operator_id === session.user_id))
         .map(b => b.id)
     );
+    const crewOwnBoatId = role === 'crew' ? getCrewAssignedBoatId(session.user_id) : null;
+    for (const prev of existing) {
+      if (!prev || !prev.id) continue;
+      const inScope = role === 'crew'
+        ? (prev.user_id === session.user_id || (crewOwnBoatId && prev.boat_id === crewOwnBoatId))
+        : myBoatIds.has(prev.boat_id);
+      if (inScope && !incomingIds.has(prev.id)) {
+        return { error: `Forbidden: ${role} cannot delete crew members.`, status: 403 };
+      }
+    }
     const updates = new Map();
     for (const item of incoming) {
       if (!item || !item.id) continue;
@@ -1280,12 +1522,14 @@ function mergeStaffScopedWrite(session, key, rawIncoming) {
 
   // ---- CREW APPLICATIONS (boat_operator) ----
   if (key === 'crew_applications' && role === 'boat_operator') {
+    const boatsById = new Map(parseStateArray('boats').filter(b => b && b.id).map(b => [b.id, b]));
     for (const prev of existing) {
-      if (prev && prev.id && !incomingIds.has(prev.id)) {
+      if (!prev || !prev.id) continue;
+      const b = boatsById.get(prev.boat_id);
+      if (b && b.operator_id === session.user_id && !incomingIds.has(prev.id)) {
         return { error: 'Forbidden: boat operators cannot delete crew applications.', status: 403 };
       }
     }
-    const boatsById = new Map(parseStateArray('boats').filter(b => b && b.id).map(b => [b.id, b]));
     const STAGE_FLOW = ['Requested', 'Form Pending', 'Operator Review', 'Pending Admin Verification'];
     const updates = new Map();
     for (const item of incoming) {
@@ -1339,12 +1583,10 @@ function mergeStaffScopedWrite(session, key, rawIncoming) {
     const myCrewIds = new Set(parseStateArray('crew_members').filter(m => m && myBoatIds.has(m.boat_id)).map(m => m.id));
     const deletedIds = new Set();
     for (const prev of existing) {
-      if (prev && prev.id && !incomingIds.has(prev.id)) {
-        if (!myCrewIds.has(prev.crew_member_id)) {
-          return { error: 'Forbidden: cannot delete attendance records for another operator’s crew.', status: 403 };
-        }
-        deletedIds.add(prev.id);
-      }
+      if (!prev || !prev.id || incomingIds.has(prev.id)) continue;
+      // Preserve out-of-scope attendance belonging to other operators.
+      if (!myCrewIds.has(prev.crew_member_id)) continue;
+      deletedIds.add(prev.id);
     }
     const updates = new Map();
     for (const item of incoming) {
@@ -1370,14 +1612,14 @@ function mergeStaffScopedWrite(session, key, rawIncoming) {
 
   // ---- TRIPS (crew) ----
   if (key === 'trips' && role === 'crew') {
-    for (const prev of existing) {
-      if (prev && prev.id && !incomingIds.has(prev.id)) {
-        return { error: 'Forbidden: crew cannot delete trips.', status: 403 };
-      }
-    }
     const myBoatId = getCrewAssignedBoatId(session.user_id);
     if (!myBoatId) {
       return { error: 'Forbidden: no vessel is assigned to your crew account.', status: 403 };
+    }
+    for (const prev of existing) {
+      if (prev && prev.id && prev.boat_id === myBoatId && !incomingIds.has(prev.id)) {
+        return { error: 'Forbidden: crew cannot delete trips.', status: 403 };
+      }
     }
     const updates = new Map();
     const immutableTripFields = ['boat_id', 'route_id', 'departure_time', 'eta', 'trip_status', 'required_passengers', 'held_reason', 'held_by_boat_suspension', 'arrived_at'];
@@ -1416,14 +1658,14 @@ function mergeStaffScopedWrite(session, key, rawIncoming) {
   // ---- INSPECTIONS (crew, port_manager) ----
   if (key === 'inspections') {
     if (role === 'crew') {
-      for (const prev of existing) {
-        if (prev && prev.id && !incomingIds.has(prev.id)) {
-          return { error: 'Forbidden: crew cannot delete inspections.', status: 403 };
-        }
-      }
       const myBoatId = getCrewAssignedBoatId(session.user_id);
       if (!myBoatId) {
         return { error: 'Forbidden: no vessel is assigned to your crew account.', status: 403 };
+      }
+      for (const prev of existing) {
+        if (prev && prev.id && prev.boat_id === myBoatId && !incomingIds.has(prev.id)) {
+          return { error: 'Forbidden: crew cannot delete inspections.', status: 403 };
+        }
       }
       const tripsById = new Map(parseStateArray('trips').filter(t => t && t.id).map(t => [t.id, t]));
       const additions = [];
@@ -1463,14 +1705,14 @@ function mergeStaffScopedWrite(session, key, rawIncoming) {
 
   // ---- GPS LOGS (crew) ----
   if (key === 'gps_logs' && role === 'crew') {
-    for (const prev of existing) {
-      if (prev && prev.id && !incomingIds.has(prev.id)) {
-        return { error: 'Forbidden: crew cannot delete GPS logs.', status: 403 };
-      }
-    }
     const myBoatId = getCrewAssignedBoatId(session.user_id);
     if (!myBoatId) {
       return { error: 'Forbidden: no vessel is assigned to your crew account.', status: 403 };
+    }
+    for (const prev of existing) {
+      if (prev && prev.id && prev.boat_id === myBoatId && !incomingIds.has(prev.id)) {
+        return { error: 'Forbidden: crew cannot delete GPS logs.', status: 403 };
+      }
     }
     const additions = [];
     for (const item of incoming) {
@@ -1890,6 +2132,9 @@ const server = http.createServer(async (req, res) => {
       if (user.status !== 'Active') {
         return sendJson(res, 403, { error: 'Account is not active.' }, req);
       }
+      if (isInactiveCrewUser(user)) {
+        return sendJson(res, 403, { error: 'Your crew account is inactive. Please contact your boat operator or owner.' }, req);
+      }
       if (!verifyPasswordNode(password, user.password_hash, user.password_salt)) {
         recordLoginFailure(rateLimit.key);
         return sendJson(res, 401, { error: 'Invalid email/username or password.' }, req);
@@ -2137,6 +2382,7 @@ const server = http.createServer(async (req, res) => {
         if (prevReqs === undefined) delete state.password_reset_requests; else state.password_reset_requests = prevReqs;
         return sendJson(res, 503, { error: 'Failed to save temporary password.' }, req);
       }
+      revokeUserSessions(userId);
       try {
         await appendServerAudit(current, 'PASSWORD_RESET_ISSUED', 'user', userId, {
           target_username: users[idx].username,
@@ -2181,6 +2427,7 @@ const server = http.createServer(async (req, res) => {
         if (prevUsers === undefined) delete state.users; else state.users = prevUsers;
         return sendJson(res, 503, { error: 'Failed to save new password.' }, req);
       }
+      revokeUserSessions(user.id, current.token);
       try {
         await appendServerAudit(current, 'CHANGE_PASSWORD', 'user', user.id);
       } catch {}
@@ -2191,6 +2438,9 @@ const server = http.createServer(async (req, res) => {
       if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' }, req);
       const session = getRequestSession(req);
       if (!session) return sendJson(res, 401, { error: 'Unauthorized: login required.' }, req);
+      if (session.must_change_password) {
+        return sendJson(res, 403, { error: 'Password change required before verifying QR codes.' }, req);
+      }
       if (!['administrator', 'receptionist', 'crew'].includes(session.role)) {
         return sendJson(res, 403, { error: 'Forbidden: staff role required to verify QR codes.' }, req);
       }
@@ -2212,6 +2462,9 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 200, buildSanitizedState(session), req);
       }
       if (req.method === 'PUT') {
+        if (session.must_change_password) {
+          return sendJson(res, 403, { error: 'Forbidden: you must change your temporary password before making changes.' }, req);
+        }
         const parsed = await readJsonBody(req, res);
         if (!parsed) return;
         const { key, value } = parsed || {};
