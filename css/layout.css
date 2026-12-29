@@ -295,22 +295,51 @@
   }
   .sidebar-toggle {
     display: inline-flex;
+    margin-right: 0;
   }
-  /* Mobile headers behave like the passenger module everywhere: the title sits
-     beside the hamburger, action buttons keep their natural size and drop to
-     their own row when they no longer fit (natural wrap, no truncation). */
+  /* Keep mobile portal headers on one clean row: hamburger + title on the left,
+     action button(s) inline on the right across all phone sizes. Only headers
+     containing multi-field .header-filters wrap onto a second row. */
   .sidebar-toggle + h2 {
-    margin-right: auto;
+    flex: 1 1 0%;
+    min-width: 0;
+    margin-right: 0;
+    font-size: clamp(0.95rem, 4.3vw, 1.2rem);
+    line-height: 1.2;
+    overflow-wrap: break-word;
   }
   .sidebar-backdrop.open {
     display: block;
   }
-  /* Phone-only relief for the fixed desktop paddings: let the header wrap and
-     keep content clear of notches / home bars. env() = 0 on flat screens. */
+  /* Phone-only relief for the fixed desktop paddings: keep content clear of
+     notches / home bars. env() = 0 on flat screens. */
   .admin-header {
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     gap: 0.5rem;
-    padding: 0.75rem max(1rem, env(safe-area-inset-right)) 0.75rem max(1rem, env(safe-area-inset-left));
+    padding: 0.75rem max(0.875rem, env(safe-area-inset-right)) 0.75rem max(0.875rem, env(safe-area-inset-left));
+  }
+  .admin-header:has(> .header-filters) {
+    flex-wrap: wrap;
+  }
+  .admin-header > .btn,
+  .admin-header > a.btn {
+    flex-shrink: 0;
+    white-space: nowrap;
+    padding: 0.4rem 0.75rem;
+    font-size: 0.82rem;
+  }
+  .admin-header > .page-header-actions {
+    flex: 0 0 auto;
+    width: auto;
+    flex-wrap: nowrap;
+    justify-content: flex-end;
+    gap: 0.35rem;
+  }
+  .admin-header > .page-header-actions .btn {
+    flex: 0 0 auto;
+    white-space: nowrap;
+    padding: 0.38rem 0.65rem;
+    font-size: 0.78rem;
   }
   .admin-content {
     padding: 1rem;
@@ -325,21 +354,17 @@
   }
 }
 
-/* Headers with filter bars or action groups: on phones the title keeps the
-   first row beside the hamburger and the controls get their own full-width
-   row below. Applies to every portal (shared .header-filters /
-   .page-header-actions patterns). */
+/* Headers with filter bars: on phones the title keeps the first row beside the
+   hamburger and the filter controls get their own full-width row below.
+   Action buttons (.btn / .page-header-actions) remain inline beside the title. */
 @media (max-width: 640px) {
-  .admin-header:has(> .header-filters),
-  .admin-header:has(> .page-header-actions) {
+  .admin-header:has(> .header-filters) {
     flex-wrap: wrap;
   }
-  .admin-header:has(> .header-filters) h2,
-  .admin-header:has(> .page-header-actions) h2 {
+  .admin-header:has(> .header-filters) h2 {
     flex: 1 1 0%;
   }
-  .admin-header > .header-filters,
-  .admin-header > .page-header-actions {
+  .admin-header > .header-filters {
     flex: 0 0 100%;
   }
   /* Filter fields stretch to the full header width instead of their
