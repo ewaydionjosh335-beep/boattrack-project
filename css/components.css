@@ -12,6 +12,9 @@
   transition: background-color 0.2s, border-color 0.2s, color 0.2s;
   text-decoration: none;
 }
+.btn[hidden] {
+  display: none !important;
+}
 .btn:hover {
   text-decoration: none;
 }

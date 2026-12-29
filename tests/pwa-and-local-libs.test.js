@@ -38,6 +38,9 @@ test('QR generator, jsQR scanner, and html2canvas work with external CDNs blocke
   });
   await page.route('**/api/state', (route) => route.abort());
 
+  await page.goto(`${BASE}/index.html`, { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#installAppBtn')).toBeHidden();
+
   await page.goto(`${BASE}/login.html`, { waitUntil: 'domcontentloaded' });
   expect(await page.evaluate(() => typeof window.QRCode)).toBe('function');
 

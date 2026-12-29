@@ -53,8 +53,19 @@ export function initPwaMeta() {
   }
 }
 
+export function isInstalledPwa() {
+  if (typeof window === 'undefined') return false;
+  return Boolean(
+    window.matchMedia?.('(display-mode: standalone)').matches ||
+    window.matchMedia?.('(display-mode: fullscreen)').matches ||
+    window.navigator?.standalone === true ||
+    (typeof document !== 'undefined' && document.referrer.startsWith('android-app://'))
+  );
+}
+
 if (typeof window !== 'undefined') {
   window.addEventListener('beforeinstallprompt', (e) => {
+    if (isInstalledPwa()) return;
     e.preventDefault();
     deferredInstallPrompt = e;
     for (const fn of installListeners) {
@@ -72,7 +83,9 @@ if (typeof window !== 'undefined') {
 export function initInstallButton(buttonEl) {
   if (!buttonEl) return;
   const sync = (available) => {
-    buttonEl.hidden = !available;
+    const show = Boolean(available) && !isInstalledPwa();
+    buttonEl.hidden = !show;
+    buttonEl.style.display = show ? '' : 'none';
   };
   installListeners.add(sync);
   sync(Boolean(deferredInstallPrompt));
