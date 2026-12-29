@@ -38,8 +38,26 @@ test('QR generator, jsQR scanner, and html2canvas work with external CDNs blocke
   });
   await page.route('**/api/state', (route) => route.abort());
 
+  // Regular website browser: Install App button is visible and opens guide modal when no native prompt is active
   await page.goto(`${BASE}/index.html`, { waitUntil: 'domcontentloaded' });
-  await expect(page.locator('#installAppBtn')).toBeHidden();
+  await expect(page.locator('#installAppBtn')).toBeVisible();
+  await page.locator('#installAppBtn').click();
+  await expect(page.locator('#pwaInstallGuideModal')).toBeVisible();
+  await page.locator('#okPwaGuideBtn').click();
+  await expect(page.locator('#pwaInstallGuideModal')).toBeHidden();
+
+  // Installed standalone PWA mode: Install App button must be hidden
+  const standaloneCtx = await page.context().browser().newContext();
+  const standalonePage = await standaloneCtx.newPage();
+  await standalonePage.addInitScript(() => {
+    const origMatchMedia = window.matchMedia.bind(window);
+    window.matchMedia = (q) => q.includes('display-mode: standalone')
+      ? { matches: true, media: q, addEventListener() {}, removeEventListener() {} }
+      : origMatchMedia(q);
+  });
+  await standalonePage.goto(`${BASE}/index.html`, { waitUntil: 'domcontentloaded' });
+  await expect(standalonePage.locator('#installAppBtn')).toBeHidden();
+  await standaloneCtx.close();
 
   await page.goto(`${BASE}/login.html`, { waitUntil: 'domcontentloaded' });
   expect(await page.evaluate(() => typeof window.QRCode)).toBe('function');

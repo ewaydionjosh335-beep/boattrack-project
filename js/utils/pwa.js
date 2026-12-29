@@ -1,63 +1,17 @@
 // js/utils/pwa.js
-// Ensures every BoatTrack page has the official favicon, PWA manifest, theme
-// color, and lightweight service worker registration, plus optional install prompt.
+// Handles BoatTrack PWA install button visibility & native/guided install flow:
+// - Visible on the regular website (any browser)
+// - Automatically hidden when opened inside the installed PWA (standalone mode)
 
 let deferredInstallPrompt = null;
 const installListeners = new Set();
-
-function ensureHeadTag(selector, tagName, attrs) {
-  if (typeof document === 'undefined' || !document.head) return;
-  if (document.head.querySelector(selector)) return;
-  const el = document.createElement(tagName);
-  for (const [k, v] of Object.entries(attrs)) {
-    el.setAttribute(k, v);
-  }
-  document.head.appendChild(el);
-}
-
-export function initPwaMeta() {
-  if (typeof window === 'undefined' || typeof document === 'undefined') return;
-
-  ensureHeadTag('link[rel="icon"]', 'link', {
-    rel: 'icon',
-    type: 'image/png',
-    sizes: '64x64',
-    href: '/assets/favicon-32.png',
-  });
-  ensureHeadTag('link[rel="apple-touch-icon"]', 'link', {
-    rel: 'apple-touch-icon',
-    sizes: '180x180',
-    href: '/assets/apple-touch-icon.png',
-  });
-  ensureHeadTag('link[rel="manifest"]', 'link', {
-    rel: 'manifest',
-    href: '/manifest.webmanifest',
-  });
-  ensureHeadTag('meta[name="theme-color"]', 'meta', {
-    name: 'theme-color',
-    content: '#0d1b2a',
-  });
-  ensureHeadTag('meta[name="apple-mobile-web-app-capable"]', 'meta', {
-    name: 'apple-mobile-web-app-capable',
-    content: 'yes',
-  });
-  ensureHeadTag('meta[name="apple-mobile-web-app-title"]', 'meta', {
-    name: 'apple-mobile-web-app-title',
-    content: 'BoatTrack',
-  });
-
-  if ('serviceWorker' in navigator && /^https?:/.test(location.protocol)) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('/sw.js').catch(() => {});
-    }, { once: true });
-  }
-}
 
 export function isInstalledPwa() {
   if (typeof window === 'undefined') return false;
   return Boolean(
     window.matchMedia?.('(display-mode: standalone)').matches ||
     window.matchMedia?.('(display-mode: fullscreen)').matches ||
+    window.matchMedia?.('(display-mode: minimal-ui)').matches ||
     window.navigator?.standalone === true ||
     (typeof document !== 'undefined' && document.referrer.startsWith('android-app://'))
   );
@@ -69,36 +23,128 @@ if (typeof window !== 'undefined') {
     e.preventDefault();
     deferredInstallPrompt = e;
     for (const fn of installListeners) {
-      try { fn(true); } catch {}
+      try { fn(); } catch {}
     }
   });
   window.addEventListener('appinstalled', () => {
     deferredInstallPrompt = null;
     for (const fn of installListeners) {
-      try { fn(false); } catch {}
+      try { fn(); } catch {}
     }
   });
 }
 
+function showInstallGuideModal() {
+  if (typeof document === 'undefined') return;
+  let backdrop = document.getElementById('pwaInstallGuideModal');
+  if (!backdrop) {
+    backdrop = document.createElement('div');
+    backdrop.id = 'pwaInstallGuideModal';
+    backdrop.className = 'modal-backdrop';
+    backdrop.style.display = 'none';
+    backdrop.innerHTML = `
+      <div class="modal modal-sm">
+        <div class="modal-header">
+          <h3 style="margin:0;">Install BoatTrack App</h3>
+          <button type="button" class="modal-close" id="closePwaGuideBtn" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body" id="pwaInstallGuideBody"></div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-primary btn-sm" id="okPwaGuideBtn">Got it</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(backdrop);
+
+    const close = () => { backdrop.style.display = 'none'; };
+    backdrop.querySelector('#closePwaGuideBtn').onclick = close;
+    backdrop.querySelector('#okPwaGuideBtn').onclick = close;
+    backdrop.addEventListener('click', (e) => { if (e.target === backdrop) close(); });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && backdrop.style.display !== 'none') close();
+    });
+  }
+
+  const ua = navigator.userAgent || '';
+  const isIos = /iPhone|iPad|iPod/i.test(ua);
+  const isAndroid = /Android/i.test(ua);
+
+  let stepsHtml;
+  if (isIos) {
+    stepsHtml = `
+      <ol style="margin: 0.5rem 0 0; padding-left: 1.25rem; line-height: 1.65; font-size: 0.9rem;">
+        <li>Tap the <strong>Share</strong> button at the bottom of Safari.</li>
+        <li>Scroll down and tap <strong>Add to Home Screen</strong>.</li>
+        <li>Tap <strong>Add</strong> to install BoatTrack on your home screen.</li>
+      </ol>`;
+  } else if (isAndroid) {
+    stepsHtml = `
+      <ol style="margin: 0.5rem 0 0; padding-left: 1.25rem; line-height: 1.65; font-size: 0.9rem;">
+        <li>Tap the browser menu (<strong>&#8942;</strong>) at the top-right corner.</li>
+        <li>Select <strong>Add to Home screen</strong> or <strong>Install app</strong>.</li>
+        <li>Confirm <strong>Install</strong>, then open BoatTrack from your Home Screen.</li>
+      </ol>`;
+  } else {
+    stepsHtml = `
+      <ol style="margin: 0.5rem 0 0; padding-left: 1.25rem; line-height: 1.65; font-size: 0.9rem;">
+        <li>Click the <strong>Install</strong> icon in your browser's address bar (top right).</li>
+        <li>Or open browser menu &rarr; <strong>Save and share</strong> &rarr; <strong>Install BoatTrack</strong>.</li>
+      </ol>`;
+  }
+
+  const body = backdrop.querySelector('#pwaInstallGuideBody');
+  body.innerHTML = `
+    <div style="display:flex; align-items:center; gap:0.75rem; margin-bottom:0.85rem;">
+      <img src="/assets/icon-192.png" alt="BoatTrack" style="width:44px; height:44px; border-radius:10px; border:1px solid var(--border);">
+      <div>
+        <div style="font-weight:700; color:var(--primary);">BoatTrack — Binangonan Port</div>
+        <div class="text-xs text-muted">Full-screen app access from your Home Screen</div>
+      </div>
+    </div>
+    ${stepsHtml}
+    <p class="text-xs text-muted" style="margin-top:0.85rem; margin-bottom:0;">
+      Already installed? Open <strong>BoatTrack</strong> directly from your Home Screen for full-screen mode.
+    </p>
+  `;
+  backdrop.style.display = 'flex';
+}
+
 export function initInstallButton(buttonEl) {
   if (!buttonEl) return;
-  const sync = (available) => {
-    const show = Boolean(available) && !isInstalledPwa();
-    buttonEl.hidden = !show;
-    buttonEl.style.display = show ? '' : 'none';
+
+  const sync = () => {
+    const installed = isInstalledPwa();
+    buttonEl.hidden = installed;
+    buttonEl.style.display = installed ? 'none' : '';
   };
+
   installListeners.add(sync);
-  sync(Boolean(deferredInstallPrompt));
+  sync();
+
+  // Re-sync if the display-mode media query changes (e.g. transitions into standalone)
+  try {
+    const mq = window.matchMedia('(display-mode: standalone)');
+    if (mq && typeof mq.addEventListener === 'function') {
+      mq.addEventListener('change', sync);
+    }
+  } catch {}
 
   buttonEl.addEventListener('click', async () => {
-    if (!deferredInstallPrompt) return;
-    buttonEl.disabled = true;
-    try {
-      deferredInstallPrompt.prompt();
-      await deferredInstallPrompt.userChoice;
-    } catch {}
-    deferredInstallPrompt = null;
-    buttonEl.disabled = false;
-    sync(false);
+    if (isInstalledPwa()) {
+      sync();
+      return;
+    }
+    if (deferredInstallPrompt) {
+      buttonEl.disabled = true;
+      try {
+        deferredInstallPrompt.prompt();
+        await deferredInstallPrompt.userChoice;
+      } catch {}
+      deferredInstallPrompt = null;
+      buttonEl.disabled = false;
+      sync();
+      return;
+    }
+    showInstallGuideModal();
   });
 }
