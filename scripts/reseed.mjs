@@ -25,7 +25,7 @@ const { api } = await import(pathToFileURL(path.join(dir, 'api.mjs')));
 const { seedDatabase } = await import(pathToFileURL(path.join(dir, 'seed.mjs')));
 
 await seedDatabase(true);
-const KEYS = ['users','passengers','boats','boat_documents','terminals','routes','trips','manifests','payments','bookings','etickets','gps_logs','alerts','settings','crew_applications','crew_members','crew_attendance','remittances','notifications','inspections','payment_gateway','weather_records','risk_scans','departure_approvals','audit_logs','seeded'];
+const KEYS = ['users','passengers','boats','boat_documents','terminals','routes','trips','manifests','payments','bookings','etickets','gps_logs','alerts','settings','crew_applications','crew_members','crew_attendance','remittances','notifications','inspections','payment_gateway','weather_records','risk_scans','departure_approvals','audit_logs','password_reset_requests','seeded'];
 
 const BASE = 'http://127.0.0.1:5500';
 let ok = 0;

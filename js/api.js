@@ -4137,6 +4137,9 @@ export const api = {
       const users = api._get('users') || [];
       const idx = users.findIndex(u => u && u.id === userId);
       if (idx === -1) throw new Error('User not found.');
+      if (users[idx].status !== 'Active') {
+        throw new Error('Cannot issue a temporary password for a suspended or inactive account. Activate the account first.');
+      }
       const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
       const digits = '23456789';
       const alpha = letters + digits;

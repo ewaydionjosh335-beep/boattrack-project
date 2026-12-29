@@ -304,7 +304,7 @@ const WRITE_ROLES_BY_KEY = {
   manifests: ['administrator', 'receptionist'],
   remittances: ['administrator', 'receptionist'],
   payments: ['administrator', 'receptionist', 'passenger'],
-  etickets: ['administrator', 'receptionist', 'passenger'],
+  etickets: ['administrator', 'receptionist'],
   bookings: ['administrator', 'receptionist', 'passenger'],
   passengers: ['administrator', 'receptionist', 'passenger'],
   gps_logs: ['administrator', 'crew'],
@@ -730,6 +730,16 @@ function mergePassengerScopedWrite(session, key, rawIncoming) {
   }
 
   if (key === 'bookings') {
+    const tripsById = new Map(parseStateArray('trips').filter(t => t && t.id).map(t => [t.id, t]));
+    const manifestedBookingIds = new Set(
+      parseStateArray('manifests').map(m => m && m.booking_id).filter(Boolean)
+    );
+    const parsePht = (val) => {
+      const raw = String(val ?? '').trim();
+      if (!raw) return NaN;
+      return Date.parse(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(raw) ? raw + '+08:00' : raw);
+    };
+
     const updates = new Map();
     for (const item of incoming) {
       if (!item || !item.id || item._redacted) continue;
@@ -750,11 +760,22 @@ function mergePassengerScopedWrite(session, key, rawIncoming) {
           return { error: 'Forbidden: cannot reassign booking ownership.', status: 403 };
         }
         if (item.status !== prev.status) {
-          const allowedTransition =
-            (item.status === 'Cancelled' && (prev.status === 'Reviewing' || prev.status === 'Pending' || prev.status === 'Approved')) ||
-            (item.status === 'Paid' && prev.status === 'Approved');
-          if (!allowedTransition) {
+          const canCancelFrom = ['Reviewing', 'Pending', 'Approved', 'Paid'].includes(prev.status);
+          if (item.status !== 'Cancelled' || !canCancelFrom) {
             return { error: `Forbidden: invalid booking status transition (${prev.status} -> ${item.status}).`, status: 403 };
+          }
+          if (manifestedBookingIds.has(prev.id)) {
+            return { error: 'Forbidden: cannot cancel a booking that has already been boarded on the manifest.', status: 403 };
+          }
+          const trip = tripsById.get(prev.trip_id);
+          if (trip && ['Departed', 'Arrived'].includes(trip.trip_status)) {
+            return { error: `Forbidden: cannot cancel a booking on a ${trip.trip_status} trip.`, status: 403 };
+          }
+          if (prev.status === 'Paid' && trip?.departure_time) {
+            const depMs = parsePht(trip.departure_time);
+            if (Number.isFinite(depMs) && depMs <= Date.now()) {
+              return { error: 'Forbidden: paid bookings can only be cancelled before departure.', status: 403 };
+            }
           }
         }
         updates.set(item.id, {
@@ -772,7 +793,7 @@ function mergePassengerScopedWrite(session, key, rawIncoming) {
     return { value: JSON.stringify(merged) };
   }
 
-  if (key === 'payments' || key === 'etickets') {
+  if (key === 'payments') {
     const myBookingsById = new Map(
       parseStateArray('bookings')
         .filter(b => b && ((myPassengerId && b.passenger_id === myPassengerId) || b.user_id === session.user_id))
@@ -784,17 +805,42 @@ function mergePassengerScopedWrite(session, key, rawIncoming) {
       const booking = myBookingsById.get(item.booking_id);
       if (!booking) {
         if (existingById.has(item.id)) continue;
-        return { error: `Forbidden: cannot write ${key} for another passenger's booking.`, status: 403 };
+        return { error: "Forbidden: cannot write payments for another passenger's booking.", status: 403 };
       }
-      if (key === 'payments' && item.status === 'Paid' && booking.status !== 'Approved' && booking.status !== 'Paid') {
-        return { error: 'Forbidden: booking must be Approved before recording a Paid payment.', status: 403 };
-      }
-      if (key === 'payments' && item.receipt_data_url) {
-        if (typeof item.receipt_data_url !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(item.receipt_data_url) || item.receipt_data_url.length > 2 * 1024 * 1024) {
-          return { error: 'Invalid payment receipt image format or size (JPG, PNG, WebP under 2MB required).', status: 400 };
+      const prev = existingById.get(item.id);
+      if (!prev) {
+        if (item.status !== 'Pending') {
+          return { error: 'Forbidden: passenger GCash payment submissions must start in Pending status for Receptionist verification.', status: 403 };
         }
+        if (booking.status !== 'Approved') {
+          return { error: 'Forbidden: booking must be Approved before submitting GCash payment proof.', status: 403 };
+        }
+        if (item.receipt_data_url) {
+          if (typeof item.receipt_data_url !== 'string' || !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(item.receipt_data_url) || item.receipt_data_url.length > 2 * 1024 * 1024) {
+            return { error: 'Invalid payment receipt image format or size (JPG, PNG, WebP under 2MB required).', status: 400 };
+          }
+        }
+        updates.set(item.id, {
+          ...item,
+          status: 'Pending',
+          amount: booking.amount_due,
+          verified_by: null,
+          verified_at: null,
+          remittance_id: null
+        });
+      } else {
+        // Passengers may only transition an existing payment to Refunded when cancelling their booking.
+        if (item.status !== prev.status) {
+          const validPassengerRefund = item.status === 'Refunded' && (prev.status === 'Paid' || prev.status === 'Pending');
+          if (!validPassengerRefund) {
+            return { error: `Forbidden: passenger cannot change payment status (${prev.status} -> ${item.status}).`, status: 403 };
+          }
+        }
+        updates.set(item.id, {
+          ...prev,
+          status: item.status === 'Refunded' ? 'Refunded' : prev.status
+        });
       }
-      updates.set(item.id, item);
     }
     const merged = existing.map(r => (r && updates.has(r.id) ? updates.get(r.id) : r));
     for (const [id, rec] of updates) {
@@ -1298,6 +1344,9 @@ const server = http.createServer(async (req, res) => {
       const users = parseStateArray('users');
       const idx = users.findIndex(u => u && u.id === userId);
       if (idx === -1) return sendJson(res, 404, { error: 'User not found.' }, req);
+      if (users[idx].status !== 'Active') {
+        return sendJson(res, 400, { error: 'Cannot issue a temporary password for a suspended or inactive account. Activate the account first.' }, req);
+      }
 
       const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
       const digits = '23456789';

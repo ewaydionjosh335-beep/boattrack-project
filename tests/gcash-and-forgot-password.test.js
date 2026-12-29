@@ -121,6 +121,13 @@ test('GCash receipt upload -> Receptionist verification -> Official E-Ticket iss
   await expect(page.locator('#gcashProofSection')).toBeVisible();
   await expect(page.locator('#gcashProofSection img.gcash-receipt-img')).toBeVisible();
 
+  // Fix #2: Full-size receipt opens in-page lightbox modal (never blocked data: URL tab)
+  await page.locator('#openReceiptTextBtn').click();
+  await expect(page.locator('#receiptLightboxModal')).toBeVisible();
+  await expect(page.locator('#receiptLightboxImg')).toBeVisible();
+  await page.locator('#closeReceiptLightboxBtn').click();
+  await expect(page.locator('#receiptLightboxModal')).toBeHidden();
+
   await page.locator('#verifyProofBtn').click();
   await expect(page.locator('#drawerBackdrop')).toBeHidden();
 

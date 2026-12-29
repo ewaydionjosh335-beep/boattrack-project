@@ -127,6 +127,23 @@
     </div>
   </div>
 
+  <!-- RECEIPT FULL-SIZE LIGHTBOX MODAL (works on Chrome/Edge/PWA without data: URL navigation blocks) -->
+  <div id="receiptLightboxModal" class="modal-backdrop" style="display: none; z-index: 2200;">
+    <div class="modal modal-lg" style="max-width: 720px;">
+      <div class="modal-header">
+        <h3 id="receiptLightboxTitle" style="margin: 0;">GCash Receipt</h3>
+        <button type="button" class="modal-close" id="closeReceiptLightboxBtn" aria-label="Close">&times;</button>
+      </div>
+      <div class="modal-body" style="text-align: center; background: var(--bg-main);">
+        <img id="receiptLightboxImg" alt="Full-size GCash receipt screenshot" style="max-width: 100%; max-height: 70dvh; object-fit: contain; border-radius: var(--radius-sm); border: 1px solid var(--border); background: #ffffff;">
+        <div id="receiptLightboxCaption" class="text-sm text-muted" style="margin-top: 0.75rem;"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline" id="okReceiptLightboxBtn">Close</button>
+      </div>
+    </div>
+  </div>
+
   <script type="module">
     import { api } from '/js/api.js';
     import { auth } from '/js/auth.js';
@@ -155,6 +172,21 @@
       onClose: () => { isDrawerOpen = false; }
     });
     document.getElementById('closeDrawerBtn').onclick = () => drawerDialog.close();
+
+    const receiptLightboxModal = document.getElementById('receiptLightboxModal');
+    const receiptLightboxDialog = ui.modal(receiptLightboxModal);
+    document.getElementById('closeReceiptLightboxBtn').onclick = () => receiptLightboxDialog.close();
+    document.getElementById('okReceiptLightboxBtn').onclick = () => receiptLightboxDialog.close();
+
+    function openReceiptLightbox(dataUrl, refNo, amount) {
+      const img = document.getElementById('receiptLightboxImg');
+      const title = document.getElementById('receiptLightboxTitle');
+      const caption = document.getElementById('receiptLightboxCaption');
+      if (img) img.src = dataUrl;
+      if (title) title.textContent = refNo ? `GCash Receipt — Ref ${refNo}` : 'GCash Receipt';
+      if (caption) caption.textContent = `Amount: ₱${(Number(amount) || 0).toFixed(2)}${refNo ? ' · Ref No: ' + refNo : ''}`;
+      receiptLightboxDialog.open();
+    }
 
     function evaluateApprovalChecks(booking, trip, boat, bookings, manifests, passengers) {
       const reasons = [];
@@ -359,11 +391,11 @@
             <div class="text-sm">Ref No: <code>${esc(displayProof.reference_no || '-')}</code>${displayProof.sender_mobile ? ` · Sender: <code>${esc(displayProof.sender_mobile)}</code>` : ''}</div>
             <div class="text-xs text-muted">Amount: ₱${(Number(displayProof.amount) || 0).toFixed(2)} · Submitted ${esc(ui.formatDisplayDateTime(displayProof.created_at, { dateStyle: 'short', timeStyle: 'short' }))}</div>
             ${displayProof.receipt_data_url ? `
-              <a href="${esc(displayProof.receipt_data_url)}" target="_blank" rel="noopener noreferrer" title="Open full-size receipt image">
+              <button type="button" id="openReceiptImgBtn" style="display:block; width:100%; padding:0; border:none; background:transparent; cursor:zoom-in;" title="View full-size receipt">
                 <img src="${esc(displayProof.receipt_data_url)}" alt="Passenger GCash receipt screenshot" class="gcash-receipt-img">
-              </a>
+              </button>
               <div style="text-align:right; margin-top:0.35rem;">
-                <a href="${esc(displayProof.receipt_data_url)}" target="_blank" rel="noopener noreferrer" style="font-size:0.78rem; color:var(--teal); font-weight:600;">Open Full-Size Receipt Image &nearr;</a>
+                <button type="button" id="openReceiptTextBtn" class="btn btn-outline btn-sm">View Full-Size Receipt</button>
               </div>
             ` : '<div class="text-xs text-muted" style="margin-top:0.4rem;">No screenshot image attached.</div>'}
             ${pendingProof ? `
@@ -451,6 +483,14 @@
 
         isDrawerOpen = true;
         drawerDialog.open();
+
+        if (displayProof?.receipt_data_url) {
+          const openZoom = () => openReceiptLightbox(displayProof.receipt_data_url, displayProof.reference_no, displayProof.amount);
+          const imgBtn = document.getElementById('openReceiptImgBtn');
+          const txtBtn = document.getElementById('openReceiptTextBtn');
+          if (imgBtn) imgBtn.onclick = openZoom;
+          if (txtBtn) txtBtn.onclick = openZoom;
+        }
 
         if (pendingProof) {
           const verifyBtn = document.getElementById('verifyProofBtn');

@@ -429,7 +429,18 @@
       });
 
       const modal = document.getElementById("accountModal");
-      const { open: openModal, close: closeModal } = ui.modal(modal);
+      let isAccountModalOpen = false;
+      const modalCtrl = ui.modal(modal, {
+        onClose: () => { isAccountModalOpen = false; },
+      });
+      const openModal = () => {
+        isAccountModalOpen = true;
+        modalCtrl.open();
+      };
+      const closeModal = () => {
+        isAccountModalOpen = false;
+        modalCtrl.close();
+      };
       const passInputEl = document.getElementById("modalPassword");
       const passValEl = document.getElementById("passwordValidation");
       const passwordHintEl = document.getElementById("passwordHint");
@@ -705,7 +716,11 @@
         },
       );
 
-      loadAccounts();
+      await loadAccounts();
+      const stopAccountsSync = ui.setupSync(() => {
+        if (!isAccountModalOpen && !document.hidden) loadAccounts();
+      }, 6000);
+      window.addEventListener("pagehide", stopAccountsSync, { once: true });
     </script>
   </body>
 </html>
