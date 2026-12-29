@@ -118,32 +118,41 @@ function buildSeedState() {
   return serialized;
 }
 
-async function loginRaw(username, password = 'TestPass123') {
+function extractSessionCookie(res) {
+  const setCookie = res.headers.get('set-cookie') || '';
+  const match = /bt_session=([^;]+)/.exec(setCookie);
+  return match ? `bt_session=${match[1]}` : '';
+}
+
+async function loginRaw(username, password = 'TestPass123', extraHeaders = {}) {
   const res = await fetch(`${BASE}/api/auth/login`, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...extraHeaders },
     body: JSON.stringify({ identifier: username, password }),
   });
   const body = await res.json().catch(() => ({}));
-  return { status: res.status, body };
+  return { status: res.status, body, cookie: extractSessionCookie(res), setCookie: res.headers.get('set-cookie') || '' };
 }
 
 async function loginAs(username, password = 'TestPass123') {
-  const { status, body } = await loginRaw(username, password);
+  const { status, body, cookie, setCookie } = await loginRaw(username, password);
   expect(status).toBe(200);
-  return body.session.token;
+  expect(body.session.token).toBeUndefined();
+  expect(setCookie).toContain('HttpOnly');
+  expect(cookie).toContain('bt_session=');
+  return cookie;
 }
 
-async function getStateRaw(token) {
+async function getStateRaw(cookie) {
   const res = await fetch(`${BASE}/api/state`, {
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { Cookie: cookie },
   });
   const body = await res.json().catch(() => ({}));
   return { status: res.status, body };
 }
 
-async function getState(token) {
-  const { status, body } = await getStateRaw(token);
+async function getState(cookie) {
+  const { status, body } = await getStateRaw(cookie);
   expect(status).toBe(200);
   const parsed = {};
   for (const [k, v] of Object.entries(body)) {
@@ -152,12 +161,13 @@ async function getState(token) {
   return parsed;
 }
 
-async function putState(token, key, valueObj) {
+async function putState(cookie, key, valueObj, extraHeaders = {}) {
   const res = await fetch(`${BASE}/api/state`, {
     method: 'PUT',
     headers: {
-      Authorization: `Bearer ${token}`,
+      Cookie: cookie,
       'Content-Type': 'application/json',
+      ...extraHeaders,
     },
     body: JSON.stringify({ key, value: JSON.stringify(valueObj) }),
   });
@@ -384,7 +394,7 @@ test.describe.serial('Server-Side RBAC, Data Scoping & Auth Hardening (Critical 
     expect((await putState(tempTok, 'bookings', [])).status).toBe(403);
     const qrRes = await fetch(`${BASE}/api/qr/verify`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${tempTok}`, 'Content-Type': 'application/json' },
+      headers: { Cookie: tempTok, 'Content-Type': 'application/json' },
       body: JSON.stringify({ payload: '{}' }),
     });
     expect(qrRes.status).toBe(403);
@@ -392,7 +402,7 @@ test.describe.serial('Server-Side RBAC, Data Scoping & Auth Hardening (Critical 
     // Changing password lifts the lock
     const chRes = await fetch(`${BASE}/api/auth/change-password`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${tempTok}`, 'Content-Type': 'application/json' },
+      headers: { Cookie: tempTok, 'Content-Type': 'application/json' },
       body: JSON.stringify({ currentPassword: 'TestPass123', newPassword: 'NewPass456' }),
     });
     expect(chRes.status).toBe(200);
@@ -461,7 +471,7 @@ test.describe.serial('Server-Side RBAC, Data Scoping & Auth Hardening (Critical 
 
     const chRes = await fetch(`${BASE}/api/auth/change-password`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${tokA}`, 'Content-Type': 'application/json' },
+      headers: { Cookie: tokA, 'Content-Type': 'application/json' },
       body: JSON.stringify({ currentPassword: 'TestPass123', newPassword: 'ChangedPass99' }),
     });
     expect(chRes.status).toBe(200);
@@ -472,10 +482,73 @@ test.describe.serial('Server-Side RBAC, Data Scoping & Auth Hardening (Critical 
     const adminTok = await loginAs('admin');
     const resetRes = await fetch(`${BASE}/api/auth/admin-reset-password`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${adminTok}`, 'Content-Type': 'application/json' },
+      headers: { Cookie: adminTok, 'Content-Type': 'application/json' },
       body: JSON.stringify({ userId: 'u_pax1' }),
     });
     expect(resetRes.status).toBe(200);
     expect((await getStateRaw(tokA)).status).toBe(401);
+  });
+
+  test('Medium #6 & #7: Pure HttpOnly cookie auth, CSP headers, same-origin check, and IP rate limits', async () => {
+    // 1. CSP header present on HTML and API responses (no unsafe-eval, frame-ancestors none)
+    const htmlRes = await fetch(`${BASE}/login.html`);
+    const csp = htmlRes.headers.get('content-security-policy') || '';
+    expect(csp).toContain("default-src 'self'");
+    expect(csp).toContain("object-src 'none'");
+    expect(csp).toContain("frame-ancestors 'none'");
+    expect(csp).not.toContain('unsafe-eval');
+
+    // 2. Pure HttpOnly cookie: Bearer token header alone is NOT accepted
+    const adminCookie = await loginAs('admin');
+    const rawTok = adminCookie.replace(/^bt_session=/, '');
+    const bearerRes = await fetch(`${BASE}/api/state`, {
+      headers: { Authorization: `Bearer ${rawTok}` },
+    });
+    expect(bearerRes.status).toBe(401);
+
+    // 3. Cross-origin mutations are blocked with 403; same-origin succeeds
+    const evilOriginRes = await putState(adminCookie, 'payment_gateway', [], { Origin: 'https://evil.example' });
+    expect(evilOriginRes.status).toBe(403);
+    const nullOriginRes = await putState(adminCookie, 'payment_gateway', [], { Origin: 'null' });
+    expect(nullOriginRes.status).toBe(403);
+    const sameOriginRes = await putState(adminCookie, 'payment_gateway', [], { Origin: BASE });
+    expect(sameOriginRes.status).toBe(200);
+
+    // 4. Per-IP registration rate limit blocks the 11th signup from the same IP with 429
+    const regIp = '203.0.113.42';
+    for (let i = 0; i < 10; i++) {
+      const r = await fetch(`${BASE}/api/auth/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': regIp },
+        body: JSON.stringify({
+          full_name: `Spam User ${i}`,
+          email: `spam${i}@sec.test`,
+          username: `spamuser${i}`,
+          password: 'Password123',
+        }),
+      });
+      expect(r.status).toBe(201);
+    }
+    const blockedReg = await fetch(`${BASE}/api/auth/register`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Forwarded-For': regIp },
+      body: JSON.stringify({
+        full_name: 'Spam User 11',
+        email: 'spam11@sec.test',
+        username: 'spamuser11',
+        password: 'Password123',
+      }),
+    });
+    expect(blockedReg.status).toBe(429);
+    expect(blockedReg.headers.get('retry-after')).toBeTruthy();
+
+    // 5. Per-IP login spraying rate limit blocks after 30 failed attempts across distinct accounts
+    const sprayIp = '203.0.113.99';
+    for (let i = 0; i < 30; i++) {
+      const r = await loginRaw(`nonexistent_${i}`, 'WrongPass1', { 'X-Forwarded-For': sprayIp });
+      expect(r.status).toBe(401);
+    }
+    const blockedSpray = await loginRaw('nonexistent_31', 'WrongPass1', { 'X-Forwarded-For': sprayIp });
+    expect(blockedSpray.status).toBe(429);
   });
 });

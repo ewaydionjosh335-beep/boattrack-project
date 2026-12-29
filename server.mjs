@@ -238,43 +238,103 @@ function persistSessions() {
   return persistState('_sessions', state._sessions);
 }
 
-// Sliding-window login rate limiter (10 failed attempts per 15 minutes per IP + identifier).
-const LOGIN_WINDOW_MS = 15 * 60 * 1000;
-const LOGIN_MAX_FAILURES = 10;
-const loginFailures = new Map(); // key -> number[] timestamps
+// Sliding-window rate limiters (account + IP buckets) to block brute-force,
+// password spraying, signup spam, and reset-queue flooding.
+const RATE_WINDOW_MS = 15 * 60 * 1000;
+const LOGIN_ACCOUNT_MAX = 10;
+const LOGIN_IP_MAX = 30;
+const REGISTER_IP_MAX = 10;
+const RESET_ACCOUNT_MAX = 10;
+const RESET_IP_MAX = 15;
+const loginAccountFailures = new Map();
+const loginIpFailures = new Map();
+const registerIpHits = new Map();
+const resetAccountHits = new Map();
+const resetIpHits = new Map();
 
 function getClientIp(req) {
   const fwd = String(req.headers?.['x-forwarded-for'] || '').split(',')[0].trim();
-  return fwd || req.socket?.remoteAddress || 'unknown';
+  const raw = fwd || req.socket?.remoteAddress || 'unknown';
+  return raw.slice(0, 64);
 }
 
-function checkLoginRateLimit(req, identifier) {
-  const key = `${getClientIp(req)}|${identifier}`;
+function checkBucketRateLimit(bucket, key, maxHits, windowMs = RATE_WINDOW_MS) {
   const now = Date.now();
-  const recent = (loginFailures.get(key) || []).filter(ts => now - ts < LOGIN_WINDOW_MS);
-  if (recent.length > 0) loginFailures.set(key, recent);
-  else loginFailures.delete(key);
-  if (recent.length >= LOGIN_MAX_FAILURES) {
-    const retryAfterSec = Math.max(1, Math.ceil((LOGIN_WINDOW_MS - (now - recent[0])) / 1000));
+  const recent = (bucket.get(key) || []).filter(ts => now - ts < windowMs);
+  if (recent.length > 0) bucket.set(key, recent);
+  else bucket.delete(key);
+  if (recent.length >= maxHits) {
+    const retryAfterSec = Math.max(1, Math.ceil((windowMs - (now - recent[0])) / 1000));
     return { blocked: true, retryAfterSec };
   }
-  return { blocked: false, key };
+  return { blocked: false };
 }
 
-function recordLoginFailure(key) {
+function recordBucketHit(bucket, key, windowMs = RATE_WINDOW_MS) {
   const now = Date.now();
-  const recent = (loginFailures.get(key) || []).filter(ts => now - ts < LOGIN_WINDOW_MS);
+  const recent = (bucket.get(key) || []).filter(ts => now - ts < windowMs);
   recent.push(now);
-  loginFailures.set(key, recent);
-  if (loginFailures.size > 5000) {
-    for (const [k, list] of loginFailures) {
-      if (!list.some(ts => now - ts < LOGIN_WINDOW_MS)) loginFailures.delete(k);
+  bucket.set(key, recent);
+  if (bucket.size > 5000) {
+    for (const [k, list] of bucket) {
+      if (!list.some(ts => now - ts < windowMs)) bucket.delete(k);
     }
   }
 }
 
-function clearLoginFailures(key) {
-  loginFailures.delete(key);
+function checkLoginRateLimit(req, identifier) {
+  const ip = getClientIp(req);
+  const acctKey = `${ip}|${identifier}`;
+  const acctCheck = checkBucketRateLimit(loginAccountFailures, acctKey, LOGIN_ACCOUNT_MAX);
+  if (acctCheck.blocked) return { blocked: true, retryAfterSec: acctCheck.retryAfterSec };
+  const ipCheck = checkBucketRateLimit(loginIpFailures, ip, LOGIN_IP_MAX);
+  if (ipCheck.blocked) return { blocked: true, retryAfterSec: ipCheck.retryAfterSec };
+  return { blocked: false, acctKey, ip };
+}
+
+function recordLoginFailure(rateLimit) {
+  recordBucketHit(loginAccountFailures, rateLimit.acctKey);
+  recordBucketHit(loginIpFailures, rateLimit.ip);
+}
+
+function clearLoginFailures(rateLimit) {
+  loginAccountFailures.delete(rateLimit.acctKey);
+}
+
+function isSameOriginMutation(req) {
+  const method = req.method || 'GET';
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') return true;
+  const rawHost = String(req.headers?.['x-forwarded-host'] || req.headers?.host || '').split(',')[0].trim().toLowerCase();
+  if (!rawHost) return true;
+  const origin = req.headers?.origin;
+  if (origin !== undefined) {
+    if (!origin || origin === 'null') return false;
+    try {
+      return new URL(origin).host.toLowerCase() === rawHost;
+    } catch {
+      return false;
+    }
+  }
+  const referer = req.headers?.referer;
+  if (referer) {
+    try {
+      return new URL(referer).host.toLowerCase() === rawHost;
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+function buildClientSession(session) {
+  // Never expose the secret session token to browser JS / localStorage;
+  // authentication travels exclusively via the HttpOnly bt_session cookie.
+  return {
+    user_id: session.user_id,
+    role: session.role,
+    full_name: session.full_name,
+    expires_at: session.expires_at
+  };
 }
 
 const ALLOWED_STATE_KEYS = new Set([
@@ -411,15 +471,8 @@ function isInactiveCrewUser(user) {
 }
 
 function getRequestSession(req) {
-  let token = null;
-  const authHeader = req.headers?.authorization || '';
-  if (authHeader.startsWith('Bearer ')) {
-    token = authHeader.slice(7).trim();
-  }
-  if (!token) {
-    const cookies = parseCookies(req);
-    if (cookies.bt_session) token = cookies.bt_session;
-  }
+  const cookies = parseCookies(req);
+  const token = cookies.bt_session || null;
   if (!token) return null;
   const session = sessions.get(token);
   if (!session) return null;
@@ -1975,8 +2028,25 @@ function buildPublicSchedules() {
   };
 }
 
+const CONTENT_SECURITY_POLICY = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com data:",
+  "img-src 'self' data: blob: https://*.tile.openstreetmap.org",
+  "connect-src 'self' https://api.open-meteo.com",
+  "media-src 'self' data: blob:",
+  "worker-src 'self'",
+  "manifest-src 'self'",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'"
+].join('; ');
+
 function securityHeaders(req = null) {
   const headers = {
+    'Content-Security-Policy': CONTENT_SECURITY_POLICY,
     'X-Content-Type-Options': 'nosniff',
     'X-Frame-Options': 'DENY',
     'Referrer-Policy': 'strict-origin-when-cross-origin',
@@ -2080,6 +2150,10 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 400, { error: 'Invalid URL' }, req);
     }
 
+    if (urlPath.startsWith('/api/') && !isSameOriginMutation(req)) {
+      return sendJson(res, 403, { error: 'Forbidden: cross-origin request blocked.' }, req);
+    }
+
     if (urlPath === '/api/health') {
       if (req.method !== 'GET' && req.method !== 'HEAD') {
         return sendJson(res, 405, { error: 'Method not allowed' }, req);
@@ -2123,7 +2197,7 @@ const server = http.createServer(async (req, res) => {
         )
       );
       if (!user) {
-        recordLoginFailure(rateLimit.key);
+        recordLoginFailure(rateLimit);
         return sendJson(res, 401, { error: 'Invalid email/username or password.' }, req);
       }
       if (user.status === 'Suspended') {
@@ -2136,23 +2210,35 @@ const server = http.createServer(async (req, res) => {
         return sendJson(res, 403, { error: 'Your crew account is inactive. Please contact your boat operator or owner.' }, req);
       }
       if (!verifyPasswordNode(password, user.password_hash, user.password_salt)) {
-        recordLoginFailure(rateLimit.key);
+        recordLoginFailure(rateLimit);
         return sendJson(res, 401, { error: 'Invalid email/username or password.' }, req);
       }
-      clearLoginFailures(rateLimit.key);
+      clearLoginFailures(rateLimit);
       const session = createServerSession(user);
       try {
         await appendServerAudit(session, 'LOGIN', 'user', user.id, { identifier });
       } catch {
         // Non-fatal: login still succeeds if audit persistence transiently fails.
       }
-      return sendJson(res, 200, { session }, req, {
+      return sendJson(res, 200, { session: buildClientSession(session) }, req, {
         'Set-Cookie': buildSessionCookie(req, session.token, Math.floor(SESSION_TTL_MS / 1000))
       });
     }
 
     if (urlPath === '/api/auth/register') {
       if (req.method !== 'POST') return sendJson(res, 405, { error: 'Method not allowed' }, req);
+      const regIp = getClientIp(req);
+      const regLimit = checkBucketRateLimit(registerIpHits, regIp, REGISTER_IP_MAX);
+      if (regLimit.blocked) {
+        return sendJson(
+          res,
+          429,
+          { error: 'Too many account registrations from this network. Please wait before trying again.' },
+          req,
+          { 'Retry-After': String(regLimit.retryAfterSec) }
+        );
+      }
+      recordBucketHit(registerIpHits, regIp);
       const body = await readJsonBody(req, res);
       if (!body) return;
       const fullName = String(body.full_name || '').trim();
@@ -2253,7 +2339,7 @@ const server = http.createServer(async (req, res) => {
       try {
         await appendServerAudit(current, 'IMPERSONATE', 'user', target.id, { targetRole: target.role });
       } catch {}
-      return sendJson(res, 200, { session: nextSession }, req, {
+      return sendJson(res, 200, { session: buildClientSession(nextSession) }, req, {
         'Set-Cookie': buildSessionCookie(req, nextSession.token, Math.floor(SESSION_TTL_MS / 1000))
       });
     }
@@ -2267,17 +2353,22 @@ const server = http.createServer(async (req, res) => {
       if (!identifier || identifier.length > 254) {
         return sendJson(res, 400, { error: 'Please enter your registered email or username.' }, req);
       }
-      const rateLimit = checkLoginRateLimit(req, `reset|${identifier}`);
-      if (rateLimit.blocked) {
+      const resetIp = getClientIp(req);
+      const resetAcctKey = `${resetIp}|${identifier}`;
+      const resetAcctCheck = checkBucketRateLimit(resetAccountHits, resetAcctKey, RESET_ACCOUNT_MAX);
+      const resetIpCheck = checkBucketRateLimit(resetIpHits, resetIp, RESET_IP_MAX);
+      if (resetAcctCheck.blocked || resetIpCheck.blocked) {
+        const retryAfterSec = resetAcctCheck.blocked ? resetAcctCheck.retryAfterSec : resetIpCheck.retryAfterSec;
         return sendJson(
           res,
           429,
           { error: 'Too many reset requests. Please wait a few minutes before trying again.' },
           req,
-          { 'Retry-After': String(rateLimit.retryAfterSec) }
+          { 'Retry-After': String(retryAfterSec) }
         );
       }
-      recordLoginFailure(rateLimit.key);
+      recordBucketHit(resetAccountHits, resetAcctKey);
+      recordBucketHit(resetIpHits, resetIp);
 
       const safeMsg = 'If an active account matches that email or username, a password reset request has been sent to the Port Administrator.';
       const users = parseStateArray('users');

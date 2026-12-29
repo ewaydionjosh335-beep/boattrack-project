@@ -52,10 +52,9 @@ function getValidLocalSession() {
 }
 
 function syncHeaders(extra = {}) {
-  const headers = { ...extra };
-  const s = getValidLocalSession();
-  if (s?.token) headers.Authorization = `Bearer ${s.token}`;
-  return headers;
+  // Authentication is carried exclusively by the HttpOnly bt_session cookie
+  // via credentials: 'same-origin'; never place session tokens in JS/headers.
+  return { ...extra };
 }
 
 export function ensureCSRFToken() {
@@ -686,7 +685,7 @@ export const api = {
               await syncHydrate();
               return data.session;
             }
-          } else if (res.status === 400 || res.status === 401 || res.status === 403) {
+          } else if (res.status === 400 || res.status === 401 || res.status === 403 || res.status === 429) {
             const errData = await res.json().catch(() => ({}));
             throw new Error(errData.error || 'Invalid email/username or password.');
           }
@@ -819,7 +818,7 @@ export const api = {
           if (res.ok) {
             const data = await res.json().catch(() => null);
             if (data && data.user) return data;
-          } else if (res.status === 400 || res.status === 409 || res.status === 503) {
+          } else if (res.status === 400 || res.status === 409 || res.status === 429 || res.status === 503) {
             const errData = await res.json().catch(() => ({}));
             throw new Error(errData.error || 'Registration failed.');
           }
